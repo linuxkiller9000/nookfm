@@ -1308,6 +1308,32 @@ class MainWindow(QMainWindow):
         dlg.batch_completed.connect(self._schedule_refresh)
         dlg.exec()
 
+    def run_custom_action(self, action, entries: list[FileEntry]) -> None:
+        from nookfm.core.custom_actions import run_action
+
+        try:
+            run_action(action, [e.path for e in entries], self.current_dir())
+        except Exception as exc:  # missing binary, bad quoting, permissions
+            self.toast.show_message(f"Custom action failed: {exc}", "error")
+
+    def add_custom_action(self) -> None:
+        from nookfm.core.custom_actions import CustomAction, load_actions, save_actions
+
+        name, ok = QInputDialog.getText(self, "Add Custom Action", "Name:")
+        if not ok or not name.strip():
+            return
+        command, ok = QInputDialog.getText(
+            self,
+            "Add Custom Action",
+            "Command (%f = selected file, %F = all selected, %d = folder):",
+        )
+        if not ok or not command.strip():
+            return
+        actions = load_actions(self._core.config)
+        actions.append(CustomAction(name=name.strip(), command=command.strip()))
+        save_actions(self._core.config, actions)
+        self.toast.show_message(f"Added custom action: {name.strip()}", "info")
+
     def copy_paths(self, paths: list[Path]) -> None:
         if paths:
             self._core.clipboard.copy_paths(paths, cut=False)

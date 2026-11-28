@@ -9,6 +9,7 @@ from PySide6.QtCore import QPoint
 from PySide6.QtWidgets import QMenu, QWidget
 
 from nookfm.core.application import NookCoreApp
+from nookfm.core.custom_actions import load_actions
 from nookfm.filesystem.archives import archive_folder_name, available_archive_tools, detect_archive_format
 from nookfm.filesystem.browser import FileEntry
 
@@ -103,6 +104,7 @@ class ContextMenuBuilder:
         menu.addAction("Permissions...", lambda: self._h.show_properties(entry, tab=1))
         menu.addAction("Properties", lambda: self._h.show_properties(entry, tab=0))
 
+        self._add_custom_actions_menu(menu, [entry], current_dir)
         self._append_plugin_actions(menu, [entry], current_dir, "file")
 
     def _build_folder_menu(self, menu: QMenu, entry: FileEntry, current_dir: Path, split_active: bool = False) -> None:
@@ -143,6 +145,7 @@ class ContextMenuBuilder:
         menu.addAction("Permissions...", lambda: self._h.show_properties(entry, tab=1))
         menu.addAction("Properties", lambda: self._h.show_properties(entry, tab=0))
 
+        self._add_custom_actions_menu(menu, [entry], current_dir)
         self._append_plugin_actions(menu, [entry], current_dir, "folder")
 
     def _build_multi_menu(
@@ -169,6 +172,7 @@ class ContextMenuBuilder:
         self._add_archive_submenu(menu, entries, current_dir)
         menu.addAction("Convert Selected in ffc...", lambda: self._h.open_converter([e.path for e in entries]))
         menu.addAction("Copy Paths", lambda: self._h.copy_path_text(entries, full=True))
+        self._add_custom_actions_menu(menu, entries, current_dir)
         self._append_plugin_actions(menu, entries, current_dir, "folder" if all_folders else "file")
 
     def _build_empty_menu(self, menu: QMenu, current_dir: Path, split_active: bool = False) -> None:
@@ -217,6 +221,17 @@ class ContextMenuBuilder:
         menu.addAction("Customize View & Settings...", self._h.open_settings)
 
         self._append_plugin_actions(menu, [], current_dir, "empty")
+
+
+    def _add_custom_actions_menu(self, menu: QMenu, entries: list[FileEntry], current_dir: Path) -> None:
+        """Thunar-style user commands, filtered to the selection's extensions."""
+        actions = [a for a in load_actions(self._core.config) if all(a.matches(e.path) for e in entries)]
+        sub = menu.addMenu("Custom Actions")
+        for action in actions:
+            sub.addAction(action.name, lambda a=action: self._h.run_custom_action(a, entries))
+        if actions:
+            sub.addSeparator()
+        sub.addAction("Add Custom Action...", lambda: self._h.add_custom_action())
 
     def _add_archive_submenu(self, menu: QMenu, entries: list[FileEntry], current_dir: Path) -> None:
         if len(entries) == 1 and detect_archive_format(entries[0].path):
