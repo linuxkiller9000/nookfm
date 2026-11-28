@@ -499,8 +499,29 @@ def atlas_qss(part: str, dark: bool = False) -> str:
         """
     if part == "musicbar":
         return f"""
-        QFrame#MusicBar {{ background: {colors['surface']}; border-top: 1px solid {colors['hairline']}; }}
-        QFrame#MusicBar QLabel {{ color: {colors['text']}; }}
+        QFrame#MusicBar {{ background: {colors['window']}; border: none; border-top: 1px solid {colors['hairline']}; }}
+        QFrame#MusicBar QLabel {{ color: {colors['text']}; background: transparent; }}
+        QFrame#MusicBar QLabel#MutedLabel {{ color: {colors['muted']}; }}
+        QFrame#MusicBar QLabel#MusicBarTitle {{ font-weight: 600; }}
+        QFrame#MusicBar QLabel#MusicBarCover {{
+            background: {colors['surface']}; border: 1px solid {colors['hairline']};
+            border-radius: {m['card_radius']}px;
+        }}
+        QFrame#MusicBar QPushButton#MusicBarButton {{
+            background: transparent; border: none; border-radius: 15px; color: {colors['text']};
+        }}
+        QFrame#MusicBar QPushButton#MusicBarButton:hover {{ background: {colors['hover']}; }}
+        QFrame#MusicBar QPushButton#MusicBarButton:pressed {{ background: {colors['hairline']}; }}
+        QFrame#MusicBar QPushButton#MusicBarButton:checked {{
+            background: {colors['selected']}; color: {colors['text']};
+        }}
+        QFrame#MusicBar QSlider::groove:horizontal {{
+            height: 6px; background: {colors['hover']}; border-radius: 3px;
+        }}
+        QFrame#MusicBar QSlider::sub-page:horizontal {{ background: {colors['accent']}; border-radius: 3px; }}
+        QFrame#MusicBar QSlider::handle:horizontal {{
+            width: 14px; margin: -5px 0; border-radius: 7px; background: {colors['text']};
+        }}
         """
     if part == "terminal":
         return f"""

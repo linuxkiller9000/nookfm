@@ -144,6 +144,7 @@ class MusicBar(QFrame):
         self._audio = None
         self._seeking = False
         self._cover_thumb: Optional[Path] = None
+        self._original_icons: dict[int, object] = {}
 
         row = QHBoxLayout(self)
         row.setContentsMargins(10, 6, 10, 6)
@@ -205,6 +206,31 @@ class MusicBar(QFrame):
         self.close_btn.clicked.connect(self.hide_bar)
 
         self.apply_settings()
+
+    def apply_look(self, config) -> None:
+        """Take the bar's look from the registry, and recolor the transport icons to match."""
+        from nookfm.design.parts import ATLAS_COLORS, ATLAS_COLORS_DARK, atlas_qss_for, part_style, theme_is_dark, tint_icon
+
+        if part_style(config, "musicbar") == "atlas":
+            dark = theme_is_dark(config)
+            colors = ATLAS_COLORS_DARK if dark else ATLAS_COLORS
+            self.setStyleSheet(atlas_qss_for(config, "musicbar"))
+            icon_color = colors["text"]
+        else:
+            self.setStyleSheet("")
+            icon_color = None
+        for btn in (self.prev_btn, self.play_btn, self.next_btn, self.shuffle_btn, self.repeat_btn, self.close_btn):
+            icon = btn.icon()
+            if icon is None or icon.isNull():
+                continue
+            key = id(btn)
+            if key not in self._original_icons:
+                self._original_icons[key] = icon
+            original = self._original_icons[key]
+            btn.setIcon(tint_icon(original, icon_color, 16) if icon_color else original)
+        style = self.style()
+        style.unpolish(self)
+        style.polish(self)
 
     # ---- construction helpers --------------------------------------
     def _button(self, action: str, tooltip: str, checkable: bool = False) -> QPushButton:

@@ -266,6 +266,12 @@ This file is updated as each feature lands, so it is incomplete until the queue 
 - [ ] The transport buttons (previous, next, stop, loop, speed, subtitles, fullscreen) are quiet text buttons with gentle hover fills.
 - [ ] Switch "Media player" to Classic in Settings > Appearance. Expected: the old card styling returns.
 
+## Atlas look, part 9: music bar
+
+- [ ] Play any audio file so the bottom music bar appears. Expected: a flat strip on the window color with one hairline above it, the track name bold and the folder quiet, accent-filled progress and volume, and round quiet transport buttons.
+- [ ] Shuffle and repeat fill in gently when they are on.
+- [ ] Switch "Music bar" to Classic in Settings > Appearance. Expected: the old bar returns.
+
 ## Known gaps at this stage
 
 Still to come: the paru PKGBUILD with a local AUR-style repo. Everything above this line has landed on the branch and gets tested in one pass.
