@@ -461,6 +461,7 @@ class MainWindow(QMainWindow):
             "toggle_terminal": self.toggle_terminal_panel,
             "git_manager": self.open_git_manager,
             "connect_server": self.connect_to_server,
+            "git_repos": self.open_repo_list,
         }
         if self._shortcut_manager is None:
             GlobalShortcutManager, _ = create_global_shortcut_manager_qt()
@@ -478,6 +479,15 @@ class MainWindow(QMainWindow):
         self.terminal_panel.apply_settings()
         self.terminal_panel.show()
         self.terminal_panel.open_in(self.current_dir())
+
+    def open_repo_list(self) -> None:
+        """Ctrl+Shift+R: every repository by name, plus clone from a URL."""
+        from nookfm.ui.dialogs.repo_list import RepoListDialog
+
+        dialog = RepoListDialog(self._core, self.current_dir(), self)
+        if dialog.exec() == dialog.DialogCode.Accepted and dialog.opened_path is not None:
+            self.navigate_to(Path(dialog.opened_path))
+            self._refresh_git(self.current_dir())
 
     def connect_to_server(self) -> None:
         """Ctrl+Shift+N: open an SFTP or SMB server as an ordinary folder."""

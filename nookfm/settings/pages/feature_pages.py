@@ -475,6 +475,11 @@ def build_git_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     add_check("git.confirm_discard", "Ask before discarding changes in the Git manager", True)
     add_check("git.push_after_commit", "Push right after a commit from the Git manager", False)
 
+    clone = QLineEdit(str(core.config.get("git.clone_dir", "") or ""))
+    clone.setPlaceholderText("empty = ~/Projects when it exists, otherwise home")
+    clone.textChanged.connect(lambda v: core.config.set("git.clone_dir", v.strip()))
+    form.addRow("Clone into:", clone)
+
     spin_log = QSpinBox()
     spin_log.setRange(5, 500)
     spin_log.setValue(int(core.config.get("git.log_limit", 50) or 50))
@@ -483,7 +488,7 @@ def build_git_page(core: NookCoreApp, parent: QWidget) -> QWidget:
 
     note = QLabel(
         "NookFM reads git through the git command itself, so it works with any repository and needs nothing extra installed. "
-        "Ctrl+Shift+G opens the Git manager for the folder you are in."
+        "Ctrl+Shift+G opens the Git manager for the folder you are in; Ctrl+Shift+R lists every repository and clones new ones with your existing ssh keys."
     )
     note.setObjectName("MutedLabel")
     note.setWordWrap(True)

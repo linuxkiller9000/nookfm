@@ -197,6 +197,16 @@ This file is updated as each feature lands, so it is incomplete until the queue 
 - [ ] Select a saved server and press Forget. Expected: it leaves the list.
 - [ ] Settings > Network: change the mount folder and add an sshfs option (e.g. Compression=yes). Expected: the next connection uses them.
 
+## Repositories list
+
+- [ ] Press Ctrl+Shift+R (or the Repositories button inside the Git manager, or "Repositories" from Ctrl+K). Expected: a window listing the repositories in this folder by name, each with its branch and change count.
+- [ ] Switch "Show" to Home, then to Saved repositories. Expected: the list follows, and saved ones stay after a restart.
+- [ ] Double-click a repository. Expected: the window closes and NookFM opens that folder.
+- [ ] Paste a clone URL (git@github.com:user/repo.git) into the Clone row, pick a folder, press Clone. Expected: it clones with your existing ssh keys and the new repository appears in the list.
+- [ ] Press Clone twice with the same target. Expected: it says the folder already exists and is not empty instead of overwriting anything.
+- [ ] Press Clone with no URL. Expected: it asks for a URL.
+- [ ] Select a repository and press Remove from list. Expected: it leaves the list but stays on disk.
+
 ## Known gaps at this stage
 
 Still to come: the paru PKGBUILD with a local AUR-style repo. Everything above this line has landed on the branch and gets tested in one pass.

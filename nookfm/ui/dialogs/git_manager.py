@@ -67,6 +67,10 @@ class GitManagerDialog(QDialog):
         self._refresh_btn = QPushButton("Refresh")
         self._refresh_btn.setObjectName("GhostButton")
         self._refresh_btn.clicked.connect(self.refresh)
+        self._repos_btn = QPushButton("Repositories")
+        self._repos_btn.setObjectName("GhostButton")
+        self._repos_btn.setToolTip("Every repository by name, and clone a new one (Ctrl+Shift+R)")
+        self._repos_btn.clicked.connect(self.open_repo_list)
         self._pull_btn = QPushButton("Pull")
         self._pull_btn.setObjectName("GhostButton")
         self._pull_btn.setToolTip("git pull --ff-only")
@@ -75,6 +79,7 @@ class GitManagerDialog(QDialog):
         self._push_btn.setObjectName("GhostButton")
         self._push_btn.clicked.connect(self.do_push)
         top_row.addWidget(self._refresh_btn)
+        top_row.addWidget(self._repos_btn)
         top_row.addStretch(1)
         top_row.addWidget(self._pull_btn)
         top_row.addWidget(self._push_btn)
@@ -187,6 +192,17 @@ class GitManagerDialog(QDialog):
         return page
 
     # ---- state ------------------------------------------------------------
+    def open_repo_list(self) -> None:
+        """Jump to the repository list, and follow it if another repo is opened."""
+        from nookfm.ui.dialogs.repo_list import RepoListDialog
+
+        start = self._root or self._start
+        dialog = RepoListDialog(self._core, start, self)
+        if dialog.exec() == dialog.DialogCode.Accepted and dialog.opened_path is not None:
+            self._start = Path(dialog.opened_path)
+            self.refresh()
+            self.repository_changed.emit(self._start)
+
     def refresh(self) -> None:
         self._root = repo_root(self._start)
         if self._root is None:

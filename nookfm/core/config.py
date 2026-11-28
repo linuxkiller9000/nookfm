@@ -56,6 +56,7 @@ DEFAULT_SHORTCUTS: dict[str, str] = {
     "toggle_terminal": "Ctrl+`",
     "git_manager": "Ctrl+Shift+G",
     "connect_server": "Ctrl+Shift+N",
+    "git_repos": "Ctrl+Shift+R",
 }
 
 
@@ -153,6 +154,8 @@ def default_config() -> dict[str, Any]:
             "log_limit": 50,  # commits shown in the Git manager history
             "confirm_discard": True,  # ask before throwing away working-tree changes
             "push_after_commit": False,  # the Git manager pushes right after a commit
+            "clone_dir": "",  # empty = ~/Projects when it exists, otherwise home
+            "known_repos": [],  # repositories the list remembers
         },
         "sidebars": {
             "left_visible": True,
