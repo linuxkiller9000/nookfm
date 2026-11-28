@@ -70,6 +70,7 @@ SHORTCUT_CATALOG: tuple[ShortcutSpec, ...] = (
     ShortcutSpec("connect_server", "Tools & System", "Connect to Server", "Open an SFTP or SMB server as a folder", DEFAULT_SHORTCUTS["connect_server"]),
     ShortcutSpec("git_manager", "Tools & System", "Git Manager", "Open the repository panel for this folder: changes, history, branches", DEFAULT_SHORTCUTS["git_manager"]),
     ShortcutSpec("command_palette", "Tools & System", "Command Palette", "One box for every action, settings page and view", DEFAULT_SHORTCUTS["command_palette"]),
+    ShortcutSpec("layout_editor", "Tools & System", "Layout Editor", "Outline the window's parts, resize them, and save, export or reset the arrangement", DEFAULT_SHORTCUTS["layout_editor"]),
     ShortcutSpec("shortcut_overlay", "Tools & System", "Keyboard Shortcut Overlay", "Show this modal hotkey reference overlay (also ?, F1)", DEFAULT_SHORTCUTS["shortcut_overlay"]),
 )
 

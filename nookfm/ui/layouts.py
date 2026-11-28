@@ -93,6 +93,7 @@ TOPBAR_ELEMENT_LABELS: tuple[tuple[str, str], ...] = (
     ("hotkeys", "Keyboard Shortcuts Overlay Button"),
     ("inspector", "Right Inspector Toggle Button"),
     ("settings", "Settings Center Gear Button"),
+    ("layout_editor", "Layout Editor Toggle"),
 )
 
 DEFAULT_TOPBAR_ELEMENTS: dict[str, bool] = {key: True for key, _label in TOPBAR_ELEMENT_LABELS}

@@ -284,6 +284,15 @@ This file is updated as each feature lands, so it is incomplete until the queue 
 - [ ] Search settings. Expected: the search field shows the accent edge while focused.
 - [ ] Switch "Settings window" to Classic in Settings > Appearance. Expected: the window keeps the theme's own styling.
 
+## Layout editor, milestone 1: edit mode and saved layouts
+
+- [ ] Press Ctrl+Shift+E (or the "Layout editor" item in the More menu). Expected: a banner appears under the top bar and every movable region (top bar, sidebar, file area, right panel, status bar) gains a dashed outline.
+- [ ] Drag the edges between the sidebar, file area and right panel. Expected: the panels resize, and the new widths persist across a restart.
+- [ ] In the banner, press "Save current as..." and name it. Expected: the name appears in the dropdown. Change some widths, pick the layout, press Apply. Expected: the widths jump back.
+- [ ] Export a layout, move the file to another machine, Import it there. Expected: it is saved under the file's name and applied at once.
+- [ ] Press Reset. Expected: the shipping arrangement returns. Press Done. Expected: outlines and banner disappear.
+- [ ] Settings > Appearance > Top Bar Elements: the "Layout Editor Toggle" entry hides the More-menu item. Settings > Shortcuts: "Layout Editor" can be rebound.
+
 ## Known gaps at this stage
 
 Still to come: the paru PKGBUILD with a local AUR-style repo. Everything above this line has landed on the branch and gets tested in one pass.

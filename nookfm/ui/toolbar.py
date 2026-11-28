@@ -213,6 +213,7 @@ class NookToolbar(QFrame):
     batch_requested = Signal()
     settings_requested = Signal()
     palette_requested = Signal()
+    layout_edit_requested = Signal()
     toggle_inspector_requested = Signal()
     hotkeys_requested = Signal()
     files_dropped_on_path = Signal(list, Path, str)
@@ -355,6 +356,12 @@ class NookToolbar(QFrame):
         self.btn_batch.clicked.connect(self.batch_requested.emit)
         self.btn_batch.dropped_urls.connect(lambda srcs, _mods: self.files_dropped_for_batch.emit(srcs))
 
+        self.btn_layout_edit = QToolButton()
+        self.btn_layout_edit.setText(glyph("layout", "Layout"))
+        self.btn_layout_edit.setToolTip("Layout editor: resize, hide and restyle the window itself (Ctrl+Shift+E)")
+        self.btn_layout_edit.setCheckable(True)
+        self.btn_layout_edit.clicked.connect(self.layout_edit_requested.emit)
+
         self.btn_hotkeys = QToolButton()
         self.btn_hotkeys.setText("⌨")
         self.btn_hotkeys.setToolTip("Keyboard Shortcuts Overlay (?, F1, Ctrl+/)")
@@ -372,6 +379,7 @@ class NookToolbar(QFrame):
             self.btn_zoxide,
             self.btn_convert,
             self.btn_batch,
+            self.btn_layout_edit,
             self.btn_hotkeys,
             self.btn_settings,
         ):
@@ -415,6 +423,7 @@ class NookToolbar(QFrame):
             "hotkeys": [self.btn_hotkeys],
             "settings": [self.btn_settings],
             "command_palette": [self.btn_palette],
+            "layout_editor": [self.btn_layout_edit],
         }
         self.apply_pack_icons()
 
@@ -426,6 +435,7 @@ class NookToolbar(QFrame):
             self.btn_zoxide,
             self.btn_convert,
             self.btn_batch,
+            self.btn_layout_edit,
             self.btn_hotkeys,
             self.btn_settings,
             self._view_buttons["gallery"],
@@ -486,6 +496,9 @@ class NookToolbar(QFrame):
             self._menu_click(menu, "Convert files (ffc)", self.btn_convert)
         if enabled.get("batch", True):
             self._menu_click(menu, "Batch actions", self.btn_batch)
+        menu.addSeparator()
+        if enabled.get("layout_editor", True):
+            self._menu_toggle(menu, "Layout editor (Ctrl+Shift+E)", self.btn_layout_edit)
         menu.addSeparator()
         if enabled.get("hotkeys", True):
             self._menu_click(menu, "Keyboard shortcuts", self.btn_hotkeys)

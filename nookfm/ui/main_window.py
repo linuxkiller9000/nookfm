@@ -10,7 +10,9 @@ from PySide6.QtCore import QByteArray, QEvent, QItemSelectionModel, QPoint, Qt, 
 from PySide6.QtGui import QAction, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
+    QComboBox,
     QFileDialog,
+    QPushButton,
     QFrame,
     QHBoxLayout,
     QInputDialog,
@@ -156,6 +158,54 @@ class MainWindow(QMainWindow):
         self._zen_top_trigger.installEventFilter(self)
         self.toolbar.installEventFilter(self)
         self.tab_host.installEventFilter(self)
+
+        # Layout editor banner, shown while Ctrl+Shift+E edit mode is on
+        self._layout_edit_active = False
+        self._layout_banner = QFrame()
+        self._layout_banner.setObjectName("LayoutBanner")
+        lb = QHBoxLayout(self._layout_banner)
+        lb.setContentsMargins(10, 4, 10, 4)
+        lb.setSpacing(8)
+        layout_info = QLabel("Layout editing: drag the edges between panels to resize them, then save or export the arrangement.")
+        layout_info.setObjectName("SecondaryLabel")
+        lb.addWidget(layout_info, 1)
+        self._layout_combo = QComboBox()
+        self._layout_combo.setMinimumWidth(150)
+        self._layout_combo.setPlaceholderText("Saved layouts")
+        self._layout_apply_btn = QPushButton("Apply")
+        self._layout_apply_btn.setObjectName("PrimaryButton")
+        self._layout_apply_btn.clicked.connect(self._apply_selected_layout)
+        self._layout_delete_btn = QPushButton("Delete")
+        self._layout_delete_btn.setObjectName("GhostButton")
+        self._layout_delete_btn.clicked.connect(self._delete_selected_layout)
+        self._layout_save_btn = QPushButton("Save current as...")
+        self._layout_save_btn.setObjectName("GhostButton")
+        self._layout_save_btn.clicked.connect(self._save_current_layout)
+        self._layout_export_btn = QPushButton("Export...")
+        self._layout_export_btn.setObjectName("GhostButton")
+        self._layout_export_btn.clicked.connect(self._export_current_layout)
+        self._layout_import_btn = QPushButton("Import...")
+        self._layout_import_btn.setObjectName("GhostButton")
+        self._layout_import_btn.clicked.connect(self._import_layout)
+        self._layout_reset_btn = QPushButton("Reset")
+        self._layout_reset_btn.setObjectName("GhostButton")
+        self._layout_reset_btn.clicked.connect(self._reset_layout)
+        self._layout_done_btn = QPushButton("Done")
+        self._layout_done_btn.setObjectName("PrimaryButton")
+        self._layout_done_btn.clicked.connect(self.toggle_layout_edit_mode)
+        for _w in (
+            self._layout_combo,
+            self._layout_apply_btn,
+            self._layout_delete_btn,
+            self._layout_save_btn,
+            self._layout_export_btn,
+            self._layout_import_btn,
+            self._layout_reset_btn,
+            self._layout_done_btn,
+        ):
+            lb.addWidget(_w)
+        self._layout_banner.hide()
+        root_lay.insertWidget(root_lay.indexOf(self.tab_host), self._layout_banner)
 
         # Toast banner
         self.toast = NiceToast(self)
@@ -346,6 +396,7 @@ class MainWindow(QMainWindow):
         self.toolbar.hotkeys_requested.connect(self.show_shortcuts_overlay)
         self.toolbar.settings_requested.connect(self.open_settings)
         self.toolbar.palette_requested.connect(self.show_command_palette)
+        self.toolbar.layout_edit_requested.connect(self.toggle_layout_edit_mode)
         self.toolbar.toggle_inspector_requested.connect(self._toggle_inspector)
         self.toolbar.files_dropped_on_path.connect(self.handle_files_drop)
         self.toolbar.files_dropped_for_convert.connect(self.open_converter)
@@ -460,6 +511,7 @@ class MainWindow(QMainWindow):
             "open_settings": self.open_settings,
             "shortcut_overlay": self.show_shortcuts_overlay,
             "command_palette": self.show_command_palette,
+            "layout_editor": self.toggle_layout_edit_mode,
             "toggle_terminal": self.toggle_terminal_panel,
             "git_manager": self.open_git_manager,
             "connect_server": self.connect_to_server,
@@ -637,6 +689,129 @@ class MainWindow(QMainWindow):
         style = self._status_bar.style()
         style.unpolish(self._status_bar)
         style.polish(self._status_bar)
+
+    # ---- layout editor --------------------------------------------------
+    def toggle_layout_edit_mode(self) -> None:
+        """Ctrl+Shift+E: outline the movable parts and open the layout banner."""
+        self._layout_edit_active = not self._layout_edit_active
+        self.toolbar.btn_layout_edit.setChecked(self._layout_edit_active)
+        self._layout_banner.setVisible(self._layout_edit_active)
+        for region in (self.toolbar, self._left_panel, self._center_box, self.inspector, self._status_bar):
+            region.setProperty("layoutEdit", self._layout_edit_active)
+            style = region.style()
+            style.unpolish(region)
+            style.polish(region)
+        if self._layout_edit_active:
+            self._refresh_layout_combo()
+        self._apply_layout_edit_chrome()
+
+    def _apply_layout_edit_chrome(self) -> None:
+        if not self._layout_edit_active:
+            self.setStyleSheet("")
+            return
+        from nookfm.design.parts import ATLAS_COLORS, ATLAS_COLORS_DARK, theme_is_dark
+
+        colors = ATLAS_COLORS_DARK if theme_is_dark(self._core.config) else ATLAS_COLORS
+        self.setStyleSheet(f"""
+        QWidget[layoutEdit="true"] {{ border: 1px dashed {colors['accent']}; }}
+        QFrame#LayoutBanner {{ background: {colors['surface']}; border-bottom: 1px solid {colors['hairline']}; }}
+        QFrame#LayoutBanner QLabel {{ color: {colors['secondary']}; background: transparent; }}
+        QFrame#LayoutBanner QPushButton {{
+            padding: 4px 10px; border-radius: 6px; background: transparent;
+            border: none; color: {colors['text']};
+        }}
+        QFrame#LayoutBanner QPushButton:hover {{ background: {colors['hover']}; }}
+        QFrame#LayoutBanner QPushButton#PrimaryButton {{
+            background: {colors['accent']}; color: #ffffff; font-weight: 600;
+        }}
+        QFrame#LayoutBanner QComboBox {{
+            background: {colors['window']}; border: 1px solid {colors['hairline']};
+            border-radius: 6px; padding: 3px 8px; color: {colors['text']};
+        }}
+        """)
+
+    def _refresh_layout_combo(self) -> None:
+        from nookfm.ui.layout_editor import layout_names
+
+        self._layout_combo.clear()
+        names = layout_names(self._core.config)
+        self._layout_combo.addItems(names)
+        has = bool(names)
+        self._layout_apply_btn.setEnabled(has)
+        self._layout_delete_btn.setEnabled(has)
+
+    def _after_layout_applied(self, count: int) -> None:
+        self.apply_sidebar_side()
+        self._apply_layout_and_chrome()
+        self._refresh_layout_combo()
+
+    def _apply_selected_layout(self) -> None:
+        from nookfm.ui.layout_editor import apply_named_layout
+
+        name = self._layout_combo.currentText().strip()
+        if not name:
+            return
+        count = apply_named_layout(self._core.config, name)
+        if count:
+            self._after_layout_applied(count)
+            self.toast.show_message(f"Layout applied: {name}", "success")
+        else:
+            self.toast.show_message("No such layout", "warning")
+
+    def _delete_selected_layout(self) -> None:
+        from nookfm.ui.layout_editor import delete_layout
+
+        name = self._layout_combo.currentText().strip()
+        if name and delete_layout(self._core.config, name):
+            self._refresh_layout_combo()
+            self.toast.show_message(f"Layout deleted: {name}", "info")
+
+    def _save_current_layout(self) -> None:
+        from nookfm.ui.layout_editor import capture_layout, save_layout
+
+        name, ok = QInputDialog.getText(self, "Save layout", "Name for this arrangement:")
+        name = (name or "").strip()
+        if not ok or not name:
+            return
+        if save_layout(self._core.config, name, capture_layout(self._core.config)):
+            self._refresh_layout_combo()
+            self._layout_combo.setCurrentText(name)
+            self.toast.show_message(f"Layout saved: {name}", "success")
+
+    def _export_current_layout(self) -> None:
+        from nookfm.ui.layout_editor import capture_layout, export_layout
+
+        target, _f = QFileDialog.getSaveFileName(self, "Export layout", str(Path.home() / "nookfm-layout.json"), "NookFM layout (*.json)")
+        if not target:
+            return
+        if export_layout(capture_layout(self._core.config), Path(target)):
+            self.toast.show_message(f"Layout exported: {Path(target).name}", "success")
+        else:
+            self.toast.show_message("Nothing to export", "warning")
+
+    def _import_layout(self) -> None:
+        from nookfm.ui.layout_editor import import_layout, save_layout, apply_layout
+
+        source, _f = QFileDialog.getOpenFileName(self, "Import layout", str(Path.home()), "NookFM layout (*.json)")
+        if not source:
+            return
+        try:
+            snapshot = import_layout(Path(source))
+        except ValueError:
+            self.toast.show_message("That file is not a NookFM layout", "warning")
+            return
+        stem = Path(source).stem.replace("_", " ").replace("-", " ").strip() or "Imported layout"
+        save_layout(self._core.config, stem, snapshot)
+        count = apply_layout(self._core.config, snapshot)
+        self._after_layout_applied(count)
+        self.toast.show_message(f"Layout imported and applied: {stem}", "success")
+
+    def _reset_layout(self) -> None:
+        from nookfm.ui.layout_editor import apply_layout, default_layout
+
+        count = apply_layout(self._core.config, default_layout())
+        self._after_layout_applied(count)
+        self.toast.show_message("Layout reset to default", "info")
 
     def _apply_layout_and_chrome(self) -> None:
         spec = resolve_layout(str(self._core.config.get("appearance.layout", "classic")))
