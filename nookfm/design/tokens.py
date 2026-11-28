@@ -39,23 +39,23 @@ class ColorTokens:
 class TypographyTokens:
     font_family: str = "Sans Serif"
     mono_family: str = "Monospace"
-    size_xs: int = 8
-    size_sm: int = 9
-    size_base: int = 10
-    size_md: int = 11
-    size_lg: int = 13
-    size_xl: int = 16
+    size_xs: int = 9
+    size_sm: int = 10
+    size_base: int = 11
+    size_md: int = 12
+    size_lg: int = 14
+    size_xl: int = 17
 
 
 @dataclass(frozen=True)
 class SpacingTokens:
     xs: int = 4
-    sm: int = 6
-    md: int = 10
-    lg: int = 14
-    xl: int = 20
-    row_height: int = 30
-    compact_row_height: int = 22
+    sm: int = 8
+    md: int = 12
+    lg: int = 16
+    xl: int = 24
+    row_height: int = 32
+    compact_row_height: int = 24
     icon_sm: int = 16
     icon_md: int = 20
     icon_lg: int = 56
@@ -64,10 +64,10 @@ class SpacingTokens:
 
 @dataclass(frozen=True)
 class RadiusTokens:
-    sm: int = 4
-    md: int = 6
-    lg: int = 8
-    xl: int = 12
+    sm: int = 5
+    md: int = 8
+    lg: int = 11
+    xl: int = 15
 
 
 @dataclass(frozen=True)
@@ -90,8 +90,8 @@ class DensityProfile:
 
 DENSITY_PROFILES: dict[str, DensityProfile] = {
     "compact": DensityProfile("compact", row_height=24, compact_row_height=19, padding_v=3, padding_h=6, grid_spacing=6),
-    "comfortable": DensityProfile("comfortable", row_height=30, compact_row_height=23, padding_v=5, padding_h=10, grid_spacing=10),
-    "spacious": DensityProfile("spacious", row_height=36, compact_row_height=27, padding_v=7, padding_h=14, grid_spacing=14),
+    "comfortable": DensityProfile("comfortable", row_height=32, compact_row_height=24, padding_v=6, padding_h=12, grid_spacing=12),
+    "spacious": DensityProfile("spacious", row_height=38, compact_row_height=28, padding_v=8, padding_h=16, grid_spacing=16),
 }
 
 

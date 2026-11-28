@@ -324,6 +324,13 @@ class NookToolbar(QFrame):
         self.btn_zoxide.setToolTip("Zoxide Quick Jump (Ctrl+J)")
         self.btn_zoxide.clicked.connect(self.zoxide_requested.emit)
 
+        self.btn_inspector = QToolButton()
+        self.btn_inspector.setText("▤")
+        self.btn_inspector.setCheckable(True)
+        self.btn_inspector.setToolTip("Toggle Side Panel: preview, details, git changes (F9)")
+        self.btn_inspector.clicked.connect(self.toggle_inspector_requested.emit)
+        layout.addWidget(self.btn_inspector)
+
         self.btn_search = QToolButton()
         self.btn_search.setText("⌕")
         self.btn_search.setToolTip("s-search (Ctrl+S / Ctrl+F)")
@@ -347,13 +354,6 @@ class NookToolbar(QFrame):
         self.btn_hotkeys.setToolTip("Keyboard Shortcuts Overlay (?, F1, Ctrl+/)")
         self.btn_hotkeys.clicked.connect(self.hotkeys_requested.emit)
 
-        self.btn_inspector = QToolButton()
-        self.btn_inspector.setText("◨")
-        self.btn_inspector.setCheckable(True)
-        self.btn_inspector.setChecked(True)
-        self.btn_inspector.setToolTip("Toggle Inspector Sidebar")
-        self.btn_inspector.clicked.connect(self.toggle_inspector_requested.emit)
-
         self.btn_settings = QToolButton()
         self.btn_settings.setText("⚙")
         self.btn_settings.setToolTip("Settings Center (Ctrl+,)")
@@ -367,7 +367,6 @@ class NookToolbar(QFrame):
             self.btn_convert,
             self.btn_batch,
             self.btn_hotkeys,
-            self.btn_inspector,
             self.btn_settings,
         ):
             _btn.setParent(self)
@@ -400,7 +399,6 @@ class NookToolbar(QFrame):
             "convert": [self.btn_convert],
             "batch": [self.btn_batch],
             "hotkeys": [self.btn_hotkeys],
-            "inspector": [self.btn_inspector],
             "settings": [self.btn_settings],
         }
 
@@ -413,7 +411,6 @@ class NookToolbar(QFrame):
             self.btn_convert,
             self.btn_batch,
             self.btn_hotkeys,
-            self.btn_inspector,
             self.btn_settings,
             self._view_buttons["gallery"],
             self._view_buttons["column"],
@@ -454,8 +451,6 @@ class NookToolbar(QFrame):
             self._menu_toggle(menu, "Split view", self.btn_split)
         if enabled.get("hidden_toggle", True):
             self._menu_toggle(menu, "Show hidden files", self.btn_hidden)
-        if enabled.get("inspector", True):
-            self._menu_toggle(menu, "Inspector sidebar", self.btn_inspector)
         menu.addSeparator()
         for mode_id, label in (
             ("gallery", "Gallery view"),

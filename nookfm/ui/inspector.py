@@ -150,6 +150,7 @@ class InspectorSidebar(QFrame):
     custom_command_requested = Signal(dict, list)  # shortcut_dict, list[Path]
     navigate_requested = Signal(Path)
     _async_ready = Signal()
+    _git_diff_ready = Signal(str)
 
     def __init__(self, core: NookCoreApp, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -299,16 +300,65 @@ class InspectorSidebar(QFrame):
         self.history_panel = ActivityPanel(core, mode="history", parent=self)
         self.history_panel.navigate_requested.connect(self.navigate_requested.emit)
 
+        self._changes_view = QTextBrowser()
+        self._changes_view.setObjectName("ChangesView")
+        self._changes_view.setHtml("<div style='color:#94a3b8; padding:8px;'>Select a file to see its git changes.</div>")
+
         self.tabs.addTab(overview_scroll, "Overview")
+        self.tabs.addTab(self._changes_view, "Changes")
         self.tabs.addTab(self.activity_panel, "Activity")
         self.tabs.addTab(self.history_panel, "History")
 
         default_tab = core.config.get("sidebars.default_right_tab", "overview")
-        tab_idx = {"overview": 0, "activity": 1, "history": 2}.get(str(default_tab), 0)
+        tab_idx = {"overview": 0, "changes": 1, "activity": 2, "history": 3}.get(str(default_tab), 0)
         self.tabs.setCurrentIndex(tab_idx)
 
         # Zero-polling signal bridge from worker threads onto GUI thread
         self._async_ready.connect(self._flush_async_results)
+        self._git_diff_ready.connect(self._show_git_diff_html)
+        self._git_seq = 0
+
+    def _load_git_changes(self, entry: Optional[FileEntry]) -> None:
+        """Fetch the diff for the selected file off the UI thread."""
+        self._git_seq += 1
+        seq = self._git_seq
+        if entry is None:
+            self._changes_view.setHtml(
+                "<div style='color:#94a3b8; padding:8px;'>Select a file to see its git changes.</div>"
+            )
+            return
+        from nookfm.git.status import find_repo_root, git_available
+
+        if not git_available():
+            self._changes_view.setHtml("<div style='color:#94a3b8; padding:8px;'>git is not installed.</div>")
+            return
+        if find_repo_root(entry.path) is None:
+            self._changes_view.setHtml(
+                "<div style='color:#94a3b8; padding:8px;'>This folder is not a git repository.</div>"
+            )
+            return
+        if entry.is_dir:
+            self._changes_view.setHtml(
+                "<div style='color:#94a3b8; padding:8px;'>Folders have no diff. Select a file.</div>"
+            )
+            return
+        self._changes_view.setHtml("<div style='color:#94a3b8; padding:8px;'>Reading git diff...</div>")
+        future = self._core.git.diff_async(None, entry.path)
+        future.add_done_callback(
+            lambda fut: safe_emit(self, self._git_diff_ready, str(fut.result()) if not fut.exception() else "")
+            if seq == self._git_seq
+            else None
+        )
+
+    def _show_git_diff_html(self, text: str) -> None:
+        from nookfm.ui.dialogs.diff import diff_to_html
+
+        self._changes_view.setHtml(diff_to_html(text or "No changes in this file."))
+
+    def show_git_changes_for(self, entries: list[FileEntry]) -> None:
+        """Open the panel on the Changes tab for the current selection."""
+        self.tabs.setCurrentWidget(self._changes_view)
+        self._load_git_changes(entries[0] if entries else self._current_entry)
 
     def _selected_paths(self) -> list[Path]:
         if self._selected_entries:
@@ -465,6 +515,7 @@ class InspectorSidebar(QFrame):
         keep_selection: bool = False,
     ) -> None:
         self._inspect_seq += 1
+        self._load_git_changes(entry)
         self._current_entry = entry
         if not keep_selection:
             self._selected_entries = [entry] if entry is not None else []

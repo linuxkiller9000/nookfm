@@ -40,6 +40,7 @@ SHORTCUT_CATALOG: tuple[ShortcutSpec, ...] = (
     ShortcutSpec("new_window", "Navigation", "New Window", "Open current directory in a new NookFM window", DEFAULT_SHORTCUTS["new_window"]),
     ShortcutSpec("toggle_split", "Navigation", "Toggle Split View", "Show or hide dual-pane Split View workspace", DEFAULT_SHORTCUTS["toggle_split"]),
     ShortcutSpec("toggle_split_alt", "Navigation", "Toggle Split View (Alt)", "Alternate shortcut to toggle dual-pane Split View", DEFAULT_SHORTCUTS["toggle_split_alt"]),
+    ShortcutSpec("toggle_inspector", "View & Preview", "Toggle Side Panel", "Show or hide the right side panel: preview, details and git changes", DEFAULT_SHORTCUTS["toggle_inspector"]),
     ShortcutSpec("switch_pane", "Navigation", "Switch Active Split Pane", "Move keyboard focus between primary and secondary Split View panes", DEFAULT_SHORTCUTS["switch_pane"]),
     ShortcutSpec("swap_panes", "Navigation", "Swap Split Panes", "Swap directories and views between left/right or top/bottom panes", DEFAULT_SHORTCUTS["swap_panes"]),
     ShortcutSpec("search_alt", "Search & Filter", "s-search (Primary)", "Toggle async fd + ripgrep search drawer", DEFAULT_SHORTCUTS["search_alt"]),

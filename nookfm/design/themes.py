@@ -384,6 +384,21 @@ QFrame#ToolbarFrame {{
 QFrame#StatusBarFrame {{
     background-color: {c.bg_sidebar};
     border-top: 1px solid {c.border_subtle};
+    min-height: 26px;
+}}
+
+QTextBrowser#ChangesView {{
+    background-color: {c.bg_surface};
+    border: none;
+    padding: 10px 12px;
+    font-family: "{t.mono_family}";
+    font-size: {t.size_base - 1}pt;
+}}
+
+QFrame#StatusBarFrame QLabel {{
+    color: {c.text_secondary};
+    font-size: {t.size_base - 1}pt;
+    padding: 0px 2px;
 }}
 
 QFrame#Card, QFrame#MediaPlayerCard {{
@@ -450,7 +465,8 @@ QPushButton#GhostButton {{
     background-color: transparent;
     color: {c.text_primary};
     border: 1px solid transparent;
-    padding: {dp.padding_v}px {dp.padding_v + 2}px;
+    border-radius: {r.md}px;
+    padding: {dp.padding_v + 1}px {dp.padding_h}px;
 }}
 
 QPushButton#GhostButton:hover {{
@@ -468,8 +484,9 @@ QToolButton {{
     background-color: transparent;
     color: {c.text_primary};
     border: 1px solid transparent;
-    border-radius: {r.sm}px;
-    padding: 4px 6px;
+    border-radius: {r.md}px;
+    padding: 5px 7px;
+    min-width: 22px;
 }}
 
 QToolButton:hover {{
@@ -533,7 +550,7 @@ QTableView, QTableWidget {{
 }}
 
 QListView::item, QTreeView::item, QTableView::item, QListWidget::item, QTreeWidget::item, QTableWidget::item {{
-    padding: 2px 6px;
+    padding: 4px 8px;
     border-radius: {r.sm}px;
 }}
 
@@ -544,6 +561,7 @@ QListView::item:hover, QTreeView::item:hover, QTableView::item:hover, QListWidge
 QListView::item:selected, QTreeView::item:selected, QTableView::item:selected, QListWidget::item:selected, QTreeWidget::item:selected, QTableWidget::item:selected {{
     background-color: {c.bg_selected};
     color: {c.text_primary};
+    border-radius: {r.sm}px;
 }}
 
 QHeaderView, QTableCornerButton::section {{
@@ -554,11 +572,11 @@ QHeaderView, QTableCornerButton::section {{
 
 QHeaderView::section {{
     background-color: {c.bg_sidebar};
-    color: {c.text_secondary};
+    color: {c.text_muted};
     border: none;
     border-bottom: 1px solid {c.border_subtle};
-    border-right: 1px solid {c.border_subtle};
-    padding: 5px 8px;
+    padding: 5px 10px;
+    font-size: {t.size_base - 2}pt;
     font-weight: 600;
 }}
 

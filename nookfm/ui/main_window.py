@@ -435,6 +435,7 @@ class MainWindow(QMainWindow):
             "batch_actions": lambda: self.open_batch_actions([e.path for e in self.file_area.selected_entries()]),
             "toggle_split": self.toggle_split_view,
             "toggle_split_alt": self.toggle_split_view,
+            "toggle_inspector": self._toggle_inspector,
             "switch_pane": self.switch_active_pane,
             "swap_panes": self.swap_panes,
             "open_settings": self.open_settings,
@@ -1083,6 +1084,12 @@ class MainWindow(QMainWindow):
         vis = not self.inspector.isVisible()
         self.inspector.setVisible(vis)
         self._core.config.set("sidebars.right_visible", vis)
+        try:
+            self.toolbar.btn_inspector.setChecked(vis)
+        except Exception:  # noqa: BLE001 - toolbar may not be built yet
+            pass
+        if vis:
+            self.inspector.show_git_changes_for(self.file_area.selected_entries())
 
     def _on_pane_selection_changed(self, pane_id: str, entries: list[FileEntry]) -> None:
         if self._split_enabled and pane_id != self._active_pane_id:

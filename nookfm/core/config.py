@@ -45,6 +45,7 @@ DEFAULT_SHORTCUTS: dict[str, str] = {
     "open_converter": "Ctrl+Shift+C",
     "batch_actions": "Ctrl+B",
     "toggle_split": "F3",
+    "toggle_inspector": "F9",
     "toggle_split_alt": "Ctrl+\\",
     "switch_pane": "F6",
     "swap_panes": "Ctrl+Shift+U",
@@ -77,10 +78,10 @@ def default_config() -> dict[str, Any]:
             "text_color": "",
             "selection_color": "",
             "font_family": "Sans Serif",
-            "font_size": 10,
+            "font_size": 11,
             "icon_size": 56,
             "grid_spacing": 10,
-            "row_height": 30,
+            "row_height": 32,
             "density": "comfortable",  # "compact", "comfortable", "spacious"
             "animation_intensity": "subtle",  # "off", "subtle", "normal"
             "animation_speed": 1.0,
@@ -117,7 +118,7 @@ def default_config() -> dict[str, Any]:
         "sidebars": {
             "left_visible": True,
             "left_width": 190,
-            "right_visible": False,
+            "right_visible": True,
             "right_width": 290,
             "default_right_tab": "overview",  # "overview" or "activity"
             "visible_sections": [
