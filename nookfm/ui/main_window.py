@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 from typing import Optional
 
-from PySide6.QtCore import QEvent, QItemSelectionModel, QPoint, Qt, QTimer, Signal
+from PySide6.QtCore import QByteArray, QEvent, QItemSelectionModel, QPoint, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
@@ -79,8 +79,16 @@ class MainWindow(QMainWindow):
         MainWindow._all_windows.append(self)
 
         self.setWindowTitle("NookFM")
-        # Comfortable fit on 1366x768 displays without overflowing
-        self.resize(1260, 710)
+        # Remember how the window was left; fall back to a size that fits 1366x768.
+        saved_geometry = str(core.config.get("general.window_geometry", "") or "")
+        restored = False
+        if saved_geometry:
+            try:
+                restored = bool(self.restoreGeometry(QByteArray.fromBase64(saved_geometry.encode("ascii"))))
+            except Exception:
+                restored = False
+        if not restored:
+            self.resize(1260, 710)
         self.setMinimumSize(860, 540)
 
         self._tabs_data: list[_TabSession] = []
@@ -879,6 +887,9 @@ class MainWindow(QMainWindow):
     def _load_pane(self, pane_id: str, sess: _TabSession) -> None:
         pane = self._pane_by_id(pane_id)
         fa = pane.file_area
+        folder_state = self._folder_state(sess.state.path)
+        if folder_state.get("view"):
+            sess.state.view_mode = str(folder_state["view"])
         fa.set_view_mode(sess.state.view_mode)
 
         is_active = (not self._split_enabled and pane_id == "primary") or (pane_id == self._active_pane_id)
@@ -919,8 +930,8 @@ class MainWindow(QMainWindow):
             self.toolbar.set_path(path)
             self.search_panel.set_context_dirs(path)
         show_hidden = bool(self._core.config.get("files.show_hidden", False))
-        sort_by = str(self._core.config.get("files.sort_by", "name"))
-        asc = bool(self._core.config.get("files.sort_ascending", True))
+        sort_by = str(folder_state.get("sort_by") or self._core.config.get("files.sort_by", "name"))
+        asc = bool(folder_state.get("sort_ascending", self._core.config.get("files.sort_ascending", True)))
         folders_first = bool(self._core.config.get("files.folders_first", True))
         follow = bool(self._core.config.get("files.follow_symlinks", False))
 
@@ -990,6 +1001,33 @@ class MainWindow(QMainWindow):
             sess.state.view_mode = mode
         self.toolbar.set_view_mode(mode)
         self._pane_by_id(pane_id).file_area.set_view_mode(mode)
+        self._remember_folder_state()
+
+    def _folder_state(self, path: Optional[Path]) -> dict:
+        """Per-folder view mode and sort order, so a folder reopens how it was left."""
+        if path is None:
+            return {}
+        per_folder = self._core.config.get("files.per_folder", {}) or {}
+        if not isinstance(per_folder, dict):
+            return {}
+        state = per_folder.get(str(path))
+        return state if isinstance(state, dict) else {}
+
+    def _remember_folder_state(self, path: Optional[Path] = None) -> None:
+        target = path or self.current_dir()
+        if target is None or not target.is_dir():
+            return
+        sess = self.current_tab()
+        per_folder = dict(self._core.config.get("files.per_folder", {}) or {})
+        per_folder[str(target)] = {
+            "view": sess.state.view_mode if sess else str(self._core.config.get("files.default_view", "grid")),
+            "sort_by": str(self._core.config.get("files.sort_by", "name")),
+            "sort_ascending": bool(self._core.config.get("files.sort_ascending", True)),
+        }
+        if len(per_folder) > 200:
+            for key in list(per_folder.keys())[: len(per_folder) - 200]:
+                per_folder.pop(key, None)
+        self._core.config.set("files.per_folder", per_folder, save=False)
 
     def toggle_hidden(self) -> None:
         cur = bool(self._core.config.get("files.show_hidden", False))
@@ -1003,15 +1041,18 @@ class MainWindow(QMainWindow):
     def _on_sort_requested(self, key: str, ascending: bool) -> None:
         self._core.config.set("files.sort_by", key, save=False)
         self._core.config.set("files.sort_ascending", ascending, save=True)
+        self._remember_folder_state()
         self.refresh()
 
     def set_sort(self, key: str) -> None:
         self._core.config.set("files.sort_by", key)
+        self._remember_folder_state()
         self.refresh()
 
     def toggle_sort_order(self) -> None:
         cur = bool(self._core.config.get("files.sort_ascending", True))
         self._core.config.set("files.sort_ascending", not cur)
+        self._remember_folder_state()
         self.refresh()
 
     def _toggle_inspector(self) -> None:
@@ -1639,6 +1680,13 @@ class MainWindow(QMainWindow):
     def closeEvent(self, event) -> None:
         clear_focus_safely(self)
         try:
+            self._remember_folder_state()
+            self._core.config.set(
+                "general.window_geometry",
+                bytes(self.saveGeometry().toBase64()).decode("ascii"),
+                save=False,
+            )
+            self._core.config.set("general.last_location", str(self.current_dir()), save=False)
             tab_paths = [t.state.path for t in self._tabs_data]
             self._core.save_session(
                 tab_paths,

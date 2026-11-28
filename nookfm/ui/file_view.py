@@ -56,7 +56,7 @@ from PySide6.QtWidgets import (
 
 from nookfm.core.application import NookCoreApp
 from nookfm.design.components import NiceEmptyState
-from nookfm.filesystem.browser import FileEntry, format_size, format_timestamp
+from nookfm.filesystem.browser import FileEntry, format_size, format_timestamp, human_file_type, human_modified
 from nookfm.filesystem.trash import TrashedItem
 from nookfm.ui.dnd import (
     can_drop_onto_directory,
@@ -275,11 +275,11 @@ class FileTableModel(QAbstractTableModel):
             if col == 0:
                 return self._display_name(entry)
             if col == 1:
-                return "Folder" if entry.is_dir else format_size(entry.size)
+                return "—" if entry.is_dir else format_size(entry.size)
             if col == 2:
-                return entry.mime_type
+                return human_file_type(entry)
             if col == 3:
-                return format_timestamp(entry.modified, self._date_format)
+                return human_modified(entry.modified)
             if col == 4:
                 return entry.permissions_str
         elif role == Qt.ItemDataRole.DecorationRole and col == 0:

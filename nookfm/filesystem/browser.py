@@ -62,6 +62,101 @@ def format_timestamp(ts: float, fmt: str = "%Y-%m-%d %H:%M") -> str:
         return "—"
 
 
+def human_modified(ts: float) -> str:
+    """Modified time the way a person reads it: Today 14:32, Yesterday, 12 Nov 14:32."""
+    try:
+        when = datetime.fromtimestamp(ts)
+    except (OSError, ValueError, OverflowError):
+        return "—"
+    today = datetime.now().date()
+    day = when.date()
+    if day == today:
+        return when.strftime("Today %H:%M")
+    if (today - day).days == 1:
+        return when.strftime("Yesterday %H:%M")
+    if day.year == today.year:
+        return when.strftime("%d %b %H:%M")
+    return when.strftime("%d %b %Y")
+
+
+_EXTRA_TYPE_LABELS = {
+    "application/pdf": "PDF document",
+    "application/zip": "ZIP archive",
+    "application/gzip": "Compressed file",
+    "application/x-tar": "TAR archive",
+    "application/x-7z-compressed": "7-Zip archive",
+    "application/x-rar": "RAR archive",
+    "application/x-executable": "Program",
+    "application/x-sharedlib": "Library",
+    "application/x-shellscript": "Shell script",
+    "application/json": "JSON file",
+    "application/xml": "XML file",
+    "application/msword": "Word document",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "Word document",
+    "application/vnd.oasis.opendocument.text": "Text document",
+    "application/vnd.oasis.opendocument.spreadsheet": "Spreadsheet",
+    "application/vnd.ms-excel": "Spreadsheet",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "Spreadsheet",
+    "application/vnd.oasis.opendocument.presentation": "Presentation",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation": "Presentation",
+}
+
+_IMAGE_TYPE_LABELS = {
+    "jpeg": "JPEG image",
+    "png": "PNG image",
+    "gif": "GIF image",
+    "webp": "WebP image",
+    "svg+xml": "SVG image",
+    "bmp": "Bitmap image",
+    "tiff": "TIFF image",
+    "x-icon": "Icon",
+    "vnd.microsoft.icon": "Icon",
+    "heic": "HEIC image",
+    "avif": "AVIF image",
+}
+
+_VIDEO_TYPE_LABELS = {
+    "mp4": "MP4 video",
+    "x-matroska": "MKV video",
+    "webm": "WebM video",
+    "quicktime": "QuickTime video",
+    "x-msvideo": "AVI video",
+}
+
+_AUDIO_TYPE_LABELS = {
+    "mpeg": "MP3 audio",
+    "mp4": "M4A audio",
+    "x-flac": "FLAC audio",
+    "ogg": "OGG audio",
+    "x-wav": "WAV audio",
+    "opus": "Opus audio",
+}
+
+
+def human_file_type(entry: "FileEntry") -> str:
+    """Type column in words (Folder, PNG image, PDF document) instead of raw MIME."""
+    if entry.is_dir:
+        return "Folder"
+    mime = (entry.mime_type or "").split(";")[0].strip()
+    if mime in _EXTRA_TYPE_LABELS:
+        return _EXTRA_TYPE_LABELS[mime]
+    if mime.startswith("image/"):
+        return _IMAGE_TYPE_LABELS.get(mime.split("/", 1)[1], "Image")
+    if mime.startswith("video/"):
+        return _VIDEO_TYPE_LABELS.get(mime.split("/", 1)[1], "Video")
+    if mime.startswith("audio/"):
+        return _AUDIO_TYPE_LABELS.get(mime.split("/", 1)[1], "Audio")
+    if mime.startswith("text/"):
+        if mime in ("text/x-python", "text/x-c", "text/x-c++", "text/x-java", "text/x-shellscript"):
+            return "Source code"
+        return "Text file"
+    suffix = entry.path.suffix.lstrip(".").upper()
+    if suffix:
+        return f"{suffix} file"
+    return "File"
+
+
+
 class DirectoryBrowser:
     """Scans directories safely using os.scandir without loading file contents."""
 
