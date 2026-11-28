@@ -76,11 +76,22 @@ def default_config() -> dict[str, Any]:
             "preferred_terminal": "auto",
         },
         "appearance": {
-            # Per-part interface style: each part is "atlas" (the new look) or "classic".
-            # Empty means every part stays classic, so nothing changes until you ask.
-            "part_styles": {},
-            "ui_style": "classic",
-            "theme": "Nook Dark",
+            # The look each part uses. "atlas" is the default; any registered look id
+            # works, and Classic everywhere restores the old interface exactly.
+            "part_styles": {
+                "toolbar": "atlas",
+                "sidebar": "atlas",
+                "files": "atlas",
+                "inspector": "atlas",
+                "statusbar": "atlas",
+                "dialogs": "atlas",
+                "media": "atlas",
+                "musicbar": "atlas",
+                "terminal": "atlas",
+                "settings": "atlas",
+            },
+            "ui_style": "atlas",
+            "theme": "Atlas Dark",
             "layout": "classic",  # "classic", "zen_sidebar", "zen_single", "zen_compact", "zen_clean"
             "split_orientation": "horizontal",  # "horizontal" or "vertical"
             "accent_color": "",  # empty = use theme preset accent

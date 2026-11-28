@@ -1091,12 +1091,12 @@ class ThemeManager:
         return names
 
     def current_tokens(self) -> DesignTokens:
-        theme_name = self._config.get("appearance.theme", "Nook Dark")
+        theme_name = self._config.get("appearance.theme", "Atlas Dark")
         custom_themes = self._config.get("appearance.custom_themes", {}) or {}
         if theme_name in custom_themes:
             base = self._tokens_from_dict(theme_name, custom_themes[theme_name])
         else:
-            base = PRESET_THEMES.get(theme_name, PRESET_THEMES["Nook Dark"])
+            base = PRESET_THEMES.get(theme_name, PRESET_THEMES["Atlas Dark"])
 
         c = base.colors
         accent = self._config.get("appearance.accent_color", "") or c.accent
@@ -1250,7 +1250,7 @@ class ThemeManager:
 
     @staticmethod
     def _tokens_from_dict(name: str, data: dict[str, Any]) -> DesignTokens:
-        fallback = PRESET_THEMES["Nook Dark"]
+        fallback = PRESET_THEMES["Atlas Dark"]
         c_raw = {**fallback.colors.__dict__, **(data.get("colors") or {})}
         t_raw = {**fallback.typography.__dict__, **(data.get("typography") or {})}
         s_raw = {**fallback.spacing.__dict__, **(data.get("spacing") or {})}

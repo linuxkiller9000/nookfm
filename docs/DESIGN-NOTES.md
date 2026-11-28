@@ -26,6 +26,22 @@ narration, and the exact hexes come from us until a Figma export arrives.
   everywhere without touching the rest of the palette.
 - Radii are softened, not round: 3 / 5 / 8 / 12.
 
+## Atlas: the working doctrine
+
+- Dark first. "Atlas Dark" is the default theme and every part starts on the Atlas look;
+  "Classic everywhere" in Settings > Appearance puts the old interface back exactly.
+- Calm, direct, no decoration for its own sake. Hairlines instead of boxes, air instead
+  of borders, one accent, no gradients or shadows except the floating right panel and menus.
+- Keyboard first. Ctrl+K sits in the top bar with its key printed beside it; every row
+  that can be reached by a key shows the key; shortcut hints are visible, not hidden.
+- Common actions are one click or one key away, and the next step is always obvious.
+- Dense but not cramped: path, selection count and size, and free space stay visible at
+  all times in the status bar.
+- Quick filter and search are always one keystroke away (Ctrl+F filter, Ctrl+K palette).
+- Sensible defaults that save clicks, and every option is still a setting.
+- New looks are added to the registry in `nookfm/design/parts.py`; each part picks its
+  look from that list, so nothing here is all-or-nothing.
+
 ## Still open
 
 - Exact hexes, spacing scale, type scale and frame images need a Figma export

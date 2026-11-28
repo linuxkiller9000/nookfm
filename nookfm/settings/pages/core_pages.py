@@ -168,7 +168,7 @@ def build_appearance_page(core: NookCoreApp, parent: QWidget) -> QWidget:
 
     combo_theme = QComboBox()
     combo_theme.addItems(core.themes.list_theme_names())
-    combo_theme.setCurrentText(str(core.config.get("appearance.theme", "Nook Dark")))
+    combo_theme.setCurrentText(str(core.config.get("appearance.theme", "Atlas Dark")))
     combo_theme.currentTextChanged.connect(lambda v: core.config.set("appearance.theme", v))
 
     _add_look_group(core, form)

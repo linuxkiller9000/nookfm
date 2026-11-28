@@ -59,18 +59,24 @@ class TestPartStyles(unittest.TestCase):
         self.core = NookCoreApp(base_dir_override=self.tmp, load_plugins=False)
         self.config = self.core.config
 
-    def test_everything_starts_classic(self) -> None:
-        self.assertEqual(overall_style(self.config), CLASSIC)
+    def test_the_new_look_is_the_default(self) -> None:
+        self.assertEqual(overall_style(self.config), ATLAS)
         for part in PART_IDS:
-            self.assertEqual(part_style(self.config, part), CLASSIC)
+            self.assertEqual(part_style(self.config, part), ATLAS)
+        self.assertEqual(atlas_count(self.config), len(PART_IDS))
+
+    def test_classic_is_one_choice_away(self) -> None:
+        set_all_parts(self.config, CLASSIC)
+        self.assertEqual(overall_style(self.config), CLASSIC)
         self.assertEqual(atlas_count(self.config), 0)
 
     def test_one_part_can_change_alone(self) -> None:
-        set_part_style(self.config, "toolbar", ATLAS)
-        self.assertTrue(is_atlas(self.config, "toolbar"))
-        self.assertFalse(is_atlas(self.config, "sidebar"))
+        # Start from the default (all Atlas), then send one part back to Classic.
+        set_part_style(self.config, "toolbar", CLASSIC)
+        self.assertFalse(is_atlas(self.config, "toolbar"))
+        self.assertTrue(is_atlas(self.config, "sidebar"))
         self.assertEqual(overall_style(self.config), "mixed")
-        self.assertEqual(atlas_count(self.config), 1)
+        self.assertEqual(atlas_count(self.config), len(PART_IDS) - 1)
 
     def test_master_switch_both_ways(self) -> None:
         set_all_parts(self.config, ATLAS)
@@ -105,8 +111,9 @@ class TestPartStyles(unittest.TestCase):
 
     def test_defaults_and_themes(self) -> None:
         appearance = default_config()["appearance"]
-        self.assertEqual(appearance["part_styles"], {})
-        self.assertEqual(appearance["ui_style"], CLASSIC)
+        self.assertEqual(appearance["ui_style"], ATLAS)
+        self.assertEqual(set(appearance["part_styles"].values()), {ATLAS})
+        self.assertEqual(appearance["theme"], "Atlas Dark")
         for name in ("Atlas Light", "Atlas Dark"):
             self.assertIn(name, PRESET_THEMES)
         self.assertEqual(PRESET_THEMES["Atlas Light"].density, "spacious")
