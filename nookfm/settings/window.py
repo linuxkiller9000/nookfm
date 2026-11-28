@@ -110,6 +110,9 @@ class SettingsWindow(QDialog):
         # Top Search Bar
         title_row = QHBoxLayout()
         title_lbl = QLabel("Settings")
+        from nookfm.design.parts import apply_settings_look
+
+        apply_settings_look(core.config, self)
         title_lbl.setObjectName("PageTitle")
         title_row.addWidget(title_lbl)
         title_row.addStretch(1)

@@ -236,6 +236,24 @@ def apply_dialog_look(config: Any, dialog: Any) -> None:
     dialog.setStyleSheet(atlas_qss_for(config, "dialogs"))
 
 
+def apply_settings_look(config: Any, window: Any) -> None:
+    """Style the settings window for its look; Classic keeps the theme's own styling.
+
+    The settings window is a dialog too, so it gets the dialog surface plus its own
+    navigation and group rules, and it marks itself so the dialog hook leaves it alone.
+    """
+    try:
+        from PySide6.QtWidgets import QDialog
+    except Exception:
+        return
+    if not isinstance(window, QDialog):
+        return
+    if part_style(config, "settings") != ATLAS:
+        return
+    window.setStyleSheet(atlas_qss_for(config, "dialogs") + atlas_qss_for(config, "settings"))
+    window.setProperty("_nookfm_dialog_look", True)
+
+
 def atlas_qss(part: str, dark: bool = False) -> str:
     """The stylesheet fragment one Atlas part applies to itself."""
     colors = ATLAS_COLORS_DARK if dark else ATLAS_COLORS
@@ -550,6 +568,18 @@ def atlas_qss(part: str, dark: bool = False) -> str:
     if part == "settings":
         return f"""
         QFrame#SettingsSidebar {{ background: {colors['sidebar']}; border-right: 1px solid {colors['hairline']}; }}
+        QListWidget#SettingsNav {{
+            background: {colors['sidebar']}; border: 1px solid {colors['hairline']};
+            border-radius: {m['radius']}px; padding: 6px; outline: 0;
+        }}
+        QListWidget#SettingsNav::item {{
+            padding: 7px 10px; border-radius: {m['card_radius']}px; color: {colors['secondary']};
+        }}
+        QListWidget#SettingsNav::item:hover {{ background: {colors['hover']}; color: {colors['text']}; }}
+        QListWidget#SettingsNav::item:selected {{
+            background: {colors['selected']}; color: {colors['text']}; font-weight: 600;
+        }}
+        QLabel#PageTitle {{ color: {colors['text']}; font-weight: 700; }}
         QGroupBox {{ border: 1px solid {colors['hairline']}; border-radius: {m['radius']}px;
             margin-top: 14px; padding: 10px; }}
         QGroupBox::title {{ subcontrol-origin: margin; left: 10px; padding: 0 4px;

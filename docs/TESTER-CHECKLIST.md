@@ -278,6 +278,12 @@ This file is updated as each feature lands, so it is incomplete until the queue 
 - [ ] The Clear / Ctrl+C / close buttons read as quiet text until hovered.
 - [ ] Switch "Terminal" to Classic in Settings > Appearance. Expected: the old panel returns.
 
+## Atlas look, part 11: settings window
+
+- [ ] Open Settings. Expected: it follows the Atlas surfaces like every other dialog; the left navigation is one quiet list with a rounded selection, page titles stay bold, and Close is the single accent button.
+- [ ] Search settings. Expected: the search field shows the accent edge while focused.
+- [ ] Switch "Settings window" to Classic in Settings > Appearance. Expected: the window keeps the theme's own styling.
+
 ## Known gaps at this stage
 
 Still to come: the paru PKGBUILD with a local AUR-style repo. Everything above this line has landed on the branch and gets tested in one pass.
