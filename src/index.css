@@ -1,0 +1,21 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+  --nook-bg: #0e131b;
+  --nook-fg: #e6edf7;
+  --nook-border: #32415c;
+}
+
+html,
+body {
+  background-color: var(--nook-bg);
+  color: var(--nook-fg);
+  margin: 0;
+  padding: 0;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--nook-border) transparent;
+}

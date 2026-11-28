@@ -1,0 +1,42 @@
+"""CLI and GUI entry point for `python -m nookfm` or `nookfm`."""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+from pathlib import Path
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="nookfm",
+        description="NookFM — Lightweight, modular PySide6 file manager for Arch Linux",
+    )
+    parser.add_argument("path", nargs="?", help="Optional directory to open on startup")
+    parser.add_argument("--diagnostics", action="store_true", help="Print environment & engine diagnostics and exit")
+    parser.add_argument(
+        "--portable",
+        action="store_true",
+        help="Store config, cache, plugins, and history in a portable sidecar directory",
+    )
+    args = parser.parse_args(argv)
+
+    if args.portable and not os.environ.get("NOOKFM_PORTABLE_DIR"):
+        anchor = os.environ.get("APPIMAGE") or os.environ.get("NOOKFM_APPDIR")
+        base = Path(anchor).resolve().parent if anchor else Path.cwd()
+        os.environ["NOOKFM_PORTABLE_DIR"] = str(base / "NookFM.portable")
+
+    if args.diagnostics:
+        from nookfm.core.diagnostics import print_diagnostics
+
+        return print_diagnostics()
+
+    start_path = Path(args.path).expanduser().resolve() if args.path else None
+    from nookfm.app import run_gui
+
+    return run_gui(start_path=start_path)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

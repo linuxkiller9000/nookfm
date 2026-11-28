@@ -1,0 +1,82 @@
+# Maintainer: NookFM Contributors
+pkgname=nookfm
+pkgver=2.1.0
+pkgrel=1
+pkgdesc="Lightweight, modular PySide6 file manager with native Rust core engineered for Arch Linux (XFCE & Niri)"
+arch=('x86_64' 'aarch64')
+url="https://example.org/nookfm"
+license=('MIT')
+options=('!debug')
+depends=(
+  'python'
+  'pyside6'
+  'xdg-utils'
+)
+optdepends=(
+  'fd: fast filename search for s-search'
+  'ripgrep: fast file content search for s-search'
+  'zoxide: frecency directory quick-jumping'
+  'ffmpeg: audio/video conversion and hardware-accelerated video thumbnails'
+  'imagemagick: image conversion in ffc'
+  'python-pillow: lightweight Python image support'
+  'poppler: PDF previews and PDF-to-image/text conversion'
+  'libreoffice-fresh: office document conversion'
+  'pandoc: markdown/document conversion'
+  '7zip: 7z archive creation and extraction'
+  'unrar: RAR archive extraction'
+  'udisks2: unprivileged drive mounting and safe eject'
+  'qt6-wayland: native Wayland support on Niri'
+)
+makedepends=(
+  'rust'
+  'cargo'
+  'python-maturin'
+  'python-build'
+  'python-installer'
+  'python-wheel'
+)
+source=()
+
+_resolve_repo_root() {
+  if [[ -f "${startdir}/../../pyproject.toml" ]]; then
+    (cd "${startdir}/../.." && pwd)
+  elif [[ -f "${startdir}/pyproject.toml" ]]; then
+    (cd "${startdir}" && pwd)
+  else
+    echo "Error: Unable to locate NookFM repository root from startdir=${startdir}" >&2
+    return 1
+  fi
+}
+
+build() {
+  local repo_root
+  repo_root="$(_resolve_repo_root)"
+  cd "${repo_root}"
+  rm -rf "${srcdir}/dist"
+  mkdir -p "${srcdir}/dist"
+  export PYO3_USE_ABI3_FORWARD_COMPATIBILITY=1
+  python -m build --wheel --no-isolation --outdir "${srcdir}/dist"
+}
+
+package() {
+  local repo_root
+  repo_root="$(_resolve_repo_root)"
+  cd "${repo_root}"
+
+  python -m installer --destdir="${pkgdir}" "${srcdir}"/dist/*.whl
+
+  if [[ -f "${repo_root}/packaging/xdg/nookfm.desktop" ]]; then
+    install -Dm644 "${repo_root}/packaging/xdg/nookfm.desktop" "${pkgdir}/usr/share/applications/nookfm.desktop"
+  else
+    install -Dm644 "${repo_root}/nookfm/resources/nookfm.desktop" "${pkgdir}/usr/share/applications/nookfm.desktop"
+  fi
+
+  if [[ -f "${repo_root}/packaging/xdg/nookfm.svg" ]]; then
+    install -Dm644 "${repo_root}/packaging/xdg/nookfm.svg" "${pkgdir}/usr/share/icons/hicolor/scalable/apps/nookfm.svg"
+  else
+    install -Dm644 "${repo_root}/nookfm/resources/icons/nookfm.svg" "${pkgdir}/usr/share/icons/hicolor/scalable/apps/nookfm.svg"
+  fi
+
+  install -Dm644 "${repo_root}/README.md" "${pkgdir}/usr/share/doc/${pkgname}/README.md"
+  install -Dm644 "${repo_root}/CHANGELOG_AND_PLUGINS.md" "${pkgdir}/usr/share/doc/${pkgname}/CHANGELOG_AND_PLUGINS.md"
+}

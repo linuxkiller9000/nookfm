@@ -1,0 +1,31 @@
+[package]
+name = "nookfm_rs"
+version = "2.1.0"
+edition = "2021"
+description = "Lightweight native Rust core & backend for NookFM (exposed to Python/PySide6 UI via PyO3)"
+license = "MIT"
+
+[lib]
+name = "_nookfm_rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = { version = "0.23", features = ["extension-module", "abi3-py310"] }
+libc = "0.2"
+walkdir = "2.5"
+regex = "1.11"
+sha2 = "0.10"
+sha1 = "0.10"
+md-5 = "0.10"
+percent-encoding = "2.3"
+zip = { version = "2.2", default-features = false, features = ["deflate"] }
+tar = "0.4"
+flate2 = "1.0"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+opt-level = 3
+strip = true

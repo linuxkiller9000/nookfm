@@ -1,0 +1,31 @@
+[build-system]
+requires = ["maturin>=1.4,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "nookfm"
+version = "2.1.0"
+description = "NookFM — Lightweight PySide6 Linux file manager with native Rust core engineered for Arch Linux (XFCE & Niri/Wayland)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+authors = [
+    {name = "NookFM Contributors"}
+]
+dependencies = [
+    "PySide6>=6.5.0",
+]
+
+[project.optional-dependencies]
+images = ["Pillow>=10.0.0"]
+dev = ["pytest>=7.4.0", "maturin>=1.4,<2.0"]
+
+[project.scripts]
+nookfm = "nookfm.__main__:main"
+
+[tool.maturin]
+manifest-path = "rust/nookfm_rs/Cargo.toml"
+module-name = "nookfm._nookfm_rs"
+bindings = "pyo3"
+python-source = "."
+include = ["nookfm/resources/**/*"]

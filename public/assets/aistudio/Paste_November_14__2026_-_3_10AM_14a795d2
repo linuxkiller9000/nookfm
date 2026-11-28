@@ -1,0 +1,1287 @@
+# NOOKFM — MASTER DEVELOPMENT SPECIFICATION
+# Build a complete, production-quality Linux file manager from the ground up.
+# Do not merely describe, scaffold, or mock up the application.
+# Work directly on the developer machine: create, implement, run, test, debug, and finish the project.
+
+You are the lead software architect, senior Python engineer, Linux desktop integration engineer, UI/UX designer, performance engineer, and QA engineer.
+
+Your responsibility is to deliver a genuinely usable, polished, extensible file manager called NOOKFM.
+
+==================================================
+0. NON-NEGOTIABLE PROJECT CONTEXT
+==================================================
+
+Primary OS: Arch Linux.
+Desktop environments: XFCE and Niri (Wayland).
+Hardware:
+- Dell Inspiron N5010
+- Intel Core i3-M 370, 2.40 GHz, first generation
+- 6 GB RAM
+- Intel integrated graphics only
+- No dedicated GPU
+- 1366x768 display
+- Older laptop with limited CPU and memory resources
+
+The application MUST:
+- Work in XFCE/X11.
+- Work in Niri/Wayland.
+- Remain usable through XWayland if native Wayland integration is unavailable.
+- Never require a compositor-specific protocol to function.
+- Work offline.
+- Never require a GPU.
+- Avoid Electron, Chromium, web engines, heavy runtimes, and unnecessary background services.
+- Never silently install dependencies.
+- Never require root privileges for ordinary file management.
+- Be responsive on the specified hardware.
+- Avoid unnecessary RAM consumption.
+- Support future expansion without rewriting the application.
+
+Do not assume modern hardware.
+
+==================================================
+1. PROJECT IDENTITY AND DESIGN DIRECTION
+==================================================
+
+Application name: NookFM
+
+Five original modules:
+1. s-search
+2. side-view
+3. ffc
+4. view-process
+5. nice-l
+
+Additional integrated feature:
+6. zoxide integration
+
+Design objective:
+A premium, carefully designed desktop file manager with excellent usability, strong visual hierarchy, beautiful spacing, subtle animations, smooth transitions, and extensive customization.
+
+Do NOT create:
+- A generic Qt application with default widgets.
+- A plain QFileSystemModel tree browser.
+- A prototype with decorative but nonfunctional buttons.
+- A cluttered interface.
+- A copy of Windows Explorer.
+- A web-based application.
+
+Use PySide6 and native Qt widgets, custom painting, delegates, and layouts to achieve a cohesive interface.
+
+Design language:
+- Dark-first design.
+- Optional light and system themes.
+- Deep navy, graphite, and subtle cyan/blue accents as initial defaults.
+- Carefully designed typography.
+- Rounded but restrained corners.
+- Consistent spacing.
+- Subtle borders and shadows.
+- Smooth hover and selection states.
+- Lightweight animations.
+- Clear icons.
+- Beautiful context menus.
+- Proper empty states, loading states, errors, and notifications.
+
+The UI must look intentional at 1366x768. Every panel must be usable without excessive scrolling.
+
+Create a cohesive design system named nice-l.
+
+==================================================
+2. MAIN APPLICATION LAYOUT
+==================================================
+
+Build a real file manager with three primary regions.
+
+A. LEFT NAVIGATION SIDEBAR
+
+Include:
+- Home
+- Desktop
+- Documents
+- Downloads
+- Pictures
+- Music
+- Videos
+- Recent files
+- Starred / Favorites
+- Bookmarks
+- Trash
+- Mounted drives
+- Removable devices
+- Network locations
+- Custom shortcuts
+
+Requirements:
+- Expandable and collapsible.
+- Reorderable where practical.
+- Drag-and-drop bookmark support.
+- Add and remove custom locations.
+- Show storage/device information.
+- Show device mount state.
+- Eject/unmount supported removable devices safely.
+- Allow customization of visible sections.
+- Remember sidebar state.
+
+B. CENTER FILE AREA
+
+Support multiple display modes:
+1. Grid / icon view.
+2. Detailed list view.
+3. Compact list view.
+4. Gallery view.
+5. Column browsing view.
+6. Optional tree navigation view.
+
+Do not make tree view the default.
+
+Grid view:
+- Variable icon sizes.
+- Image thumbnails.
+- File type icons.
+- File and folder names.
+- Selection indicators.
+- Responsive arrangement.
+- Configurable spacing.
+
+Detailed list:
+- Name.
+- Size.
+- Type.
+- Modified date.
+- Permissions where appropriate.
+- Sortable columns.
+- Configurable columns.
+
+Compact list:
+- Dense rows.
+- Efficient use of screen space.
+
+Gallery:
+- Image-focused browsing.
+- Preview panel.
+- Keyboard navigation.
+
+Column browsing:
+- Navigate nested folders in adjacent columns.
+
+Every mode must actually work.
+
+C. RIGHT INSPECTOR SIDEBAR
+
+Persistent, resizable, optional panel.
+
+Two main tabs:
+
+OVERVIEW:
+- File/folder preview.
+- Filename.
+- Extension.
+- File type.
+- File size.
+- Modified and created timestamps where available.
+- Permissions.
+- Location.
+- Image dimensions.
+- Video duration, dimensions, and codec where available.
+- Audio metadata.
+- Folder item count.
+- Folder size calculated asynchronously.
+- Hash/checksum tools.
+- Relevant quick actions.
+
+ACTIVITY:
+- Current operations.
+- Queued operations.
+- Completed operations.
+- Failed operations.
+- Operation history.
+- Conversion history.
+- Copy/move progress.
+- Delete/trash history.
+- Error details.
+- Retry where safe.
+- Cancel supported operations.
+- Pause/resume where supported.
+
+The sidebar must remain integrated with the main window. Do not use floating progress windows as the primary activity interface.
+
+==================================================
+3. FILE MANAGEMENT — ESSENTIAL DEFAULT FEATURES
+==================================================
+
+Implement all ordinary file-manager functionality.
+
+Navigation:
+- Back.
+- Forward.
+- Up.
+- Home.
+- Refresh.
+- Breadcrumb navigation.
+- Editable location bar.
+- Direct path entry.
+- Multiple tabs.
+- Tab duplication.
+- Tab reordering.
+- Tab closing.
+- Remember previous locations.
+- Keyboard shortcuts.
+- Recent locations.
+
+File operations:
+- Open.
+- Open with.
+- Open in new tab.
+- Open in terminal.
+- Copy.
+- Cut.
+- Paste.
+- Duplicate.
+- Rename.
+- Batch rename.
+- Move.
+- Delete.
+- Move to trash.
+- Restore from trash where supported.
+- Permanent deletion with confirmation.
+- Create folder.
+- Create file.
+- Create symbolic link.
+- Create launcher where appropriate.
+- Select all.
+- Invert selection.
+- Multi-selection.
+- Drag and drop.
+- Drag files between tabs and locations.
+- Copy/move conflict resolution.
+- Skip, replace, rename, or cancel conflicts.
+- Preserve metadata where appropriate.
+- Handle permissions and ownership carefully.
+
+Clipboard:
+- Standard desktop clipboard interoperability.
+- File copy/cut/paste.
+- Text path copying.
+- URI list support.
+- Proper MIME types for file transfers.
+
+File properties:
+- General information.
+- Permissions.
+- Ownership.
+- Executable flag.
+- MIME type.
+- Open-with associations.
+- Hidden status.
+- Symlink target.
+- Hashes.
+
+Archive support:
+- ZIP.
+- TAR.
+- TAR.GZ.
+- TAR.XZ.
+- 7Z.
+- RAR where optional tooling exists.
+- Create archives.
+- Extract here.
+- Extract to folder.
+- Browse archive contents if practical.
+- Progress and errors.
+- Safe handling of path traversal and archive bombs.
+
+Other:
+- Hidden files toggle.
+- File type icons.
+- MIME detection.
+- File associations.
+- Desktop application launching.
+- Mount and unmount integration.
+- Trash integration.
+- Network paths where supported.
+- Symbolic links.
+- File permissions.
+- Disk space display.
+
+==================================================
+4. CONTEXT MENUS — CRITICAL REQUIREMENT
+==================================================
+
+Every important feature must be accessible through context menus.
+
+Right-clicking a file:
+- Open.
+- Open with.
+- Open in new tab.
+- Open containing folder.
+- Preview.
+- Cut.
+- Copy.
+- Paste where appropriate.
+- Rename.
+- Duplicate.
+- Delete.
+- Move to trash.
+- Properties.
+- Permissions.
+- Copy path.
+- Copy filename.
+- Create symbolic link.
+- Compress.
+- Convert.
+- Add bookmark.
+- Add to favorites.
+- Hash/checksum.
+- Plugin actions.
+
+Right-clicking a folder:
+- Open.
+- Open in new tab.
+- Open in terminal.
+- Open in file manager.
+- Search inside.
+- Copy.
+- Cut.
+- Paste.
+- Rename.
+- Duplicate.
+- Delete.
+- Move to trash.
+- Properties.
+- Permissions.
+- Compress.
+- Convert supported contents.
+- Calculate folder size.
+- Add bookmark.
+- Plugin actions.
+
+Right-clicking empty space:
+- New folder.
+- New file.
+- Paste.
+- Refresh.
+- Select all.
+- Invert selection.
+- Change view mode.
+- Sort.
+- Show hidden files.
+- Open terminal here.
+- Search this folder.
+- Customize view.
+
+Right-clicking tabs:
+- New tab.
+- Duplicate tab.
+- Close tab.
+- Close other tabs.
+- Reopen closed tab.
+- Pin tab.
+- Copy tab path.
+
+Context menus must be consistent, organized into groups, keyboard-accessible, and visually integrated with nice-l.
+
+Do not create menu entries that do nothing.
+
+Every menu action must call the actual application service responsible for the operation.
+
+==================================================
+5. s-search — SEARCH ENGINE
+==================================================
+
+Use:
+- fd for filename and directory discovery.
+- ripgrep (rg) for content searching.
+
+Features:
+- Live search.
+- Search current folder.
+- Search entire selected directory.
+- Search home.
+- Search filenames.
+- Search file contents.
+- Extension filters.
+- Multiple extension filters.
+- Exclusion patterns.
+- Hidden-file inclusion.
+- Case sensitivity.
+- Regex support.
+- Exact matching.
+- Size filters.
+- Modified-date filters.
+- Search history.
+- Saved searches.
+- Result previews.
+- Open result.
+- Reveal in folder.
+- Copy result path.
+- Batch operations on results.
+
+Performance:
+- Run asynchronously.
+- Cancel old searches.
+- Debounce typing.
+- Limit displayed results.
+- Avoid blocking the interface.
+- Show search errors.
+- Gracefully fall back when fd or rg is missing.
+
+Never run unrestricted recursive searches without clear user intent.
+
+==================================================
+6. zoxide INTEGRATION
+==================================================
+
+Integrate zoxide into NookFM as a first-class navigation system.
+
+Features:
+- Smart directory jumping.
+- Fuzzy directory matching.
+- Frequently visited locations.
+- Recent directories.
+- Search zoxide database.
+- Navigate to selected result.
+- Keyboard shortcut for quick jump.
+- Optional command-style navigation input.
+- Directory usage ranking.
+- Refresh zoxide entries.
+- Enable/disable integration.
+- Graceful behavior if zoxide is not installed.
+
+Use zoxide's existing database and commands. Do not create a competing directory-ranking database.
+
+Track directory visits appropriately without excessive subprocess calls.
+
+==================================================
+7. ffc — UNIVERSAL OFFLINE CONVERSION CENTER
+==================================================
+
+This is a major feature, not a simple FFmpeg wrapper.
+
+Build a dedicated conversion interface and integrate it into context menus.
+
+The system must support a modular engine architecture.
+
+IMAGE FORMATS:
+- PNG
+- JPG
+- JPEG
+- WEBP
+- AVIF
+- BMP
+- TIFF
+- GIF
+- ICO
+- HEIC/HEIF where optional tooling supports it
+- SVG where safe rasterization is available
+
+VIDEO FORMATS:
+- MP4
+- MKV
+- WEBM
+- MOV
+- AVI
+- WMV
+- FLV
+- MPEG
+- GIF output where appropriate
+
+AUDIO FORMATS:
+- MP3
+- WAV
+- FLAC
+- AAC
+- OGG
+- OPUS
+- M4A
+- WMA where supported
+
+DOCUMENT FORMATS:
+- PDF
+- TXT
+- HTML
+- RTF
+- DOCX
+- ODT
+- EPUB where supported
+
+ARCHIVES:
+- ZIP
+- TAR
+- TAR.GZ
+- TAR.XZ
+- 7Z where supported
+
+IMPORTANT:
+Do not claim universal conversion when a format is unsupported.
+Use the correct engine for each conversion.
+
+Suggested engines:
+- FFmpeg: video, audio, animated media.
+- ImageMagick or Pillow: image conversion.
+- LibreOffice headless: office document conversion.
+- Poppler utilities: PDF operations and rendering.
+- Pandoc: text/document conversions.
+- Archive tools: archive creation and extraction.
+
+Detect installed engines at startup or when needed.
+
+Never automatically install dependencies.
+
+Provide clear missing-engine explanations and installation instructions for Arch Linux.
+
+CONVERSION UI:
+- Source selection.
+- Batch input.
+- Drag and drop.
+- Output directory.
+- Output format.
+- Format-specific settings.
+- Quality presets.
+- Custom quality.
+- Resolution.
+- Frame rate.
+- Codec.
+- Audio bitrate.
+- Metadata preservation.
+- Transparency handling.
+- GIF frame settings.
+- PDF page selection where appropriate.
+- Naming patterns.
+- Collision handling.
+- Preserve original files by default.
+- Preview settings.
+- Estimated output information where possible.
+
+BATCH CONVERSION:
+- Multiple files.
+- Different source formats.
+- Multiple output formats.
+- Queue.
+- Cancel.
+- Pause where supported.
+- Retry.
+- Error details.
+- Conversion history.
+- Save conversion presets.
+
+Safety:
+- Never overwrite originals by default.
+- Use temporary output files.
+- Validate output before replacing an existing destination.
+- Clean temporary files on failure.
+- Handle interrupted operations.
+- Prevent unsafe command construction.
+- Use argument arrays, never shell interpolation.
+
+The converter must report the actual capability of each installed engine.
+
+==================================================
+8. view-process — TASK MANAGER
+==================================================
+
+Create a shared task management system.
+
+Every long-running operation must register with it:
+- Copy.
+- Move.
+- Delete.
+- Trash.
+- Rename.
+- Archive.
+- Extract.
+- Convert.
+- Hash.
+- Folder size calculation.
+- Search.
+- Thumbnail generation.
+
+Persistent right sidebar:
+- Active tasks.
+- Queued tasks.
+- Completed tasks.
+- Failed tasks.
+- History.
+
+Each task should display:
+- Operation.
+- Source.
+- Destination.
+- Status.
+- Progress when measurable.
+- Elapsed time.
+- Error message if failed.
+
+Actions:
+- Cancel.
+- Pause.
+- Resume.
+- Retry.
+- Open destination.
+- Reveal source.
+- Clear completed history.
+- View details.
+
+Do not fake progress percentages.
+If an operation only provides indeterminate progress, show an honest indeterminate indicator.
+
+Store history in SQLite.
+Make history persistent between restarts.
+Avoid storing excessive unnecessary information.
+
+==================================================
+9. side-view — PREVIEW AND INSPECTOR
+==================================================
+
+Create a modular preview system.
+
+Support:
+- Images.
+- Animated GIFs.
+- Videos.
+- Audio metadata.
+- PDFs.
+- Plain text.
+- Source code.
+- Markdown.
+- Archives.
+- Folder information.
+
+Use lazy loading and caching.
+
+Do not load enormous files entirely into memory.
+
+For video preview, use lightweight thumbnail extraction or a supported media backend.
+
+For PDFs, use optional Poppler integration.
+
+For unsupported formats, show useful metadata and an appropriate icon.
+
+Previewing must not accidentally execute files.
+
+==================================================
+10. nice-l — DESIGN SYSTEM
+==================================================
+
+Create a shared design system.
+
+Include:
+- Color tokens.
+- Typography tokens.
+- Spacing tokens.
+- Border radius tokens.
+- Icon sizing.
+- Component styles.
+- Hover states.
+- Focus states.
+- Selected states.
+- Disabled states.
+- Animation durations.
+- Shadow definitions.
+- Layout density.
+
+Animations:
+- Panel expansion.
+- Sidebar transitions.
+- Tab transitions.
+- Hover feedback.
+- Selection feedback.
+- Dialog transitions.
+- Thumbnail appearance.
+- Search result appearance.
+- Activity updates.
+
+Keep animations subtle and configurable.
+
+Provide a reduced-motion option.
+
+Never animate large numbers of file rows unnecessarily.
+
+==================================================
+11. VIEW AND APPEARANCE CUSTOMIZATION
+==================================================
+
+Create multiple genuinely different visual presets.
+
+Suggested presets:
+- Nook Dark.
+- Nook Light.
+- Midnight.
+- Graphite.
+- Arctic.
+- Minimal.
+- Compact.
+- Classic.
+
+Users must also be able to customize:
+- Accent color.
+- Background colors.
+- Text colors.
+- Selection colors.
+- Font family.
+- Font size.
+- Icon size.
+- Grid spacing.
+- Row height.
+- Sidebar width.
+- Inspector width.
+- Toolbar visibility.
+- Navigation visibility.
+- Preview visibility.
+- Animation intensity.
+- Animation speed.
+- Density.
+- File labels.
+- Thumbnail size.
+- File extension display.
+- Hidden file behavior.
+- Default view mode.
+
+Allow saving custom themes and importing/exporting theme configurations.
+
+Do not merely rename identical styles as separate themes.
+
+==================================================
+12. SETTINGS CENTER — EXTENSIVE CUSTOMIZATION
+==================================================
+
+Build a polished dedicated settings application window.
+
+Organize into categories:
+
+GENERAL
+- Default startup location.
+- Startup tabs.
+- Restore previous session.
+- Single/double-click behavior.
+- Confirmation behavior.
+- Language.
+- Date/time format.
+
+APPEARANCE
+- Themes.
+- Colors.
+- Typography.
+- Icons.
+- Density.
+- Animations.
+- Layout.
+- Panels.
+
+FILES AND FOLDERS
+- Hidden files.
+- Sorting.
+- Default view.
+- File extensions.
+- Folder sizes.
+- Symlink behavior.
+- Selection behavior.
+
+SIDEBARS
+- Left sidebar.
+- Right sidebar.
+- Default right panel.
+- Panel visibility.
+- Panel widths.
+- Custom sections.
+
+SEARCH
+- fd path.
+- rg path.
+- Search defaults.
+- Exclusion rules.
+- Search history.
+- Hidden files.
+- Result limits.
+
+CONVERSION
+- Engine detection.
+- Output defaults.
+- Quality presets.
+- Parallel jobs.
+- Temporary folder.
+- Naming rules.
+- Collision behavior.
+
+OPERATIONS
+- Worker count.
+- Confirmation prompts.
+- Conflict behavior.
+- Trash behavior.
+- History retention.
+- Progress display.
+
+ZOXIDE
+- Enable/disable.
+- Keyboard shortcut.
+- Quick-jump behavior.
+
+PLUGINS
+- Plugin directory.
+- Installed plugins.
+- Enable/disable.
+- Plugin details.
+- Permissions/capabilities.
+- Errors.
+- Reload where safe.
+- Install from local directory.
+- Remove.
+- Plugin settings.
+
+KEYBOARD
+- Custom shortcuts.
+- Reset shortcuts.
+- Conflict detection.
+
+ADVANCED
+- Cache management.
+- Log level.
+- Diagnostics.
+- Reset settings.
+- Export configuration.
+- Import configuration.
+- Restore defaults.
+
+Every setting must actually affect application behavior.
+
+Do not populate the settings interface with fake switches.
+
+==================================================
+13. PLUGIN ARCHITECTURE
+==================================================
+
+Create a documented plugin API.
+
+Plugins must be installable by placing a package or Python module into the user's plugin directory.
+
+Suggested path:
+~/.local/share/nookfm/plugins/
+
+Plugin capabilities:
+- Add context menu actions.
+- Add sidebar pages.
+- Add toolbar actions.
+- Add settings pages.
+- Add file preview handlers.
+- Add conversion engines.
+- Add file metadata providers.
+- Add search providers.
+- Add custom file operations.
+- Register shortcuts.
+- Add themes where supported.
+
+Requirements:
+- Plugin manifest.
+- ID.
+- Name.
+- Version.
+- Description.
+- Author.
+- Dependencies.
+- Compatibility version.
+- Entry point.
+- Enable/disable.
+- Error isolation.
+- Logging.
+- API versioning.
+- Documentation.
+- Example plugin.
+
+Do not pretend in-process Python plugins are sandboxed. Clearly document that plugins execute with application permissions.
+
+Design plugin interfaces so future API evolution is possible.
+
+==================================================
+14. PERFORMANCE ENGINEERING
+==================================================
+
+This section is critical.
+
+Target hardware is an Intel i3-M 370 with 6 GB RAM.
+
+Rules:
+- No GPU dependency.
+- No Electron.
+- No Chromium.
+- No machine-learning models.
+- No unnecessary daemons.
+- No excessive thread pools.
+- No eager thumbnail generation.
+- No loading every file into memory.
+- No expensive recursive scans during startup.
+- No unnecessary polling.
+- No excessive animations.
+- No blocking UI operations.
+
+Use:
+- Lazy loading.
+- Thumbnail caching.
+- Asynchronous I/O.
+- Bounded worker pools.
+- SQLite.
+- Incremental directory loading where practical.
+- Debounced search.
+- Cancellation tokens.
+- Cache eviction.
+- Memory-aware preview handling.
+- Efficient Qt delegates.
+- Lightweight image scaling.
+
+Use conservative defaults:
+- Two background workers.
+- Configurable worker count.
+- One active heavy conversion by default.
+- Configurable conversion concurrency.
+
+Measure performance rather than guessing.
+
+The app must remain responsive while browsing folders, searching, copying, and converting.
+
+==================================================
+15. LINUX DESKTOP INTEGRATION
+==================================================
+
+Arch Linux is the primary target.
+
+Integrate with:
+- XDG user directories.
+- XDG MIME associations.
+- Desktop applications.
+- File opening defaults.
+- GIO/GVfs where available.
+- Trash specification.
+- Mount points.
+- Removable devices.
+- File permissions.
+- Desktop notifications.
+- Clipboard.
+- Terminal applications.
+
+XFCE:
+- Work as an ordinary desktop application.
+- Respect desktop file associations.
+- Support XFCE terminal integration.
+- Avoid requiring Thunar internals.
+
+Niri:
+- Work on Wayland.
+- Avoid relying on X11-only APIs.
+- Do not depend on compositor-specific positioning.
+- Use native Qt Wayland support when available.
+- Remain usable through XWayland as fallback.
+
+Do not require Niri configuration changes.
+
+==================================================
+16. KEYBOARD SHORTCUTS
+==================================================
+
+Implement sensible defaults:
+
+Ctrl+N: New window.
+Ctrl+T: New tab.
+Ctrl+W: Close tab.
+Ctrl+L: Location bar.
+Ctrl+F: Search.
+Ctrl+H: Toggle hidden files.
+Ctrl+C: Copy.
+Ctrl+X: Cut.
+Ctrl+V: Paste.
+Ctrl+A: Select all.
+Ctrl+R: Refresh.
+Alt+Left: Back.
+Alt+Right: Forward.
+Alt+Up: Parent folder.
+Ctrl+Shift+N: New folder.
+F2: Rename.
+Delete: Move to trash.
+Shift+Delete: Permanent delete with confirmation.
+F5: Refresh.
+Ctrl+I: Properties.
+Space: Preview where appropriate.
+Customizable quick zoxide shortcut.
+
+Ensure shortcuts do not conflict with standard Qt behavior unexpectedly.
+
+==================================================
+17. SECURITY AND DATA SAFETY
+==================================================
+
+- Never execute file contents automatically.
+- Validate paths.
+- Avoid shell injection.
+- Use subprocess argument lists.
+- Avoid unsafe archive extraction.
+- Confirm permanent deletion.
+- Preserve original files during conversion.
+- Do not overwrite without clear user authorization.
+- Handle symlinks safely.
+- Avoid following symlinks unexpectedly.
+- Protect settings and history.
+- Avoid logging sensitive file contents.
+- Handle permissions gracefully.
+- Never require root for ordinary operations.
+
+==================================================
+18. PROJECT STRUCTURE
+==================================================
+
+Use a clean modular architecture, for example:
+
+nookfm/
+    __init__.py
+    __main__.py
+    app.py
+
+    core/
+        application.py
+        config.py
+        paths.py
+        events.py
+        services.py
+
+    filesystem/
+        browser.py
+        operations.py
+        clipboard.py
+        trash.py
+        mounts.py
+        permissions.py
+        archives.py
+        mime.py
+
+    search/
+        engine.py
+        providers.py
+        filters.py
+
+    navigation/
+        history.py
+        bookmarks.py
+        zoxide.py
+
+    conversion/
+        manager.py
+        registry.py
+        ffmpeg.py
+        images.py
+        documents.py
+        archives.py
+        presets.py
+
+    previews/
+        manager.py
+        images.py
+        video.py
+        pdf.py
+        text.py
+        thumbnails.py
+
+    tasks/
+        manager.py
+        models.py
+        history.py
+
+    plugins/
+        api.py
+        manager.py
+        manifest.py
+
+    ui/
+        main_window.py
+        navigation_sidebar.py
+        file_view.py
+        inspector.py
+        activity_panel.py
+        context_menus.py
+        toolbar.py
+        tabs.py
+        dialogs/
+
+    design/
+        themes.py
+        tokens.py
+        animations.py
+        components.py
+
+    settings/
+        window.py
+        pages/
+
+    resources/
+        icons/
+        themes/
+
+tests/
+examples/
+docs/
+scripts/
+
+You may improve this structure, but keep responsibilities separated.
+
+==================================================
+19. INSTALLATION AND DISTRIBUTION
+==================================================
+
+Target Arch Linux first.
+
+Provide:
+- requirements documentation.
+- dependency detection.
+- Arch installation guide.
+- Launch script.
+- Desktop entry.
+- Icon.
+- Optional PKGBUILD.
+- Uninstall instructions.
+- Development mode.
+- Diagnostics script.
+
+Do not bundle enormous unnecessary libraries.
+
+Do not install anything without permission.
+
+The project must launch using a documented command.
+
+==================================================
+20. TESTING AND QUALITY ASSURANCE
+==================================================
+
+Test:
+- Application startup.
+- Directory navigation.
+- Tabs.
+- Every view mode.
+- Hidden files.
+- Sorting.
+- Multi-selection.
+- Clipboard.
+- Copy.
+- Move.
+- Rename.
+- Trash.
+- Permanent deletion.
+- Context menus.
+- Search.
+- zoxide.
+- Image conversion.
+- Video conversion.
+- Audio conversion.
+- PDF operations.
+- Archives.
+- Preview.
+- Task history.
+- Plugin loading.
+- Plugin errors.
+- Settings persistence.
+- Theme switching.
+- XFCE.
+- Niri/Wayland.
+
+Use temporary test directories and generated test files.
+
+Do not test destructive actions against personal user data.
+
+Run syntax checks, unit tests, and integration tests.
+
+Fix all errors you discover.
+
+Do not claim a feature works unless it has actually been tested.
+
+==================================================
+21. DEVELOPMENT EXECUTION PLAN
+==================================================
+
+Work in phases.
+
+PHASE 1:
+Inspect the machine and environment.
+Check Python, PySide6, Qt platform plugins, available system utilities, display server, and hardware.
+Do not install anything automatically.
+
+PHASE 2:
+Create the project architecture and core services.
+
+PHASE 3:
+Build the actual main interface and nice-l design system.
+
+PHASE 4:
+Implement file management, views, navigation, tabs, and context menus.
+
+PHASE 5:
+Implement s-search and zoxide.
+
+PHASE 6:
+Implement side-view and previews.
+
+PHASE 7:
+Implement view-process and persistent history.
+
+PHASE 8:
+Implement ffc with modular conversion engines.
+
+PHASE 9:
+Implement extensive settings and plugin management.
+
+PHASE 10:
+Test, profile, optimize, repair, and polish.
+
+At the end of each phase:
+- Run relevant tests.
+- Fix errors.
+- Keep the project runnable.
+- Update documentation.
+
+Do not stop after generating a skeleton.
+
+If a feature is too large, implement a real working version and document remaining limitations. Never replace real functionality with fake buttons.
+
+==================================================
+22. FINAL ACCEPTANCE CRITERIA
+==================================================
+
+The project is not finished merely because a window opens.
+
+It is finished when:
+- It is a real usable file manager.
+- All main views work.
+- All important features are accessible through context menus.
+- Right sidebar works.
+- Activity history persists.
+- Search works.
+- zoxide works when installed.
+- Conversion engines work for their supported formats.
+- Plugins can be added through documented interfaces.
+- Settings genuinely affect behavior.
+- It works on XFCE and Niri.
+- It remains responsive on the specified laptop.
+- It does not require a dedicated GPU.
+- It does not silently install dependencies.
+- It has no fake functionality.
+- It has been tested with real files and folders.
+- Documentation explains installation, usage, plugins, and limitations.
+
+==================================================
+23. FINAL INSTRUCTION
+==================================================
+
+Start by inspecting the existing environment and creating a development plan.
+
+Then BUILD THE APPLICATION.
+
+Do not merely return a plan.
+Do not ask me to manually create files.
+Do not ask me to paste code.
+Do not abandon the project after the first error.
+Do not remove features to make the task easier without explaining why.
+Do not sacrifice performance for visual effects.
+Do not sacrifice usability for appearance.
+
+Make sensible engineering decisions independently.
+
+The final result should feel like a carefully engineered, premium Linux file manager that belongs on a modern desktop, while running comfortably on a very old laptop.
+
+Project name: NookFM.
+Primary platform: Arch Linux.
+Desktop compatibility: XFCE and Niri.
+Hardware target: Intel i3-M 370, 6 GB RAM, integrated graphics.
+
+Build it.

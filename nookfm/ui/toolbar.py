@@ -1,0 +1,425 @@
+"""Top navigation toolbar with clickable breadcrumbs, editable path bar, view switcher, and quick tools."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Optional
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (
+    QApplication,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QStackedWidget,
+    QToolButton,
+    QWidget,
+)
+
+from nookfm.ui.dnd import (
+    can_drop_onto_directory,
+    create_spring_hover_controller_qt,
+    extract_local_paths_from_mime,
+    resolve_drop_operation,
+)
+from nookfm.ui.qt_safety import clear_focus_safely, is_qt_valid
+
+_SpringHoverController = create_spring_hover_controller_qt()
+
+
+class _DropButton(QPushButton):
+    """PushButton that accepts local file URL drops and optional spring-hover feedback."""
+
+    dropped_urls = Signal(list, object)  # list[Path], Qt.KeyboardModifiers
+    drag_hovered = Signal()
+    drag_left = Signal()
+
+    def __init__(self, label: str, parent: QWidget | None = None) -> None:
+        super().__init__(label, parent)
+        self.setAcceptDrops(True)
+
+    def dragEnterEvent(self, event) -> None:
+        if event.mimeData().hasUrls():
+            self.drag_hovered.emit()
+            event.acceptProposedAction()
+
+    def dragMoveEvent(self, event) -> None:
+        if event.mimeData().hasUrls():
+            self.drag_hovered.emit()
+            event.acceptProposedAction()
+
+    def dragLeaveEvent(self, event) -> None:
+        self.drag_left.emit()
+        super().dragLeaveEvent(event)
+
+    def dropEvent(self, event) -> None:
+        self.drag_left.emit()
+        paths = extract_local_paths_from_mime(event.mimeData())
+        if paths:
+            self.dropped_urls.emit(paths, QApplication.keyboardModifiers())
+            event.acceptProposedAction()
+
+
+class BreadcrumbBar(QWidget):
+    """Clickable and droppable breadcrumb segments for current path with spring-loaded drag hover."""
+
+    path_clicked = Signal(Path)
+    edit_requested = Signal()
+    files_dropped = Signal(list, Path, str)
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._layout = QHBoxLayout(self)
+        self._layout.setContentsMargins(4, 2, 4, 2)
+        self._layout.setSpacing(2)
+        self._current_path = Path.home()
+        self._spring_enabled_fn = lambda: True
+        self._spring_delay_fn = lambda: 650
+        self._spring_hover = _SpringHoverController(
+            self,
+            lambda: self._spring_delay_fn(),
+            self._on_spring_hover_segment,
+        )
+
+    def set_spring_hover_config(self, enabled_fn, delay_fn) -> None:
+        self._spring_enabled_fn = enabled_fn
+        self._spring_delay_fn = delay_fn
+
+    def _on_spring_hover_segment(self, _key: object, target: object) -> None:
+        if not is_qt_valid(self) or not self._spring_enabled_fn():
+            return
+        if isinstance(target, Path) and target.is_dir() and target != self._current_path:
+            self.path_clicked.emit(target)
+
+    def set_path(self, path: Path) -> None:
+        self._current_path = path
+        self._spring_hover.cancel()
+        clear_focus_safely(self)
+        while self._layout.count():
+            item = self._layout.takeAt(0)
+            w = item.widget()
+            if w is not None:
+                w.hide()
+                w.setParent(None)
+                w.deleteLater()
+
+        parts = path.parts
+        accum = Path("/")
+        for idx, part in enumerate(parts):
+            if idx == 0:
+                accum = Path(part)
+                label = "/"
+            else:
+                accum = accum / part
+                label = part
+            target = accum
+            btn = _DropButton(label)
+            btn.setObjectName("GhostButton")
+            btn.setFlat(True)
+            btn.setToolTip(f"{target} (click to open, hover while dragging to travel, drop files to move/copy)")
+            btn.clicked.connect(lambda _=False, p=target: self.path_clicked.emit(p))
+            btn.dropped_urls.connect(lambda srcs, mods, dst=target: self._handle_drop(srcs, mods, dst))
+            if target != path:
+                btn.drag_hovered.connect(
+                    lambda dst=target: self._spring_hover.arm(str(dst), dst)
+                    if self._spring_enabled_fn()
+                    else self._spring_hover.cancel()
+                )
+            else:
+                btn.drag_hovered.connect(self._spring_hover.cancel)
+            btn.drag_left.connect(self._spring_hover.cancel)
+            self._layout.addWidget(btn)
+            if idx < len(parts) - 1:
+                sep = QLabel("›")
+                sep.setObjectName("MutedLabel")
+                self._layout.addWidget(sep)
+
+        self._layout.addStretch(1)
+
+    def _handle_drop(self, sources: list[Path], mods: Qt.KeyboardModifiers, target: Path) -> None:
+        self._spring_hover.cancel()
+        op = resolve_drop_operation(
+            bool(mods & Qt.KeyboardModifier.ControlModifier),
+            bool(mods & Qt.KeyboardModifier.ShiftModifier),
+            bool(mods & Qt.KeyboardModifier.AltModifier),
+            sources,
+            target,
+        )
+        if can_drop_onto_directory(sources, target, op):
+            self.files_dropped.emit(sources, target, op)
+
+    def mouseDoubleClickEvent(self, event) -> None:
+        self.edit_requested.emit()
+        super().mouseDoubleClickEvent(event)
+
+
+class NookToolbar(QFrame):
+    """Primary toolbar designed cleanly for 1366x768 displays."""
+
+    back_requested = Signal()
+    forward_requested = Signal()
+    up_requested = Signal()
+    home_requested = Signal()
+    refresh_requested = Signal()
+    navigate_requested = Signal(Path)
+    view_mode_changed = Signal(str)
+    split_view_toggled = Signal()
+    toggle_hidden_requested = Signal(bool)
+    toggle_search_requested = Signal()
+    zoxide_requested = Signal()
+    convert_requested = Signal()
+    batch_requested = Signal()
+    settings_requested = Signal()
+    toggle_inspector_requested = Signal()
+    hotkeys_requested = Signal()
+    files_dropped_on_path = Signal(list, Path, str)
+    files_dropped_for_convert = Signal(list)
+    files_dropped_for_batch = Signal(list)
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("ToolbarFrame")
+        self._show_breadcrumbs = True
+        layout = QHBoxLayout(self)
+        self._toolbar_layout = layout
+        layout.setContentsMargins(8, 5, 8, 5)
+        layout.setSpacing(4)
+
+        self.btn_back = QToolButton()
+        self.btn_back.setText("←")
+        self.btn_back.setToolTip("Back (Alt+Left)")
+        self.btn_back.clicked.connect(self.back_requested.emit)
+
+        self.btn_forward = QToolButton()
+        self.btn_forward.setText("→")
+        self.btn_forward.setToolTip("Forward (Alt+Right)")
+        self.btn_forward.clicked.connect(self.forward_requested.emit)
+
+        self.btn_up = QToolButton()
+        self.btn_up.setText("↑")
+        self.btn_up.setToolTip("Parent Folder (Alt+Up)")
+        self.btn_up.clicked.connect(self.up_requested.emit)
+
+        self.btn_home = QToolButton()
+        self.btn_home.setText("⌂")
+        self.btn_home.setToolTip("Home")
+        self.btn_home.clicked.connect(self.home_requested.emit)
+
+        self.btn_refresh = QToolButton()
+        self.btn_refresh.setText("↻")
+        self.btn_refresh.setToolTip("Refresh (Ctrl+R / F5)")
+        self.btn_refresh.clicked.connect(self.refresh_requested.emit)
+
+        for b in (self.btn_back, self.btn_forward, self.btn_up, self.btn_home, self.btn_refresh):
+            layout.addWidget(b)
+
+        # Breadcrumb / editable location bar stack
+        self._loc_stack = QStackedWidget()
+        self.breadcrumbs = BreadcrumbBar()
+        self.breadcrumbs.path_clicked.connect(self.navigate_requested.emit)
+        self.breadcrumbs.edit_requested.connect(self.focus_location_edit)
+        self.breadcrumbs.files_dropped.connect(self.files_dropped_on_path.emit)
+
+        self.location_edit = QLineEdit()
+        self.location_edit.setPlaceholderText("Enter path or z:<query>...")
+        self.location_edit.returnPressed.connect(self._on_location_entered)
+
+        self._loc_stack.addWidget(self.breadcrumbs)
+        self._loc_stack.addWidget(self.location_edit)
+        layout.addWidget(self._loc_stack, 1)
+
+        self.btn_edit_loc = QToolButton()
+        self.btn_edit_loc.setText("✎")
+        self.btn_edit_loc.setToolTip("Edit Location (Ctrl+L)")
+        self.btn_edit_loc.clicked.connect(self.toggle_location_edit)
+        layout.addWidget(self.btn_edit_loc)
+
+        # View mode buttons (compact clear icons)
+        self._view_buttons: dict[str, QToolButton] = {}
+        modes = [
+            ("grid", "⊞", "Grid View"),
+            ("detailed", "☰", "Detailed List"),
+            ("compact", "≡", "Compact List"),
+            ("gallery", "▣", "Gallery View"),
+            ("column", "▥", "Column View"),
+            ("tree", "⑂", "Tree View"),
+        ]
+        for mode_id, glyph, tip in modes:
+            btn = QToolButton()
+            btn.setText(glyph)
+            btn.setToolTip(tip)
+            btn.setCheckable(True)
+            btn.clicked.connect(lambda _=False, m=mode_id: self.view_mode_changed.emit(m))
+            self._view_buttons[mode_id] = btn
+            layout.addWidget(btn)
+
+        self.btn_split = QToolButton()
+        self.btn_split.setText("◫")
+        self.btn_split.setCheckable(True)
+        self.btn_split.setChecked(False)
+        self.btn_split.setToolTip("Toggle Split View (F3 / Ctrl+\\)")
+        self.btn_split.clicked.connect(self.split_view_toggled.emit)
+        layout.addWidget(self.btn_split)
+
+        self.btn_hidden = QToolButton()
+        self.btn_hidden.setText(".*")
+        self.btn_hidden.setCheckable(True)
+        self.btn_hidden.setToolTip("Show Hidden Files (Ctrl+H)")
+        self.btn_hidden.toggled.connect(self.toggle_hidden_requested.emit)
+        layout.addWidget(self.btn_hidden)
+
+        self.btn_zoxide = QToolButton()
+        self.btn_zoxide.setText("z")
+        self.btn_zoxide.setToolTip("Zoxide Quick Jump (Ctrl+J)")
+        self.btn_zoxide.clicked.connect(self.zoxide_requested.emit)
+        layout.addWidget(self.btn_zoxide)
+
+        self.btn_search = QToolButton()
+        self.btn_search.setText("⌕")
+        self.btn_search.setToolTip("s-search (Ctrl+S / Ctrl+F)")
+        self.btn_search.clicked.connect(self.toggle_search_requested.emit)
+        layout.addWidget(self.btn_search)
+
+        self.btn_convert = _DropButton("ffc")
+        self.btn_convert.setObjectName("GhostButton")
+        self.btn_convert.setToolTip("Open ffc Conversion Center (Ctrl+Shift+C) — or drop files here to convert")
+        self.btn_convert.clicked.connect(self.convert_requested.emit)
+        self.btn_convert.dropped_urls.connect(lambda srcs, _mods: self.files_dropped_for_convert.emit(srcs))
+        layout.addWidget(self.btn_convert)
+
+        self.btn_batch = _DropButton("Batch")
+        self.btn_batch.setObjectName("GhostButton")
+        self.btn_batch.setToolTip("Batch Actions: Bulk Rename, Move & Copy (Ctrl+B) — or drop files here")
+        self.btn_batch.clicked.connect(self.batch_requested.emit)
+        self.btn_batch.dropped_urls.connect(lambda srcs, _mods: self.files_dropped_for_batch.emit(srcs))
+        layout.addWidget(self.btn_batch)
+
+        self.btn_hotkeys = QToolButton()
+        self.btn_hotkeys.setText("⌨")
+        self.btn_hotkeys.setToolTip("Keyboard Shortcuts Overlay (?, F1, Ctrl+/)")
+        self.btn_hotkeys.clicked.connect(self.hotkeys_requested.emit)
+        layout.addWidget(self.btn_hotkeys)
+
+        self.btn_inspector = QToolButton()
+        self.btn_inspector.setText("◨")
+        self.btn_inspector.setCheckable(True)
+        self.btn_inspector.setChecked(True)
+        self.btn_inspector.setToolTip("Toggle Inspector Sidebar")
+        self.btn_inspector.clicked.connect(self.toggle_inspector_requested.emit)
+        layout.addWidget(self.btn_inspector)
+
+        self.btn_settings = QToolButton()
+        self.btn_settings.setText("⚙")
+        self.btn_settings.setToolTip("Settings Center (Ctrl+,)")
+        self.btn_settings.clicked.connect(self.settings_requested.emit)
+        layout.addWidget(self.btn_settings)
+
+        self._plugin_buttons_layout = QHBoxLayout()
+        self._plugin_buttons_layout.setContentsMargins(0, 0, 0, 0)
+        self._plugin_buttons_layout.setSpacing(2)
+        layout.addLayout(self._plugin_buttons_layout)
+
+        self._element_map: dict[str, list[QWidget]] = {
+            "nav_buttons": [self.btn_back, self.btn_forward, self.btn_up, self.btn_home, self.btn_refresh],
+            "location_bar": [self._loc_stack, self.btn_edit_loc],
+            "view_switcher": list(self._view_buttons.values()),
+            "split_view": [self.btn_split],
+            "hidden_toggle": [self.btn_hidden],
+            "zoxide": [self.btn_zoxide],
+            "search": [self.btn_search],
+            "convert": [self.btn_convert],
+            "batch": [self.btn_batch],
+            "hotkeys": [self.btn_hotkeys],
+            "inspector": [self.btn_inspector],
+            "settings": [self.btn_settings],
+        }
+
+    def apply_appearance_config(
+        self,
+        elements: dict[str, bool] | None = None,
+        *,
+        show_breadcrumbs: bool = True,
+        compact: bool = False,
+    ) -> None:
+        cfg = elements or {}
+        for key, widgets in self._element_map.items():
+            vis = bool(cfg.get(key, True))
+            for w in widgets:
+                w.setVisible(vis)
+
+        self._show_breadcrumbs = bool(show_breadcrumbs)
+        if not self._show_breadcrumbs:
+            self._loc_stack.setCurrentWidget(self.location_edit)
+        else:
+            clear_focus_safely(self.location_edit)
+            self._loc_stack.setCurrentWidget(self.breadcrumbs)
+
+        if compact:
+            self._toolbar_layout.setContentsMargins(6, 2, 6, 2)
+            self._toolbar_layout.setSpacing(3)
+        else:
+            self._toolbar_layout.setContentsMargins(8, 5, 8, 5)
+            self._toolbar_layout.setSpacing(4)
+
+    def set_path(self, path: Path, special_label: Optional[str] = None) -> None:
+        self.location_edit.setText(str(path))
+        if special_label:
+            self._loc_stack.setCurrentWidget(self.location_edit)
+            self.location_edit.setText(special_label)
+        elif self._show_breadcrumbs:
+            clear_focus_safely(self.location_edit)
+            self.breadcrumbs.set_path(path)
+            self._loc_stack.setCurrentWidget(self.breadcrumbs)
+        else:
+            self._loc_stack.setCurrentWidget(self.location_edit)
+
+    def set_nav_state(self, can_back: bool, can_forward: bool, can_up: bool) -> None:
+        self.btn_back.setEnabled(can_back)
+        self.btn_forward.setEnabled(can_forward)
+        self.btn_up.setEnabled(can_up)
+
+    def set_view_mode(self, mode: str) -> None:
+        for mid, btn in self._view_buttons.items():
+            btn.setChecked(mid == mode)
+
+    def set_split_active(self, active: bool) -> None:
+        self.btn_split.setChecked(bool(active))
+
+    def focus_location_edit(self) -> None:
+        self._loc_stack.setCurrentWidget(self.location_edit)
+        self.location_edit.setFocus()
+        self.location_edit.selectAll()
+
+    def toggle_location_edit(self) -> None:
+        if self._loc_stack.currentWidget() is self.location_edit:
+            clear_focus_safely(self.location_edit)
+            if self._show_breadcrumbs:
+                self._loc_stack.setCurrentWidget(self.breadcrumbs)
+        else:
+            self.focus_location_edit()
+
+    def _on_location_entered(self) -> None:
+        raw = self.location_edit.text().strip()
+        if raw.startswith("z:"):
+            self.zoxide_requested.emit()
+            return
+        target = Path(raw).expanduser()
+        clear_focus_safely(self.location_edit)
+        if self._show_breadcrumbs:
+            self._loc_stack.setCurrentWidget(self.breadcrumbs)
+        self.navigate_requested.emit(target)
+
+    def set_plugin_actions(self, actions: list, get_context_fn) -> None:
+        while self._plugin_buttons_layout.count():
+            item = self._plugin_buttons_layout.takeAt(0)
+            w = item.widget()
+            if w is not None:
+                w.deleteLater()
+        for act in actions:
+            btn = QToolButton()
+            btn.setText(act.label)
+            btn.setToolTip(act.tooltip)
+            btn.clicked.connect(lambda _=False, a=act: a.callback(*get_context_fn()))
+            self._plugin_buttons_layout.addWidget(btn)

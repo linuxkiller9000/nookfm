@@ -1,0 +1,5 @@
+# Core runtime requirement
+PySide6>=6.5.0
+
+# Optional image enhancement (ImageMagick / Qt image plugins also supported)
+# Pillow>=10.0.0

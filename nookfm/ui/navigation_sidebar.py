@@ -1,0 +1,711 @@
+"""Left Navigation Sidebar: XDG Places, Library, Bookmarks (D&D), Devices, Custom Shortcuts."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Optional
+
+from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtWidgets import (
+    QApplication,
+    QCheckBox,
+    QComboBox,
+    QDialog,
+    QDialogButtonBox,
+    QFileDialog,
+    QFormLayout,
+    QFrame,
+    QHBoxLayout,
+    QInputDialog,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QListWidgetItem,
+    QMenu,
+    QPushButton,
+    QScrollArea,
+    QVBoxLayout,
+    QWidget,
+)
+
+from nookfm.core.application import NookCoreApp
+from nookfm.filesystem.browser import format_size
+from nookfm.filesystem.mounts import MountDevice
+from nookfm.navigation.bookmarks import BookmarkItem
+from nookfm.ui.dnd import (
+    can_drop_onto_directory,
+    can_spring_hover_directory,
+    create_spring_hover_controller_qt,
+    extract_local_paths_from_mime,
+    resolve_drop_operation,
+)
+from nookfm.ui.qt_safety import clear_focus_safely, is_qt_valid, mark_alive, mark_destroyed, safe_emit
+
+_SpringHoverController = create_spring_hover_controller_qt()
+
+ROLE_BOOKMARK_ITEM = Qt.ItemDataRole.UserRole + 1
+
+
+class _AddShortcutDialog(QDialog):
+    """Add or edit a left-sidebar Custom Shortcut (File/Folder Path or Custom Command)."""
+
+    def __init__(self, existing: Optional[BookmarkItem] = None, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("Edit Custom Shortcut" if existing else "Add Custom Shortcut")
+        self.resize(450, 230)
+
+        lay = QVBoxLayout(self)
+        form = QFormLayout()
+
+        self.type_combo = QComboBox()
+        self.type_combo.addItem("Custom Command", "command")
+        self.type_combo.addItem("File or Folder Path", "path")
+
+        self.name_edit = QLineEdit(existing.name if existing else "")
+        self.name_edit.setPlaceholderText("e.g. Open btop, Git Status, Projects...")
+
+        target_row = QHBoxLayout()
+        initial_target = (existing.command if existing.item_type == "command" else existing.path) if existing else ""
+        self.target_edit = QLineEdit(initial_target)
+        self.btn_browse = QPushButton("Browse...")
+        self.btn_browse.clicked.connect(self._browse_path)
+        target_row.addWidget(self.target_edit, 1)
+        target_row.addWidget(self.btn_browse)
+
+        self.cwd_edit = QLineEdit(existing.working_dir if existing else "")
+        self.cwd_edit.setPlaceholderText("Optional (defaults to active folder)")
+        self.term_cb = QCheckBox("Run inside terminal emulator")
+        self.term_cb.setChecked(bool(existing.run_in_terminal) if existing else False)
+
+        self._hint = QLabel("Placeholders for commands: {dir} = active folder, {file} = selected item, {files} = all selected")
+        self._hint.setObjectName("MutedLabel")
+        self._hint.setWordWrap(True)
+        self._hint.setStyleSheet("font-size: 8pt;")
+
+        form.addRow("Type:", self.type_combo)
+        form.addRow("Label:", self.name_edit)
+        form.addRow("Command / Path:", target_row)
+        form.addRow("Working Dir:", self.cwd_edit)
+        form.addRow("", self.term_cb)
+        lay.addLayout(form)
+        lay.addWidget(self._hint)
+
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        lay.addWidget(buttons)
+
+        if existing and existing.item_type == "path":
+            self.type_combo.setCurrentIndex(1)
+        else:
+            self.type_combo.setCurrentIndex(0)
+        self.type_combo.currentIndexChanged.connect(self._sync_mode)
+        self._sync_mode()
+
+    def _sync_mode(self) -> None:
+        is_cmd = self.type_combo.currentData() == "command"
+        self.btn_browse.setVisible(not is_cmd)
+        self.cwd_edit.setEnabled(is_cmd)
+        self.term_cb.setEnabled(is_cmd)
+        self._hint.setVisible(is_cmd)
+        self.target_edit.setPlaceholderText(
+            "e.g. htop, kitty -e btop, git status && read" if is_cmd else "e.g. ~/Documents or ~/notes.md"
+        )
+
+    def _browse_path(self) -> None:
+        chosen, _ = QFileDialog.getOpenFileName(self, "Choose File (or cancel to pick folder)", str(Path.home()))
+        if not chosen:
+            chosen = QFileDialog.getExistingDirectory(self, "Choose Folder", str(Path.home()))
+        if chosen:
+            self.target_edit.setText(chosen)
+            if not self.name_edit.text().strip():
+                self.name_edit.setText(Path(chosen).name or chosen)
+
+    def done(self, result: int) -> None:
+        clear_focus_safely(self)
+        super().done(result)
+
+
+class _SidebarDropButton(QPushButton):
+    dropped_paths = Signal(list, object)
+    drag_hovered = Signal()
+    drag_left = Signal()
+
+    def __init__(self, text: str, parent: QWidget | None = None) -> None:
+        super().__init__(text, parent)
+        self.setAcceptDrops(True)
+
+    def dragEnterEvent(self, event) -> None:
+        if event.mimeData().hasUrls():
+            self.drag_hovered.emit()
+            event.acceptProposedAction()
+
+    def dragMoveEvent(self, event) -> None:
+        if event.mimeData().hasUrls():
+            self.drag_hovered.emit()
+            event.acceptProposedAction()
+
+    def dragLeaveEvent(self, event) -> None:
+        self.drag_left.emit()
+        super().dragLeaveEvent(event)
+
+    def dropEvent(self, event) -> None:
+        self.drag_left.emit()
+        paths = extract_local_paths_from_mime(event.mimeData())
+        if paths:
+            self.dropped_paths.emit(paths, QApplication.keyboardModifiers())
+            event.acceptProposedAction()
+
+
+class _CollapsibleSection(QWidget):
+    toggled = Signal(str, bool)
+
+    def __init__(self, section_id: str, title: str, collapsed: bool = False, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.section_id = section_id
+        self._collapsed = collapsed
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 2, 0, 2)
+        layout.setSpacing(2)
+
+        self.header_btn = QPushButton(f"{'▸' if collapsed else '▾'}  {title.upper()}")
+        self.header_btn.setObjectName("GhostButton")
+        self.header_btn.setStyleSheet("text-align: left; font-size: 8pt; font-weight: 700; letter-spacing: 0.5px;")
+        self.header_btn.clicked.connect(self.toggle)
+        layout.addWidget(self.header_btn)
+
+        self.body = QWidget()
+        self.body_layout = QVBoxLayout(self.body)
+        self.body_layout.setContentsMargins(2, 0, 2, 2)
+        self.body_layout.setSpacing(1)
+        self.body.setVisible(not collapsed)
+        layout.addWidget(self.body)
+
+        self._title = title
+
+    def toggle(self) -> None:
+        self._collapsed = not self._collapsed
+        self.body.setVisible(not self._collapsed)
+        self.header_btn.setText(f"{'▸' if self._collapsed else '▾'}  {self._title.upper()}")
+        self.toggled.emit(self.section_id, self._collapsed)
+
+
+class BookmarkDropList(QListWidget):
+    """QListWidget accepting drops onto existing folder items (move/copy), empty area (pin), and reordering."""
+
+    folder_dropped = Signal(Path)
+    files_dropped_on_dir = Signal(list, Path, object)  # sources, target_dir, Qt.KeyboardModifiers
+    reordered = Signal(list)
+    item_activated_path = Signal(Path)
+    item_activated_command = Signal(object)  # BookmarkItem
+    edit_requested = Signal(object)  # BookmarkItem
+    remove_requested = Signal(str)
+
+    def __init__(self, kind: str, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._kind = kind
+        self.setAcceptDrops(True)
+        self.setDragDropMode(QListWidget.DragDropMode.InternalMove)
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.itemClicked.connect(self._on_click)
+        self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.customContextMenuRequested.connect(self._on_menu)
+        self._spring_enabled_fn = lambda: True
+        self._spring_delay_fn = lambda: 650
+        self._spring_hover = _SpringHoverController(
+            self,
+            lambda: self._spring_delay_fn(),
+            self._on_spring_hover_item,
+        )
+
+    def set_spring_hover_config(self, enabled_fn, delay_fn) -> None:
+        self._spring_enabled_fn = enabled_fn
+        self._spring_delay_fn = delay_fn
+
+    def _on_spring_hover_item(self, _key: object, target_dir: object) -> None:
+        if not is_qt_valid(self) or not self._spring_enabled_fn():
+            return
+        if isinstance(target_dir, Path) and target_dir.is_dir():
+            self.item_activated_path.emit(target_dir)
+
+    def _activate_item(self, item: QListWidgetItem) -> None:
+        bm: Optional[BookmarkItem] = item.data(ROLE_BOOKMARK_ITEM)
+        if bm is not None and bm.item_type == "command":
+            self.item_activated_command.emit(bm)
+            return
+        raw = item.data(Qt.ItemDataRole.UserRole)
+        if raw:
+            self.item_activated_path.emit(Path(raw))
+
+    def _on_click(self, item: QListWidgetItem) -> None:
+        self._activate_item(item)
+
+    def _on_menu(self, pos) -> None:
+        item = self.itemAt(pos)
+        if not item:
+            return
+        raw = item.data(Qt.ItemDataRole.UserRole)
+        bm: Optional[BookmarkItem] = item.data(ROLE_BOOKMARK_ITEM)
+        menu = QMenu(self)
+        label = "Run Command" if (bm is not None and bm.item_type == "command") else "Open"
+        act_open = menu.addAction(label)
+        act_open.triggered.connect(lambda: self._activate_item(item))
+        if self._kind == "custom" and bm is not None:
+            act_edit = menu.addAction("Edit Shortcut...")
+            act_edit.triggered.connect(lambda: self.edit_requested.emit(bm))
+        act_rm = menu.addAction("Remove")
+        act_rm.triggered.connect(lambda: self.remove_requested.emit(raw))
+        menu.exec(self.mapToGlobal(pos))
+
+    def dragEnterEvent(self, event) -> None:
+        if event.mimeData().hasUrls():
+            event.acceptProposedAction()
+        else:
+            super().dragEnterEvent(event)
+
+    def dragMoveEvent(self, event) -> None:
+        if event.mimeData().hasUrls():
+            pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+            target_item = self.itemAt(pos)
+            sources = extract_local_paths_from_mime(event.mimeData())
+            armed = False
+            if self._spring_enabled_fn() and target_item is not None and sources:
+                bm: Optional[BookmarkItem] = target_item.data(ROLE_BOOKMARK_ITEM)
+                if bm is not None and bm.item_type == "path":
+                    target_dir = Path(bm.path)
+                    if can_spring_hover_directory(sources, target_dir):
+                        self._spring_hover.arm(str(target_dir), target_dir)
+                        armed = True
+            if not armed:
+                self._spring_hover.cancel()
+            event.acceptProposedAction()
+        else:
+            self._spring_hover.cancel()
+            super().dragMoveEvent(event)
+
+    def dragLeaveEvent(self, event) -> None:
+        self._spring_hover.cancel()
+        super().dragLeaveEvent(event)
+
+    def dropEvent(self, event) -> None:
+        self._spring_hover.cancel()
+        if event.mimeData().hasUrls():
+            pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+            target_item = self.itemAt(pos)
+            paths = extract_local_paths_from_mime(event.mimeData())
+            if target_item is not None and paths:
+                bm: Optional[BookmarkItem] = target_item.data(ROLE_BOOKMARK_ITEM)
+                if bm is not None and bm.item_type == "path":
+                    target_dir = Path(bm.path)
+                    if target_dir.is_dir():
+                        self.files_dropped_on_dir.emit(paths, target_dir, QApplication.keyboardModifiers())
+                        event.acceptProposedAction()
+                        return
+            for p in paths:
+                if p.is_dir() or (self._kind == "custom" and p.exists()):
+                    self.folder_dropped.emit(p)
+            event.acceptProposedAction()
+        else:
+            super().dropEvent(event)
+            paths = [self.item(i).data(Qt.ItemDataRole.UserRole) for i in range(self.count())]
+            self.reordered.emit(paths)
+
+    def sync_height(self) -> None:
+        h = max(24, self.count() * 26 + 4) if self.count() else 24
+        self.setFixedHeight(h)
+
+
+class NavigationSidebar(QFrame):
+    """Left sidebar with Places, Library, Bookmarks, Devices, Network, and Custom Shortcuts."""
+
+    navigate_requested = Signal(Path)
+    command_requested = Signal(object)  # BookmarkItem
+    open_special_requested = Signal(str)  # "recent", "trash"
+    status_message = Signal(str, str)
+    files_dropped_on_dir = Signal(list, Path, str)
+    files_dropped_on_trash = Signal(list)
+    _bookmarks_sig = Signal()
+    _config_sig = Signal(str)
+
+    def __init__(self, core: NookCoreApp, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        mark_alive(self)
+        self.setObjectName("SidebarPanel")
+        self._core = core
+        self._unsubs: list = []
+        self._rebuild_queued = False
+        self.setMinimumWidth(160)
+        self._spring_hover = _SpringHoverController(
+            self,
+            lambda: int(self._core.config.get("files.spring_loaded_delay_ms", 650)),
+            self._on_spring_hover_dir,
+        )
+
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+
+        self._scroll = QScrollArea()
+        self._scroll.setWidgetResizable(True)
+        self._scroll.setFrameShape(QFrame.Shape.NoFrame)
+        outer.addWidget(self._scroll, 1)
+
+        self._container = QWidget()
+        self._layout = QVBoxLayout(self._container)
+        self._layout.setContentsMargins(6, 6, 6, 8)
+        self._layout.setSpacing(6)
+        self._scroll.setWidget(self._container)
+
+        self._sections: dict[str, _CollapsibleSection] = {}
+        self.rebuild()
+
+        self._bookmarks_sig.connect(self._refresh_bookmarks)
+        self._config_sig.connect(self._handle_config_key)
+        self._unsubs.append(core.events.subscribe("bookmarks.changed", lambda *_: safe_emit(self, self._bookmarks_sig)))
+        self._unsubs.append(core.events.subscribe("config.changed", self._on_config_event))
+        self.destroyed.connect(self.cleanup)
+
+    def cleanup(self) -> None:
+        mark_destroyed(self)
+        if is_qt_valid(self._spring_hover):
+            self._spring_hover.cleanup()
+        for unsub in list(self._unsubs):
+            try:
+                unsub()
+            except Exception:
+                pass
+        self._unsubs.clear()
+
+    def _on_spring_hover_dir(self, _key: object, target_dir: object) -> None:
+        if not is_qt_valid(self):
+            return
+        if not bool(self._core.config.get("files.spring_loaded_enabled", True)):
+            return
+        if isinstance(target_dir, Path) and target_dir.is_dir():
+            self.navigate_requested.emit(target_dir)
+
+    def _on_config_event(self, _ev, payload) -> None:
+        if isinstance(payload, dict):
+            key = str(payload.get("key", ""))
+            if key == "sidebars.visible_sections":
+                safe_emit(self, self._config_sig, key)
+
+    def _handle_config_key(self, key: str) -> None:
+        if key == "sidebars.visible_sections" and not self._rebuild_queued and is_qt_valid(self):
+            self._rebuild_queued = True
+            QTimer.singleShot(0, self._deferred_rebuild)
+
+    def _deferred_rebuild(self) -> None:
+        self._rebuild_queued = False
+        if is_qt_valid(self):
+            self.rebuild()
+
+    def rebuild(self) -> None:
+        if not is_qt_valid(self):
+            return
+        clear_focus_safely(self)
+        while self._layout.count():
+            item = self._layout.takeAt(0)
+            w = item.widget()
+            if w is not None:
+                w.hide()
+                w.setParent(None)
+                w.deleteLater()
+        self._sections.clear()
+
+        visible = set(self._core.config.get("sidebars.visible_sections", ["places", "library", "favorites", "bookmarks", "devices", "custom"]) or [])
+        collapsed = set(self._core.config.get("sidebars.collapsed_sections", []) or [])
+
+        if "places" in visible:
+            sec = self._make_section("places", "Places", "places" in collapsed)
+            ud = self._core.user_dirs
+            places = [
+                ("⌂  Home", ud.get("HOME", Path.home())),
+                ("▤  Desktop", ud.get("DESKTOP", Path.home() / "Desktop")),
+                ("▤  Documents", ud.get("DOCUMENTS", Path.home() / "Documents")),
+                ("⬇  Downloads", ud.get("DOWNLOAD", Path.home() / "Downloads")),
+                ("◪  Pictures", ud.get("PICTURES", Path.home() / "Pictures")),
+                ("♫  Music", ud.get("MUSIC", Path.home() / "Music")),
+                ("▶  Videos", ud.get("VIDEOS", Path.home() / "Videos")),
+            ]
+            for label, path in places:
+                if path.exists():
+                    sec.body_layout.addWidget(
+                        self._nav_btn(
+                            label,
+                            f"{path} (drop files here to move/copy)",
+                            lambda _=False, p=path: self.navigate_requested.emit(p),
+                            drop_dir=path,
+                        )
+                    )
+
+        if "library" in visible:
+            sec = self._make_section("library", "Library", "library" in collapsed)
+            sec.body_layout.addWidget(self._nav_btn("◷  Recent Files", "Recently opened files", lambda: self.open_special_requested.emit("recent")))
+            trash_btn = self._nav_btn("⌫  Trash", "Trash bin (drop files here to move to Trash)", lambda: self.open_special_requested.emit("trash"))
+            trash_btn.dropped_paths.connect(lambda srcs, _m: self.files_dropped_on_trash.emit(srcs))
+            sec.body_layout.addWidget(trash_btn)
+
+        if "favorites" in visible:
+            sec = self._make_section("favorites", "Starred", "favorites" in collapsed)
+            self._fav_list = BookmarkDropList("favorite")
+            self._fav_list.set_spring_hover_config(
+                lambda: bool(self._core.config.get("files.spring_loaded_enabled", True)),
+                lambda: int(self._core.config.get("files.spring_loaded_delay_ms", 650)),
+            )
+            self._fav_list.item_activated_path.connect(self.navigate_requested.emit)
+            self._fav_list.folder_dropped.connect(lambda p: self._core.bookmarks.add(p, kind="favorite"))
+            self._fav_list.files_dropped_on_dir.connect(lambda srcs, dst, mods: self._emit_dir_drop(srcs, mods, dst))
+            self._fav_list.remove_requested.connect(lambda p: self._core.bookmarks.remove(p, kind="favorite"))
+            self._fav_list.reordered.connect(lambda ps: self._core.bookmarks.reorder("favorite", ps))
+            sec.body_layout.addWidget(self._fav_list)
+        else:
+            self._fav_list = None
+
+        if "bookmarks" in visible:
+            sec = self._make_section("bookmarks", "Bookmarks", "bookmarks" in collapsed)
+            self._bm_list = BookmarkDropList("bookmark")
+            self._bm_list.set_spring_hover_config(
+                lambda: bool(self._core.config.get("files.spring_loaded_enabled", True)),
+                lambda: int(self._core.config.get("files.spring_loaded_delay_ms", 650)),
+            )
+            self._bm_list.item_activated_path.connect(self.navigate_requested.emit)
+            self._bm_list.folder_dropped.connect(lambda p: self._core.bookmarks.add(p, kind="bookmark"))
+            self._bm_list.files_dropped_on_dir.connect(lambda srcs, dst, mods: self._emit_dir_drop(srcs, mods, dst))
+            self._bm_list.remove_requested.connect(lambda p: self._core.bookmarks.remove(p, kind="bookmark"))
+            self._bm_list.reordered.connect(lambda ps: self._core.bookmarks.reorder("bookmark", ps))
+            sec.body_layout.addWidget(self._bm_list)
+            add_bm = QPushButton("+ Add Bookmark")
+            add_bm.setObjectName("GhostButton")
+            add_bm.clicked.connect(self._prompt_add_bookmark)
+            sec.body_layout.addWidget(add_bm)
+        else:
+            self._bm_list = None
+
+        if "devices" in visible:
+            sec = self._make_section("devices", "Drives & Network", "devices" in collapsed)
+            self._devices_box = QVBoxLayout()
+            self._devices_box.setContentsMargins(0, 0, 0, 0)
+            self._devices_box.setSpacing(2)
+            sec.body_layout.addLayout(self._devices_box)
+            self.refresh_devices()
+
+        if "custom" in visible:
+            sec = self._make_section("custom", "Custom Shortcuts", "custom" in collapsed)
+            self._custom_list = BookmarkDropList("custom")
+            self._custom_list.set_spring_hover_config(
+                lambda: bool(self._core.config.get("files.spring_loaded_enabled", True)),
+                lambda: int(self._core.config.get("files.spring_loaded_delay_ms", 650)),
+            )
+            self._custom_list.item_activated_path.connect(self.navigate_requested.emit)
+            self._custom_list.item_activated_command.connect(self.command_requested.emit)
+            self._custom_list.folder_dropped.connect(lambda p: self._core.bookmarks.add(p, kind="custom"))
+            self._custom_list.files_dropped_on_dir.connect(lambda srcs, dst, mods: self._emit_dir_drop(srcs, mods, dst))
+            self._custom_list.remove_requested.connect(lambda p: self._core.bookmarks.remove(p, kind="custom"))
+            self._custom_list.edit_requested.connect(self._prompt_edit_custom_shortcut)
+            self._custom_list.reordered.connect(lambda ps: self._core.bookmarks.reorder("custom", ps))
+            sec.body_layout.addWidget(self._custom_list)
+            add_custom = QPushButton("+ Add Shortcut / Command")
+            add_custom.setObjectName("GhostButton")
+            add_custom.clicked.connect(self._prompt_add_custom_shortcut)
+            sec.body_layout.addWidget(add_custom)
+        else:
+            self._custom_list = None
+
+        # Plugin sidebar pages
+        for spec in self._core.plugins.sidebar_pages():
+            sec = self._make_section(f"plugin_{spec.page_id}", spec.title, False)
+            try:
+                sec.body_layout.addWidget(spec.widget_factory(self))
+            except Exception:
+                pass
+
+        self._layout.addStretch(1)
+        self._refresh_bookmarks()
+
+    def _make_section(self, sec_id: str, title: str, collapsed: bool) -> _CollapsibleSection:
+        sec = _CollapsibleSection(sec_id, title, collapsed)
+        sec.toggled.connect(self._on_section_toggled)
+        self._sections[sec_id] = sec
+        self._layout.addWidget(sec)
+        return sec
+
+    def _on_section_toggled(self, sec_id: str, collapsed: bool) -> None:
+        cur = set(self._core.config.get("sidebars.collapsed_sections", []) or [])
+        if collapsed:
+            cur.add(sec_id)
+        else:
+            cur.discard(sec_id)
+        self._core.config.set("sidebars.collapsed_sections", sorted(cur))
+
+    def _nav_btn(self, text: str, tip: str, slot, drop_dir: Optional[Path] = None) -> _SidebarDropButton:
+        btn = _SidebarDropButton(text)
+        btn.setObjectName("GhostButton")
+        btn.setToolTip(tip)
+        btn.setStyleSheet("text-align: left; padding: 4px 8px;")
+        btn.clicked.connect(slot)
+        if drop_dir is not None:
+            btn.dropped_paths.connect(lambda srcs, mods, dst=drop_dir: self._emit_dir_drop(srcs, mods, dst))
+            btn.drag_hovered.connect(
+                lambda dst=drop_dir: self._spring_hover.arm(str(dst), dst)
+                if bool(self._core.config.get("files.spring_loaded_enabled", True))
+                else self._spring_hover.cancel()
+            )
+            btn.drag_left.connect(self._spring_hover.cancel)
+        return btn
+
+    def _emit_dir_drop(self, sources: list[Path], mods: Qt.KeyboardModifiers, target: Path) -> None:
+        op = resolve_drop_operation(
+            bool(mods & Qt.KeyboardModifier.ControlModifier),
+            bool(mods & Qt.KeyboardModifier.ShiftModifier),
+            bool(mods & Qt.KeyboardModifier.AltModifier),
+            sources,
+            target,
+        )
+        if can_drop_onto_directory(sources, target, op):
+            self.files_dropped_on_dir.emit(sources, target, op)
+
+    def _refresh_bookmarks(self) -> None:
+        for widget, kind, prefix in (
+            (getattr(self, "_fav_list", None), "favorite", "★  "),
+            (getattr(self, "_bm_list", None), "bookmark", "⚑  "),
+            (getattr(self, "_custom_list", None), "custom", "⚡  "),
+        ):
+            if widget is None:
+                continue
+            widget.clear()
+            for bm in self._core.bookmarks.list_by_kind(kind):
+                icon_prefix = "⌘  " if bm.item_type == "command" else prefix
+                item = QListWidgetItem(f"{icon_prefix}{bm.name}")
+                item.setData(Qt.ItemDataRole.UserRole, bm.path)
+                item.setData(ROLE_BOOKMARK_ITEM, bm)
+                tip = f"Command: {bm.command}" if bm.item_type == "command" else bm.path
+                item.setToolTip(tip)
+                widget.addItem(item)
+            widget.sync_height()
+
+    def refresh_devices(self) -> None:
+        box = getattr(self, "_devices_box", None)
+        if box is None:
+            return
+        while box.count():
+            it = box.takeAt(0)
+            w = it.widget()
+            if w is not None:
+                w.hide()
+                w.setParent(None)
+                w.deleteLater()
+            elif it.layout() is not None:
+                sub_lay = it.layout()
+                while sub_lay.count():
+                    sub = sub_lay.takeAt(0)
+                    if sub.widget():
+                        sub.widget().deleteLater()
+                sub_lay.deleteLater()
+
+        for dev in self._core.mounts.list_mounts():
+            row_widget = QWidget()
+            row = QHBoxLayout(row_widget)
+            row.setContentsMargins(0, 0, 0, 0)
+            row.setSpacing(2)
+            tag = "NET" if dev.is_network else ("USB" if dev.is_removable else "DSK")
+            free_info = f" ({format_size(dev.free_bytes)} free)" if dev.total_bytes > 0 else ""
+            label = f"[{tag}] {dev.name}"
+            btn = self._nav_btn(
+                label,
+                f"{dev.device} · {dev.fs_type}{free_info}\nMounted: {'Yes' if dev.is_mounted else 'No'}",
+                lambda _=False, d=dev: self._activate_device(d),
+                drop_dir=dev.mount_point if dev.is_mounted else None,
+            )
+            row.addWidget(btn, 1)
+            if dev.is_removable and dev.is_mounted:
+                eject = QPushButton("⏏")
+                eject.setObjectName("GhostButton")
+                eject.setFixedWidth(26)
+                eject.setToolTip(f"Safely unmount {dev.name}")
+                eject.clicked.connect(lambda _=False, d=dev: self._unmount_device(d))
+                row.addWidget(eject)
+            box.addWidget(row_widget)
+
+    def _activate_device(self, dev: MountDevice) -> None:
+        if dev.is_mounted and dev.mount_point is not None:
+            self.navigate_requested.emit(dev.mount_point)
+        else:
+            ok, msg = self._core.mounts.mount_device(dev)
+            self.status_message.emit(msg, "info" if ok else "error")
+            self.refresh_devices()
+
+    def _unmount_device(self, dev: MountDevice) -> None:
+        ok, msg = self._core.mounts.unmount_device(dev)
+        self.status_message.emit(msg, "success" if ok else "error")
+        self.refresh_devices()
+
+    def _prompt_add_bookmark(self, kind: str = "bookmark") -> None:
+        path_str, ok = QInputDialog.getText(self, "Add Location", "Folder path:", text=str(Path.home()))
+        if ok and path_str.strip():
+            p = Path(path_str.strip()).expanduser()
+            if p.is_dir():
+                self._core.bookmarks.add(p, kind=kind)
+            else:
+                self.status_message.emit(f"Directory not found: {p}", "error")
+
+    def _prompt_add_custom_shortcut(self) -> None:
+        dlg = _AddShortcutDialog(parent=self)
+        if not dlg.exec():
+            return
+        mode = dlg.type_combo.currentData()
+        name = dlg.name_edit.text().strip()
+        target = dlg.target_edit.text().strip()
+        if not target:
+            return
+        if mode == "command":
+            self._core.bookmarks.add_command(
+                name=name or target.split()[0],
+                command=target,
+                working_dir=dlg.cwd_edit.text().strip(),
+                run_in_terminal=dlg.term_cb.isChecked(),
+                kind="custom",
+            )
+        else:
+            p = Path(target).expanduser()
+            if p.exists():
+                self._core.bookmarks.add(p, name=name or p.name or str(p), kind="custom")
+            else:
+                self.status_message.emit(f"Path not found: {p}", "error")
+
+    def _prompt_edit_custom_shortcut(self, bm: BookmarkItem) -> None:
+        dlg = _AddShortcutDialog(existing=bm, parent=self)
+        if not dlg.exec():
+            return
+        mode = dlg.type_combo.currentData()
+        name = dlg.name_edit.text().strip()
+        target = dlg.target_edit.text().strip()
+        if not target:
+            return
+        if mode == "command":
+            self._core.bookmarks.update_item(
+                bm.path,
+                kind="custom",
+                item_type="command",
+                name=name or target.split()[0],
+                command=target,
+                working_dir=dlg.cwd_edit.text().strip(),
+                run_in_terminal=dlg.term_cb.isChecked(),
+            )
+        else:
+            p = Path(target).expanduser()
+            if p.exists():
+                self._core.bookmarks.update_item(
+                    bm.path,
+                    kind="custom",
+                    item_type="path",
+                    name=name or p.name or str(p),
+                    new_path=str(p),
+                    command="",
+                    working_dir="",
+                    run_in_terminal=False,
+                )
+            else:
+                self.status_message.emit(f"Path not found: {p}", "error")

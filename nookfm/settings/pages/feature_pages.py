@@ -1,0 +1,230 @@
+"""Settings pages: Search, Conversion, Operations, Zoxide."""
+
+from __future__ import annotations
+
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QFileDialog,
+    QFormLayout,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QPushButton,
+    QSpinBox,
+    QVBoxLayout,
+    QWidget,
+)
+
+from nookfm.core.application import NookCoreApp
+
+
+def build_search_page(core: NookCoreApp, parent: QWidget) -> QWidget:
+    page = QWidget(parent)
+    lay = QVBoxLayout(page)
+    form = QFormLayout()
+
+    ed_fd = QLineEdit(str(core.config.get("search.fd_path", "") or ""))
+    ed_fd.setPlaceholderText("Auto-detect (fd / fdfind)")
+    ed_fd.editingFinished.connect(lambda: core.config.set("search.fd_path", ed_fd.text().strip()))
+
+    ed_rg = QLineEdit(str(core.config.get("search.rg_path", "") or ""))
+    ed_rg.setPlaceholderText("Auto-detect (rg)")
+    ed_rg.editingFinished.connect(lambda: core.config.set("search.rg_path", ed_rg.text().strip()))
+
+    ed_excl = QLineEdit(", ".join(core.config.get("search.exclusions", []) or []))
+    ed_excl.editingFinished.connect(
+        lambda: core.config.set("search.exclusions", [x.strip() for x in ed_excl.text().split(",") if x.strip()])
+    )
+
+    cb_hidden = QCheckBox("Include hidden files in searches by default")
+    cb_hidden.setChecked(bool(core.config.get("search.include_hidden", False)))
+    cb_hidden.toggled.connect(lambda v: core.config.set("search.include_hidden", v))
+
+    cb_case = QCheckBox("Case-sensitive search by default")
+    cb_case.setChecked(bool(core.config.get("search.case_sensitive", False)))
+    cb_case.toggled.connect(lambda v: core.config.set("search.case_sensitive", v))
+
+    cb_hist = QCheckBox("Save search query history")
+    cb_hist.setChecked(bool(core.config.get("search.save_history", True)))
+    cb_hist.toggled.connect(lambda v: core.config.set("search.save_history", v))
+
+    spin_limit = QSpinBox()
+    spin_limit.setRange(50, 5000)
+    spin_limit.setValue(int(core.config.get("search.result_limit", 400)))
+    spin_limit.valueChanged.connect(lambda v: core.config.set("search.result_limit", v))
+
+    spin_debounce = QSpinBox()
+    spin_debounce.setRange(50, 1500)
+    spin_debounce.setSuffix(" ms")
+    spin_debounce.setValue(int(core.config.get("search.debounce_ms", 220)))
+    spin_debounce.valueChanged.connect(lambda v: core.config.set("search.debounce_ms", v))
+
+    btn_clear_hist = QPushButton("Clear Search History")
+    btn_clear_hist.clicked.connect(lambda: core.config.set("search.history", []))
+
+    caps = core.search.capabilities()
+    status_lbl = QLabel(
+        f"Detected fd: {caps.get('fd') or 'Not installed (Python fallback active)'}\n"
+        f"Detected rg: {caps.get('rg') or 'Not installed (Python fallback active)'}"
+    )
+    status_lbl.setObjectName("SecondaryLabel")
+
+    form.addRow("fd Executable:", ed_fd)
+    form.addRow("ripgrep (rg) Executable:", ed_rg)
+    form.addRow("Default Exclusions:", ed_excl)
+    form.addRow("Max Results:", spin_limit)
+    form.addRow("Live Debounce:", spin_debounce)
+    form.addRow("", cb_hidden)
+    form.addRow("", cb_case)
+    form.addRow("", cb_hist)
+    form.addRow("", btn_clear_hist)
+    lay.addLayout(form)
+    lay.addWidget(status_lbl)
+    lay.addStretch(1)
+    return page
+
+
+def build_conversion_page(core: NookCoreApp, parent: QWidget) -> QWidget:
+    page = QWidget(parent)
+    lay = QVBoxLayout(page)
+    form = QFormLayout()
+
+    out_row = QHBoxLayout()
+    ed_out = QLineEdit(str(core.config.get("conversion.default_output_dir", "") or ""))
+    ed_out.setPlaceholderText("Same directory as source file")
+    ed_out.editingFinished.connect(lambda: core.config.set("conversion.default_output_dir", ed_out.text().strip()))
+    btn_b = QPushButton("Browse")
+    btn_b.clicked.connect(lambda: _browse(page, ed_out, lambda v: core.config.set("conversion.default_output_dir", v)))
+    out_row.addWidget(ed_out, 1)
+    out_row.addWidget(btn_b)
+
+    tmp_row = QHBoxLayout()
+    ed_tmp = QLineEdit(str(core.config.get("conversion.temp_dir", "") or ""))
+    ed_tmp.setPlaceholderText(str(core.paths.temp_dir))
+    ed_tmp.editingFinished.connect(lambda: core.config.set("conversion.temp_dir", ed_tmp.text().strip()))
+    btn_t = QPushButton("Browse")
+    btn_t.clicked.connect(lambda: _browse(page, ed_tmp, lambda v: core.config.set("conversion.temp_dir", v)))
+    tmp_row.addWidget(ed_tmp, 1)
+    tmp_row.addWidget(btn_t)
+
+    combo_q = QComboBox()
+    combo_q.addItems(["fast", "balanced", "high"])
+    combo_q.setCurrentText(str(core.config.get("conversion.quality_preset", "balanced")))
+    combo_q.currentTextChanged.connect(lambda v: core.config.set("conversion.quality_preset", v))
+
+    spin_jobs = QSpinBox()
+    spin_jobs.setRange(1, 4)
+    spin_jobs.setValue(int(core.config.get("conversion.parallel_jobs", 1)))
+    spin_jobs.valueChanged.connect(lambda v: core.config.set("conversion.parallel_jobs", v))
+
+    ed_pattern = QLineEdit(str(core.config.get("conversion.naming_pattern", "{stem}_converted")))
+    ed_pattern.editingFinished.connect(lambda: core.config.set("conversion.naming_pattern", ed_pattern.text().strip() or "{stem}_converted"))
+
+    combo_col = QComboBox()
+    combo_col.addItems(["rename", "skip", "overwrite"])
+    combo_col.setCurrentText(str(core.config.get("conversion.collision_policy", "rename")))
+    combo_col.currentTextChanged.connect(lambda v: core.config.set("conversion.collision_policy", v))
+
+    cb_meta = QCheckBox("Preserve metadata by default")
+    cb_meta.setChecked(bool(core.config.get("conversion.preserve_metadata", True)))
+    cb_meta.toggled.connect(lambda v: core.config.set("conversion.preserve_metadata", v))
+
+    form.addRow("Default Output Folder:", out_row)
+    form.addRow("Temporary Folder:", tmp_row)
+    form.addRow("Default Quality Preset:", combo_q)
+    form.addRow("Parallel Conversions:", spin_jobs)
+    form.addRow("Naming Pattern:", ed_pattern)
+    form.addRow("Collision Policy:", combo_col)
+    form.addRow("", cb_meta)
+    lay.addLayout(form)
+
+    lay.addWidget(QLabel("Detected ffc Engines:"))
+    eng_list = QListWidget()
+    for st in core.conversions.registry.refresh_capabilities():
+        eng_list.addItem(f"[{'OK' if st.available else 'MISSING'}] {st.name} — {st.details}")
+    lay.addWidget(eng_list, 1)
+    return page
+
+
+def build_operations_page(core: NookCoreApp, parent: QWidget) -> QWidget:
+    page = QWidget(parent)
+    lay = QVBoxLayout(page)
+    form = QFormLayout()
+
+    spin_workers = QSpinBox()
+    spin_workers.setRange(1, 8)
+    spin_workers.setValue(int(core.config.get("operations.worker_count", 2)))
+    spin_workers.valueChanged.connect(lambda v: core.config.set("operations.worker_count", v))
+
+    combo_conf = QComboBox()
+    combo_conf.addItems(["ask", "skip", "replace", "rename"])
+    combo_conf.setCurrentText(str(core.config.get("operations.default_conflict_action", "ask")))
+    combo_conf.currentTextChanged.connect(lambda v: core.config.set("operations.default_conflict_action", v))
+
+    cb_trash = QCheckBox("Move deleted files to XDG Trash by default")
+    cb_trash.setChecked(bool(core.config.get("operations.use_trash", True)))
+    cb_trash.toggled.connect(lambda v: core.config.set("operations.use_trash", v))
+
+    spin_ret = QSpinBox()
+    spin_ret.setRange(1, 365)
+    spin_ret.setSuffix(" days")
+    spin_ret.setValue(int(core.config.get("operations.history_retention_days", 30)))
+    spin_ret.valueChanged.connect(lambda v: core.config.set("operations.history_retention_days", v))
+
+    cb_notif = QCheckBox("Show toast notifications for completed/failed background operations")
+    cb_notif.setChecked(bool(core.config.get("operations.show_notifications", True)))
+    cb_notif.toggled.connect(lambda v: core.config.set("operations.show_notifications", v))
+
+    form.addRow("Background Workers (restart for pool resize):", spin_workers)
+    form.addRow("Copy/Move Conflict Behavior:", combo_conf)
+    form.addRow("Trash Behavior:", cb_trash)
+    form.addRow("Task History Retention:", spin_ret)
+    form.addRow("Notifications:", cb_notif)
+    lay.addLayout(form)
+    lay.addStretch(1)
+    return page
+
+
+def build_zoxide_page(core: NookCoreApp, parent: QWidget) -> QWidget:
+    page = QWidget(parent)
+    lay = QVBoxLayout(page)
+    form = QFormLayout()
+
+    cb_en = QCheckBox("Enable zoxide smart directory integration")
+    cb_en.setChecked(bool(core.config.get("zoxide.enabled", True)))
+    cb_en.toggled.connect(lambda v: core.config.set("zoxide.enabled", v))
+
+    cb_track = QCheckBox("Record visited directories in zoxide database")
+    cb_track.setChecked(bool(core.config.get("zoxide.track_visits", True)))
+    cb_track.toggled.connect(lambda v: core.config.set("zoxide.track_visits", v))
+
+    spin_max = QSpinBox()
+    spin_max.setRange(5, 100)
+    spin_max.setValue(int(core.config.get("zoxide.max_results", 25)))
+    spin_max.valueChanged.connect(lambda v: core.config.set("zoxide.max_results", v))
+
+    ed_sc = QLineEdit(str(core.config.get("shortcuts.zoxide_jump", "Ctrl+J")))
+    ed_sc.editingFinished.connect(lambda: core.config.set("shortcuts.zoxide_jump", ed_sc.text().strip() or "Ctrl+J"))
+
+    status = QLabel(
+        f"zoxide binary: {core.zoxide.binary_path() or 'Not installed (Arch: sudo pacman -S zoxide)'}"
+    )
+    status.setObjectName("SecondaryLabel")
+
+    form.addRow("Integration:", cb_en)
+    form.addRow("Visit Tracking:", cb_track)
+    form.addRow("Quick-Jump Results:", spin_max)
+    form.addRow("Quick-Jump Shortcut:", ed_sc)
+    lay.addLayout(form)
+    lay.addWidget(status)
+    lay.addStretch(1)
+    return page
+
+
+def _browse(parent: QWidget, ed: QLineEdit, cb) -> None:
+    d = QFileDialog.getExistingDirectory(parent, "Select Directory", ed.text())
+    if d:
+        ed.setText(d)
+        cb(d)

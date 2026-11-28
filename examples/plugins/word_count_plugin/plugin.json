@@ -1,0 +1,11 @@
+{
+  "id": "word-count",
+  "name": "Word & Line Counter",
+  "version": "1.0.0",
+  "description": "Adds line/word count metadata to side-view and a context menu action for text files.",
+  "author": "NookFM Contributors",
+  "min_api_version": "1.0",
+  "entry_point": "plugin.py:WordCountPlugin",
+  "capabilities": ["context_menu", "metadata_provider"],
+  "permissions_note": "Executes in-process with NookFM user permissions."
+}

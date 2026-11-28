@@ -1,0 +1,293 @@
+"""Persistent configuration schema and manager for NookFM."""
+
+from __future__ import annotations
+
+import copy
+import json
+import logging
+import os
+import tempfile
+from pathlib import Path
+from typing import Any
+
+from nookfm.core.events import EventBus
+from nookfm.core.paths import AppPaths
+from nookfm.ui.layouts import DEFAULT_TOPBAR_ELEMENTS
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_SHORTCUTS: dict[str, str] = {
+    "new_window": "Ctrl+N",
+    "new_tab": "Ctrl+T",
+    "close_tab": "Ctrl+W",
+    "focus_location": "Ctrl+L",
+    "search": "Ctrl+F",
+    "search_alt": "Ctrl+S",
+    "toggle_hidden": "Ctrl+H",
+    "copy": "Ctrl+C",
+    "cut": "Ctrl+X",
+    "paste": "Ctrl+V",
+    "select_all": "Ctrl+A",
+    "refresh": "Ctrl+R",
+    "refresh_alt": "F5",
+    "back": "Alt+Left",
+    "forward": "Alt+Right",
+    "up": "Alt+Up",
+    "new_folder": "Ctrl+Shift+N",
+    "rename": "F2",
+    "trash": "Delete",
+    "permanent_delete": "Shift+Delete",
+    "properties": "Ctrl+I",
+    "quick_preview": "Space",
+    "zoxide_jump": "Ctrl+J",
+    "open_terminal": "F4",
+    "open_converter": "Ctrl+Shift+C",
+    "batch_actions": "Ctrl+B",
+    "toggle_split": "F3",
+    "toggle_split_alt": "Ctrl+\\",
+    "switch_pane": "F6",
+    "swap_panes": "Ctrl+Shift+U",
+    "open_settings": "Ctrl+,",
+    "shortcut_overlay": "Ctrl+/",
+}
+
+
+def default_config() -> dict[str, Any]:
+    """Return full default settings dictionary with conservative low-RAM defaults."""
+    return {
+        "general": {
+            "startup_location": str(Path.home()),
+            "startup_tabs": [],
+            "restore_session": True,
+            "restore_split_state": True,
+            "click_mode": "double",  # "single" or "double"
+            "confirm_trash": False,
+            "confirm_permanent_delete": True,
+            "language": "en",
+            "date_format": "%Y-%m-%d %H:%M",
+            "preferred_terminal": "auto",
+        },
+        "appearance": {
+            "theme": "Nook Dark",
+            "layout": "classic",  # "classic", "zen_sidebar", "zen_single", "zen_compact", "zen_clean"
+            "split_orientation": "horizontal",  # "horizontal" or "vertical"
+            "accent_color": "",  # empty = use theme preset accent
+            "bg_color": "",
+            "text_color": "",
+            "selection_color": "",
+            "font_family": "Sans Serif",
+            "font_size": 10,
+            "icon_size": 56,
+            "grid_spacing": 10,
+            "row_height": 30,
+            "density": "comfortable",  # "compact", "comfortable", "spacious"
+            "animation_intensity": "subtle",  # "off", "subtle", "normal"
+            "animation_speed": 1.0,
+            "reduced_motion": False,
+            "show_toolbar": True,
+            "show_breadcrumbs": True,
+            "show_statusbar": True,
+            "show_extensions": True,
+            "auto_collapse_single_tab": True,
+            "single_tab_collapse_delay_ms": 220,
+            "topbar_elements": copy.deepcopy(DEFAULT_TOPBAR_ELEMENTS),
+            "thumbnail_size": 96,
+            "file_labels": "two_lines",  # "single_line", "two_lines", "full"
+            "custom_themes": {},
+        },
+        "files": {
+            "show_hidden": False,
+            "sort_by": "name",  # "name", "size", "type", "modified"
+            "sort_ascending": True,
+            "folders_first": True,
+            "default_view": "grid",  # "grid", "detailed", "compact", "gallery", "column", "tree"
+            "visible_columns": ["name", "size", "type", "modified", "permissions"],
+            "calculate_folder_sizes": True,
+            "follow_symlinks": False,
+            "single_click_select": True,
+            "hover_select_mode": "single_click_only",  # "single_click_only", "always", "off"
+            "hover_select_delay_ms": 180,
+            "spring_loaded_enabled": True,
+            "spring_loaded_delay_ms": 650,
+            "generate_thumbnails": True,
+            "max_thumbnail_mb": 25,
+        },
+        "sidebars": {
+            "left_visible": True,
+            "left_width": 220,
+            "right_visible": True,
+            "right_width": 290,
+            "default_right_tab": "overview",  # "overview" or "activity"
+            "visible_sections": [
+                "places",
+                "library",
+                "favorites",
+                "bookmarks",
+                "devices",
+                "custom",
+            ],
+            "collapsed_sections": [],
+            "custom_shortcuts": [],
+            "overview_shortcuts": [],
+        },
+        "search": {
+            "fd_path": "",
+            "rg_path": "",
+            "default_scope": "current",  # "current", "home"
+            "search_mode": "filename",  # "filename", "content", "both"
+            "include_hidden": False,
+            "case_sensitive": False,
+            "use_regex": False,
+            "exact_match": False,
+            "exclusions": [".git", "node_modules", "__pycache__", ".cache"],
+            "result_limit": 400,
+            "debounce_ms": 220,
+            "save_history": True,
+            "history": [],
+        },
+        "conversion": {
+            "default_output_dir": "",  # empty = same as source
+            "quality_preset": "balanced",  # "fast", "balanced", "high"
+            "parallel_jobs": 1,  # conservative for i3-M 370
+            "temp_dir": "",
+            "naming_pattern": "{stem}_converted",
+            "collision_policy": "rename",  # "rename", "skip", "overwrite"
+            "preserve_metadata": True,
+            "preserve_originals": True,
+        },
+        "operations": {
+            "worker_count": 2,  # conservative for dual-core i3-M 370
+            "confirm_overwrite": True,
+            "default_conflict_action": "ask",  # "ask", "skip", "replace", "rename"
+            "use_trash": True,
+            "history_retention_days": 30,
+            "show_notifications": True,
+        },
+        "zoxide": {
+            "enabled": True,
+            "shortcut": "Ctrl+J",
+            "track_visits": True,
+            "max_results": 25,
+        },
+        "plugins": {
+            "enabled_plugins": [],
+            "disabled_plugins": [],
+            "plugin_settings": {},
+        },
+        "shortcuts": copy.deepcopy(DEFAULT_SHORTCUTS),
+        "advanced": {
+            "log_level": "INFO",
+            "thumbnail_cache_mb": 120,
+            "directory_chunk_size": 500,
+        },
+    }
+
+
+def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+    result = copy.deepcopy(base)
+    for key, val in override.items():
+        if key in result and isinstance(result[key], dict) and isinstance(val, dict):
+            result[key] = _deep_merge(result[key], val)
+        else:
+            result[key] = copy.deepcopy(val)
+    return result
+
+
+class ConfigManager:
+    """Thread-safe JSON config loader/saver with atomic writes and live change events."""
+
+    def __init__(self, paths: AppPaths, events: EventBus) -> None:
+        self._paths = paths
+        self._events = events
+        self._data: dict[str, Any] = default_config()
+        self.load()
+
+    @property
+    def data(self) -> dict[str, Any]:
+        return self._data
+
+    def load(self) -> dict[str, Any]:
+        self._paths.ensure_dirs()
+        defaults = default_config()
+        if not self._paths.config_file.is_file():
+            self._data = defaults
+            self.save()
+            return self._data
+        try:
+            raw = json.loads(self._paths.config_file.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                self._data = _deep_merge(defaults, raw)
+            else:
+                self._data = defaults
+        except Exception:
+            logger.exception("Failed to read config file; falling back to defaults")
+            self._data = defaults
+        return self._data
+
+    def save(self) -> None:
+        self._paths.ensure_dirs()
+        from nookfm.core.rust_bridge import load_rust_core
+
+        rs = load_rust_core()
+        if rs is not None:
+            payload = json.dumps(self._data, indent=2, sort_keys=False) + "\n"
+            rs.atomic_write_text(str(self._paths.config_file), payload)
+            return
+        parent = self._paths.config_file.parent
+        fd, tmp_name = tempfile.mkstemp(prefix=".config_", suffix=".json", dir=str(parent))
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                json.dump(self._data, fh, indent=2, sort_keys=False)
+                fh.write("\n")
+            os.replace(tmp_name, self._paths.config_file)
+        except Exception:
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
+            raise
+
+    def get(self, dotted_key: str, default: Any = None) -> Any:
+        node: Any = self._data
+        for part in dotted_key.split("."):
+            if isinstance(node, dict) and part in node:
+                node = node[part]
+            else:
+                return default
+        return node
+
+    def set(self, dotted_key: str, value: Any, save: bool = True) -> None:
+        parts = dotted_key.split(".")
+        node = self._data
+        for part in parts[:-1]:
+            if part not in node or not isinstance(node[part], dict):
+                node[part] = {}
+            node = node[part]
+        node[parts[-1]] = value
+        if save:
+            self.save()
+        self._events.emit("config.changed", {"key": dotted_key, "value": value})
+
+    def update_section(self, section: str, values: dict[str, Any], save: bool = True) -> None:
+        if section not in self._data or not isinstance(self._data[section], dict):
+            self._data[section] = {}
+        self._data[section] = _deep_merge(self._data[section], values)
+        if save:
+            self.save()
+        self._events.emit("config.changed", {"key": section, "value": self._data[section]})
+
+    def reset_to_defaults(self) -> None:
+        self._data = default_config()
+        self.save()
+        self._events.emit("config.reset", self._data)
+
+    def export_to(self, target: Path) -> None:
+        target.write_text(json.dumps(self._data, indent=2) + "\n", encoding="utf-8")
+
+    def import_from(self, source: Path) -> None:
+        raw = json.loads(source.read_text(encoding="utf-8"))
+        if not isinstance(raw, dict):
+            raise ValueError("Configuration file must contain a JSON object")
+        self._data = _deep_merge(default_config(), raw)
+        self.save()
+        self._events.emit("config.imported", self._data)

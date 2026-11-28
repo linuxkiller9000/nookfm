@@ -1,0 +1,560 @@
+"""Settings pages: General, Appearance, Files & Folders, Sidebars."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QColorDialog,
+    QComboBox,
+    QDoubleSpinBox,
+    QFileDialog,
+    QFontComboBox,
+    QFormLayout,
+    QGridLayout,
+    QGroupBox,
+    QHBoxLayout,
+    QInputDialog,
+    QLabel,
+    QLineEdit,
+    QMessageBox,
+    QPushButton,
+    QSpinBox,
+    QVBoxLayout,
+    QWidget,
+)
+
+from nookfm.core.application import NookCoreApp
+from nookfm.ui.layouts import DEFAULT_TOPBAR_ELEMENTS, TOPBAR_ELEMENT_LABELS, WINDOW_LAYOUTS, resolve_layout
+
+
+def build_general_page(core: NookCoreApp, parent: QWidget) -> QWidget:
+    page = QWidget(parent)
+    lay = QVBoxLayout(page)
+    form = QFormLayout()
+
+    startup_row = QHBoxLayout()
+    ed_startup = QLineEdit(str(core.config.get("general.startup_location", str(Path.home()))))
+    btn_browse = QPushButton("Browse")
+    btn_browse.clicked.connect(lambda: _pick_dir(page, ed_startup, lambda v: core.config.set("general.startup_location", v)))
+    ed_startup.editingFinished.connect(lambda: core.config.set("general.startup_location", ed_startup.text().strip()))
+    startup_row.addWidget(ed_startup, 1)
+    startup_row.addWidget(btn_browse)
+
+    ed_tabs = QLineEdit(", ".join(core.config.get("general.startup_tabs", []) or []))
+    ed_tabs.setPlaceholderText("Optional comma-separated tab paths")
+    ed_tabs.editingFinished.connect(
+        lambda: core.config.set("general.startup_tabs", [p.strip() for p in ed_tabs.text().split(",") if p.strip()])
+    )
+
+    cb_restore = QCheckBox("Restore previous session tabs on launch")
+    cb_restore.setChecked(bool(core.config.get("general.restore_session", True)))
+    cb_restore.toggled.connect(lambda v: core.config.set("general.restore_session", v))
+
+    cb_restore_split = QCheckBox("Restore Split View state and secondary folder on launch")
+    cb_restore_split.setChecked(bool(core.config.get("general.restore_split_state", True)))
+    cb_restore_split.toggled.connect(lambda v: core.config.set("general.restore_split_state", v))
+
+    combo_click = QComboBox()
+    combo_click.addItems(["double", "single"])
+    combo_click.setCurrentText(str(core.config.get("general.click_mode", "double")))
+    combo_click.currentTextChanged.connect(lambda v: core.config.set("general.click_mode", v))
+
+    combo_hover, spin_hover_delay = _make_hover_select_controls(core)
+
+    cb_confirm_trash = QCheckBox("Ask confirmation before moving items to Trash")
+    cb_confirm_trash.setChecked(bool(core.config.get("general.confirm_trash", False)))
+    cb_confirm_trash.toggled.connect(lambda v: core.config.set("general.confirm_trash", v))
+
+    cb_confirm_del = QCheckBox("Ask confirmation before permanent deletion")
+    cb_confirm_del.setChecked(bool(core.config.get("general.confirm_permanent_delete", True)))
+    cb_confirm_del.toggled.connect(lambda v: core.config.set("general.confirm_permanent_delete", v))
+
+    combo_lang = QComboBox()
+    combo_lang.addItems(["en"])
+    combo_lang.setCurrentText(str(core.config.get("general.language", "en")))
+    combo_lang.currentTextChanged.connect(lambda v: core.config.set("general.language", v))
+
+    ed_date = QLineEdit(str(core.config.get("general.date_format", "%Y-%m-%d %H:%M")))
+    ed_date.editingFinished.connect(lambda: core.config.set("general.date_format", ed_date.text().strip() or "%Y-%m-%d %H:%M"))
+
+    combo_term = QComboBox()
+    combo_term.addItems(["auto", "xfce4-terminal", "kitty", "alacritty", "foot", "wezterm", "konsole", "xterm"])
+    combo_term.setCurrentText(str(core.config.get("general.preferred_terminal", "auto")))
+    combo_term.currentTextChanged.connect(lambda v: core.config.set("general.preferred_terminal", v))
+
+    form.addRow("Startup Location:", startup_row)
+    form.addRow("Startup Tabs:", ed_tabs)
+    form.addRow("Session:", cb_restore)
+    form.addRow("Split View Session:", cb_restore_split)
+    form.addRow("Open Items On:", combo_click)
+    form.addRow("Hover Selection:", combo_hover)
+    form.addRow("Hover Select Delay:", spin_hover_delay)
+    form.addRow("Trash Prompt:", cb_confirm_trash)
+    form.addRow("Delete Prompt:", cb_confirm_del)
+    form.addRow("Language:", combo_lang)
+    form.addRow("Date/Time Format:", ed_date)
+    form.addRow("Terminal App:", combo_term)
+    lay.addLayout(form)
+    lay.addStretch(1)
+    return page
+
+
+def build_appearance_page(core: NookCoreApp, parent: QWidget) -> QWidget:
+    page = QWidget(parent)
+    lay = QVBoxLayout(page)
+    form = QFormLayout()
+
+    combo_theme = QComboBox()
+    combo_theme.addItems(core.themes.list_theme_names())
+    combo_theme.setCurrentText(str(core.config.get("appearance.theme", "Nook Dark")))
+    combo_theme.currentTextChanged.connect(lambda v: core.config.set("appearance.theme", v))
+
+    theme_btns = QHBoxLayout()
+    btn_save_t = QPushButton("Save Custom Theme")
+    btn_exp_t = QPushButton("Export Theme...")
+    btn_imp_t = QPushButton("Import Theme...")
+    btn_save_t.clicked.connect(lambda: _save_custom_theme(core, page, combo_theme))
+    btn_exp_t.clicked.connect(lambda: _export_theme(core, page))
+    btn_imp_t.clicked.connect(lambda: _import_theme(core, page, combo_theme))
+    theme_btns.addWidget(btn_save_t)
+    theme_btns.addWidget(btn_exp_t)
+    theme_btns.addWidget(btn_imp_t)
+
+    # Color overrides
+    color_row = QHBoxLayout()
+    for label, key in (
+        ("Accent", "appearance.accent_color"),
+        ("Background", "appearance.bg_color"),
+        ("Text", "appearance.text_color"),
+        ("Selection", "appearance.selection_color"),
+    ):
+        btn = QPushButton(label)
+        btn.clicked.connect(lambda _=False, k=key: _pick_color(page, core, k))
+        color_row.addWidget(btn)
+    btn_clear_colors = QPushButton("Reset Colors")
+    btn_clear_colors.clicked.connect(lambda: _reset_colors(core))
+    color_row.addWidget(btn_clear_colors)
+
+    font_combo = QFontComboBox()
+    font_combo.setCurrentText(str(core.config.get("appearance.font_family", "Sans Serif")))
+    font_combo.currentFontChanged.connect(lambda f: core.config.set("appearance.font_family", f.family()))
+
+    spin_font = QSpinBox()
+    spin_font.setRange(8, 18)
+    spin_font.setValue(int(core.config.get("appearance.font_size", 10)))
+    spin_font.valueChanged.connect(lambda v: core.config.set("appearance.font_size", v))
+
+    spin_icon = QSpinBox()
+    spin_icon.setRange(24, 128)
+    spin_icon.setSingleStep(4)
+    spin_icon.setValue(int(core.config.get("appearance.icon_size", 56)))
+    spin_icon.valueChanged.connect(lambda v: core.config.set("appearance.icon_size", v))
+
+    spin_thumb = QSpinBox()
+    spin_thumb.setRange(48, 256)
+    spin_thumb.setSingleStep(16)
+    spin_thumb.setValue(int(core.config.get("appearance.thumbnail_size", 96)))
+    spin_thumb.valueChanged.connect(lambda v: core.config.set("appearance.thumbnail_size", v))
+
+    spin_spacing = QSpinBox()
+    spin_spacing.setRange(2, 28)
+    spin_spacing.setValue(int(core.config.get("appearance.grid_spacing", 10)))
+    spin_spacing.valueChanged.connect(lambda v: core.config.set("appearance.grid_spacing", v))
+
+    spin_row_h = QSpinBox()
+    spin_row_h.setRange(18, 48)
+    spin_row_h.setValue(int(core.config.get("appearance.row_height", 30)))
+    spin_row_h.valueChanged.connect(lambda v: core.config.set("appearance.row_height", v))
+
+    combo_density = QComboBox()
+    combo_density.addItems(["compact", "comfortable", "spacious"])
+    combo_density.setCurrentText(str(core.config.get("appearance.density", "comfortable")))
+    combo_density.currentTextChanged.connect(lambda v: core.config.set("appearance.density", v))
+
+    combo_labels = QComboBox()
+    combo_labels.addItems(["single_line", "two_lines", "full"])
+    combo_labels.setCurrentText(str(core.config.get("appearance.file_labels", "two_lines")))
+    combo_labels.currentTextChanged.connect(lambda v: core.config.set("appearance.file_labels", v))
+
+    combo_anim = QComboBox()
+    combo_anim.addItems(["off", "subtle", "normal"])
+    combo_anim.setCurrentText(str(core.config.get("appearance.animation_intensity", "subtle")))
+    combo_anim.currentTextChanged.connect(lambda v: core.config.set("appearance.animation_intensity", v))
+
+    spin_anim_spd = QDoubleSpinBox()
+    spin_anim_spd.setRange(0.25, 2.5)
+    spin_anim_spd.setSingleStep(0.25)
+    spin_anim_spd.setValue(float(core.config.get("appearance.animation_speed", 1.0)))
+    spin_anim_spd.valueChanged.connect(lambda v: core.config.set("appearance.animation_speed", v))
+
+    cb_reduced = QCheckBox("Reduced motion (disable UI transitions)")
+    cb_reduced.setChecked(bool(core.config.get("appearance.reduced_motion", False)))
+    cb_reduced.toggled.connect(lambda v: core.config.set("appearance.reduced_motion", v))
+
+    cb_toolbar = QCheckBox("Show top toolbar")
+    cb_toolbar.setChecked(bool(core.config.get("appearance.show_toolbar", True)))
+    cb_toolbar.toggled.connect(lambda v: core.config.set("appearance.show_toolbar", v))
+
+    cb_breadcrumbs = QCheckBox("Show clickable breadcrumb pills (uncheck for path input bar)")
+    cb_breadcrumbs.setChecked(bool(core.config.get("appearance.show_breadcrumbs", True)))
+    cb_breadcrumbs.toggled.connect(lambda v: core.config.set("appearance.show_breadcrumbs", v))
+
+    cb_status = QCheckBox("Show status bar")
+    cb_status.setChecked(bool(core.config.get("appearance.show_statusbar", True)))
+    cb_status.toggled.connect(lambda v: core.config.set("appearance.show_statusbar", v))
+
+    cb_ext = QCheckBox("Show file extensions")
+    cb_ext.setChecked(bool(core.config.get("appearance.show_extensions", True)))
+    cb_ext.toggled.connect(lambda v: core.config.set("appearance.show_extensions", v))
+
+    # Layout & Tabs (Zen Browser inspired + Classic default)
+    layout_box = QGroupBox("Workspace Layout & Tab Behavior (Zen-Inspired)")
+    layout_form = QFormLayout(layout_box)
+
+    combo_layout = QComboBox()
+    for spec in WINDOW_LAYOUTS:
+        combo_layout.addItem(f"{spec.name} — {spec.tagline}", spec.layout_id)
+    cur_layout_id = str(core.config.get("appearance.layout", "classic"))
+    cur_idx = combo_layout.findData(cur_layout_id)
+    if cur_idx >= 0:
+        combo_layout.setCurrentIndex(cur_idx)
+
+    layout_desc = QLabel(resolve_layout(cur_layout_id).description)
+    layout_desc.setObjectName("SecondaryLabel")
+    layout_desc.setWordWrap(True)
+
+    def _on_layout_changed(idx: int) -> None:
+        lid = str(combo_layout.itemData(idx) or "classic")
+        layout_desc.setText(resolve_layout(lid).description)
+        core.config.set("appearance.layout", lid)
+
+    combo_layout.currentIndexChanged.connect(_on_layout_changed)
+
+    cb_collapse_single = QCheckBox("Auto-collapse tab bar when only 1 tab is open (hover to reveal, close to exit)")
+    cb_collapse_single.setChecked(bool(core.config.get("appearance.auto_collapse_single_tab", True)))
+    cb_collapse_single.toggled.connect(lambda v: core.config.set("appearance.auto_collapse_single_tab", v))
+
+    spin_collapse_delay = QSpinBox()
+    spin_collapse_delay.setRange(40, 1500)
+    spin_collapse_delay.setSingleStep(20)
+    spin_collapse_delay.setSuffix(" ms")
+    spin_collapse_delay.setValue(int(core.config.get("appearance.single_tab_collapse_delay_ms", 220)))
+    spin_collapse_delay.valueChanged.connect(lambda v: core.config.set("appearance.single_tab_collapse_delay_ms", v))
+
+    combo_split_orient = QComboBox()
+    combo_split_orient.addItem("Side by Side (Horizontal Split)", "horizontal")
+    combo_split_orient.addItem("Top & Bottom (Vertical Split)", "vertical")
+    cur_split_orient = str(core.config.get("appearance.split_orientation", "horizontal"))
+    sp_idx = combo_split_orient.findData(cur_split_orient)
+    if sp_idx >= 0:
+        combo_split_orient.setCurrentIndex(sp_idx)
+    combo_split_orient.currentIndexChanged.connect(
+        lambda i: core.config.set("appearance.split_orientation", str(combo_split_orient.itemData(i) or "horizontal"))
+    )
+
+    layout_form.addRow("Workspace Layout:", combo_layout)
+    layout_form.addRow("", layout_desc)
+    layout_form.addRow("Split View Orientation:", combo_split_orient)
+    layout_form.addRow("Single-Tab Collapse:", cb_collapse_single)
+    layout_form.addRow("Hover Hide Delay:", spin_collapse_delay)
+
+    # Top Bar Elements Visibility
+    topbar_box = QGroupBox("Top Bar Elements")
+    topbar_outer = QVBoxLayout(topbar_box)
+    topbar_grid = QGridLayout()
+    saved_topbar = dict(DEFAULT_TOPBAR_ELEMENTS)
+    raw_tb = core.config.get("appearance.topbar_elements", {})
+    if isinstance(raw_tb, dict):
+        saved_topbar.update(raw_tb)
+
+    tb_checks: dict[str, QCheckBox] = {}
+    for i, (tb_key, tb_label) in enumerate(TOPBAR_ELEMENT_LABELS):
+        cb = QCheckBox(tb_label)
+        cb.setChecked(bool(saved_topbar.get(tb_key, True)))
+        cb.toggled.connect(lambda checked, k=tb_key: _set_topbar_element(core, k, checked))
+        tb_checks[tb_key] = cb
+        topbar_grid.addWidget(cb, i // 2, i % 2)
+    topbar_outer.addLayout(topbar_grid)
+
+    tb_presets = QHBoxLayout()
+    btn_tb_all = QPushButton("Show All Top Bar Elements")
+    btn_tb_min = QPushButton("Minimal Top Bar (Zen Focus)")
+
+    def _apply_tb_preset(minimal: bool) -> None:
+        new_map = {}
+        for k in tb_checks:
+            val = (k in ("nav_buttons", "location_bar", "settings")) if minimal else True
+            new_map[k] = val
+            tb_checks[k].blockSignals(True)
+            tb_checks[k].setChecked(val)
+            tb_checks[k].blockSignals(False)
+        core.config.set("appearance.topbar_elements", new_map)
+
+    btn_tb_all.clicked.connect(lambda: _apply_tb_preset(False))
+    btn_tb_min.clicked.connect(lambda: _apply_tb_preset(True))
+    tb_presets.addWidget(btn_tb_all)
+    tb_presets.addWidget(btn_tb_min)
+    tb_presets.addStretch(1)
+    topbar_outer.addLayout(tb_presets)
+
+    form.addRow("Theme Preset:", combo_theme)
+    form.addRow("Theme Actions:", theme_btns)
+    form.addRow("Color Overrides:", color_row)
+    form.addRow("Font Family:", font_combo)
+    form.addRow("Font Size (pt):", spin_font)
+    form.addRow("Grid Icon Size:", spin_icon)
+    form.addRow("Thumbnail Size:", spin_thumb)
+    form.addRow("Grid Spacing:", spin_spacing)
+    form.addRow("Row Height:", spin_row_h)
+    form.addRow("Layout Density:", combo_density)
+    form.addRow("File Labels:", combo_labels)
+    form.addRow("Animation Intensity:", combo_anim)
+    form.addRow("Animation Speed:", spin_anim_spd)
+    form.addRow("Accessibility:", cb_reduced)
+    form.addRow("Chrome:", cb_toolbar)
+    form.addRow("", cb_breadcrumbs)
+    form.addRow("", cb_status)
+    form.addRow("", cb_ext)
+    lay.addWidget(layout_box)
+    lay.addWidget(topbar_box)
+    lay.addLayout(form)
+    lay.addStretch(1)
+    return page
+
+
+def build_files_page(core: NookCoreApp, parent: QWidget) -> QWidget:
+    page = QWidget(parent)
+    lay = QVBoxLayout(page)
+    form = QFormLayout()
+
+    cb_hidden = QCheckBox("Show hidden files (dotfiles) by default")
+    cb_hidden.setChecked(bool(core.config.get("files.show_hidden", False)))
+    cb_hidden.toggled.connect(lambda v: core.config.set("files.show_hidden", v))
+
+    combo_view = QComboBox()
+    combo_view.addItems(["grid", "detailed", "compact", "gallery", "column", "tree"])
+    combo_view.setCurrentText(str(core.config.get("files.default_view", "grid")))
+    combo_view.currentTextChanged.connect(lambda v: core.config.set("files.default_view", v))
+
+    combo_sort = QComboBox()
+    combo_sort.addItems(["name", "size", "type", "modified"])
+    combo_sort.setCurrentText(str(core.config.get("files.sort_by", "name")))
+    combo_sort.currentTextChanged.connect(lambda v: core.config.set("files.sort_by", v))
+
+    cb_asc = QCheckBox("Sort ascending")
+    cb_asc.setChecked(bool(core.config.get("files.sort_ascending", True)))
+    cb_asc.toggled.connect(lambda v: core.config.set("files.sort_ascending", v))
+
+    cb_folders_first = QCheckBox("Show folders before files")
+    cb_folders_first.setChecked(bool(core.config.get("files.folders_first", True)))
+    cb_folders_first.toggled.connect(lambda v: core.config.set("files.folders_first", v))
+
+    cb_calc_sz = QCheckBox("Calculate folder sizes asynchronously in Inspector")
+    cb_calc_sz.setChecked(bool(core.config.get("files.calculate_folder_sizes", True)))
+    cb_calc_sz.toggled.connect(lambda v: core.config.set("files.calculate_folder_sizes", v))
+
+    cb_symlinks = QCheckBox("Follow symbolic links when inspecting directories")
+    cb_symlinks.setChecked(bool(core.config.get("files.follow_symlinks", False)))
+    cb_symlinks.toggled.connect(lambda v: core.config.set("files.follow_symlinks", v))
+
+    cb_thumbs = QCheckBox("Generate lazy thumbnails for images, videos, and PDFs")
+    cb_thumbs.setChecked(bool(core.config.get("files.generate_thumbnails", True)))
+    cb_thumbs.toggled.connect(lambda v: core.config.set("files.generate_thumbnails", v))
+
+    spin_max_mb = QSpinBox()
+    spin_max_mb.setRange(1, 500)
+    spin_max_mb.setSuffix(" MiB")
+    spin_max_mb.setValue(int(core.config.get("files.max_thumbnail_mb", 25)))
+    spin_max_mb.valueChanged.connect(lambda v: core.config.set("files.max_thumbnail_mb", v))
+
+    combo_hover_f, spin_hover_delay_f = _make_hover_select_controls(core)
+
+    cb_spring = QCheckBox("Auto-open folders, tabs, breadcrumbs & sidebar shortcuts when hovering with dragged items")
+    cb_spring.setChecked(bool(core.config.get("files.spring_loaded_enabled", True)))
+    cb_spring.toggled.connect(lambda v: core.config.set("files.spring_loaded_enabled", v))
+
+    spin_spring_delay = QSpinBox()
+    spin_spring_delay.setRange(250, 2000)
+    spin_spring_delay.setSingleStep(50)
+    spin_spring_delay.setSuffix(" ms")
+    spin_spring_delay.setValue(int(core.config.get("files.spring_loaded_delay_ms", 650)))
+    spin_spring_delay.valueChanged.connect(lambda v: core.config.set("files.spring_loaded_delay_ms", v))
+
+    form.addRow("Hidden Files:", cb_hidden)
+    form.addRow("Default View Mode:", combo_view)
+    form.addRow("Default Sort:", combo_sort)
+    form.addRow("", cb_asc)
+    form.addRow("", cb_folders_first)
+    form.addRow("Hover Selection:", combo_hover_f)
+    form.addRow("Hover Select Delay:", spin_hover_delay_f)
+    form.addRow("Spring-Loaded Drag Hover:", cb_spring)
+    form.addRow("Spring-Hover Delay:", spin_spring_delay)
+    form.addRow("Folder Sizes:", cb_calc_sz)
+    form.addRow("Symlinks:", cb_symlinks)
+    form.addRow("Thumbnails:", cb_thumbs)
+    form.addRow("Max Thumbnail File Size:", spin_max_mb)
+    lay.addLayout(form)
+
+    cols_box = QGroupBox("Detailed View Visible Columns")
+    cols_lay = QHBoxLayout(cols_box)
+    vis = set(core.config.get("files.visible_columns", ["name", "size", "type", "modified", "permissions"]) or [])
+    for col_id, title in (("size", "Size"), ("type", "Type"), ("modified", "Modified"), ("permissions", "Permissions")):
+        cb = QCheckBox(title)
+        cb.setChecked(col_id in vis)
+        cb.toggled.connect(lambda checked, cid=col_id: _toggle_list_item(core, "files.visible_columns", cid, checked))
+        cols_lay.addWidget(cb)
+    lay.addWidget(cols_box)
+    lay.addStretch(1)
+    return page
+
+
+def build_sidebars_page(core: NookCoreApp, parent: QWidget) -> QWidget:
+    page = QWidget(parent)
+    lay = QVBoxLayout(page)
+    form = QFormLayout()
+
+    cb_left = QCheckBox("Show Left Navigation Sidebar")
+    cb_left.setChecked(bool(core.config.get("sidebars.left_visible", True)))
+    cb_left.toggled.connect(lambda v: core.config.set("sidebars.left_visible", v))
+
+    spin_lw = QSpinBox()
+    spin_lw.setRange(150, 420)
+    spin_lw.setValue(int(core.config.get("sidebars.left_width", 220)))
+    spin_lw.valueChanged.connect(lambda v: core.config.set("sidebars.left_width", v))
+
+    cb_right = QCheckBox("Show Right Inspector Sidebar")
+    cb_right.setChecked(bool(core.config.get("sidebars.right_visible", True)))
+    cb_right.toggled.connect(lambda v: core.config.set("sidebars.right_visible", v))
+
+    spin_rw = QSpinBox()
+    spin_rw.setRange(200, 520)
+    spin_rw.setValue(int(core.config.get("sidebars.right_width", 290)))
+    spin_rw.valueChanged.connect(lambda v: core.config.set("sidebars.right_width", v))
+
+    combo_rtab = QComboBox()
+    combo_rtab.addItems(["overview", "activity", "history"])
+    combo_rtab.setCurrentText(str(core.config.get("sidebars.default_right_tab", "overview")))
+    combo_rtab.currentTextChanged.connect(lambda v: core.config.set("sidebars.default_right_tab", v))
+
+    form.addRow("Left Sidebar:", cb_left)
+    form.addRow("Left Width (px):", spin_lw)
+    form.addRow("Right Inspector:", cb_right)
+    form.addRow("Right Width (px):", spin_rw)
+    form.addRow("Default Inspector Tab:", combo_rtab)
+    lay.addLayout(form)
+
+    sec_box = QGroupBox("Visible Left Sidebar Sections")
+    sec_lay = QVBoxLayout(sec_box)
+    vis = set(core.config.get("sidebars.visible_sections", ["places", "library", "favorites", "bookmarks", "devices", "custom"]) or [])
+    for sid, label in (
+        ("places", "Places (Home, Desktop, Documents, Downloads...)"),
+        ("library", "Library (Recent Files, Trash)"),
+        ("favorites", "Starred / Favorites"),
+        ("bookmarks", "Bookmarks"),
+        ("devices", "Mounted Drives & Removable Devices"),
+        ("custom", "Custom Shortcuts"),
+    ):
+        cb = QCheckBox(label)
+        cb.setChecked(sid in vis)
+        cb.toggled.connect(lambda checked, s=sid: _toggle_list_item(core, "sidebars.visible_sections", s, checked))
+        sec_lay.addWidget(cb)
+    lay.addWidget(sec_box)
+    lay.addStretch(1)
+    return page
+
+
+def _pick_dir(parent: QWidget, line_edit: QLineEdit, on_change) -> None:
+    d = QFileDialog.getExistingDirectory(parent, "Select Directory", line_edit.text())
+    if d:
+        line_edit.setText(d)
+        on_change(d)
+
+
+def _pick_color(parent: QWidget, core: NookCoreApp, key: str) -> None:
+    col = QColorDialog.getColor(parent=parent, title="Select Color")
+    if col.isValid():
+        core.config.set(key, col.name())
+
+
+def _reset_colors(core: NookCoreApp) -> None:
+    for k in ("appearance.accent_color", "appearance.bg_color", "appearance.text_color", "appearance.selection_color"):
+        core.config.set(k, "")
+
+
+def _save_custom_theme(core: NookCoreApp, parent: QWidget, combo: QComboBox) -> None:
+    name, ok = QInputDialog.getText(parent, "Save Custom Theme", "Theme name:")
+    if ok and name.strip():
+        core.themes.save_custom_theme(name.strip())
+        combo.clear()
+        combo.addItems(core.themes.list_theme_names())
+        combo.setCurrentText(name.strip())
+
+
+def _export_theme(core: NookCoreApp, parent: QWidget) -> None:
+    path, _ = QFileDialog.getSaveFileName(parent, "Export Theme", "nookfm_theme.json", "JSON (*.json)")
+    if path:
+        core.themes.export_theme(Path(path))
+
+
+def _import_theme(core: NookCoreApp, parent: QWidget, combo: QComboBox) -> None:
+    path, _ = QFileDialog.getOpenFileName(parent, "Import Theme", "", "JSON (*.json)")
+    if path:
+        try:
+            name = core.themes.import_theme(Path(path))
+            combo.clear()
+            combo.addItems(core.themes.list_theme_names())
+            combo.setCurrentText(name)
+        except Exception as exc:
+            QMessageBox.warning(parent, "Import Failed", str(exc))
+
+
+def _toggle_list_item(core: NookCoreApp, key: str, value: str, checked: bool) -> None:
+    cur = list(core.config.get(key, []) or [])
+    if checked and value not in cur:
+        cur.append(value)
+    elif not checked and value in cur:
+        cur.remove(value)
+    if key == "files.visible_columns" and "name" not in cur:
+        cur.insert(0, "name")
+    core.config.set(key, cur)
+
+
+def _set_topbar_element(core: NookCoreApp, key: str, visible: bool) -> None:
+    cur = dict(DEFAULT_TOPBAR_ELEMENTS)
+    raw = core.config.get("appearance.topbar_elements", {})
+    if isinstance(raw, dict):
+        cur.update(raw)
+    cur[key] = bool(visible)
+    core.config.set("appearance.topbar_elements", cur)
+
+
+def _make_hover_select_controls(core: NookCoreApp) -> tuple[QComboBox, QSpinBox]:
+    combo = QComboBox()
+    options = [
+        ("single_click_only", "Select on hover in single-click mode"),
+        ("always", "Always select items on hover"),
+        ("off", "Disabled (click only)"),
+    ]
+    for mode_id, label in options:
+        combo.addItem(label, mode_id)
+    cur_mode = str(core.config.get("files.hover_select_mode", "single_click_only"))
+    idx = combo.findData(cur_mode)
+    if idx >= 0:
+        combo.setCurrentIndex(idx)
+
+    def _on_mode(i: int) -> None:
+        val = str(combo.itemData(i) or "single_click_only")
+        core.config.set("files.hover_select_mode", val)
+        core.config.set("files.single_click_select", val != "off")
+
+    combo.currentIndexChanged.connect(_on_mode)
+
+    spin = QSpinBox()
+    spin.setRange(0, 1500)
+    spin.setSingleStep(25)
+    spin.setSuffix(" ms (0 = instant)")
+    spin.setValue(int(core.config.get("files.hover_select_delay_ms", 180)))
+    spin.valueChanged.connect(lambda v: core.config.set("files.hover_select_delay_ms", v))
+    return combo, spin

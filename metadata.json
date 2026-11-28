@@ -1,0 +1,6 @@
+{
+  "name": "NookFM",
+  "description": "Lightweight, modular PySide6 Linux file manager engineered for Arch Linux (XFCE & Niri/Wayland).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

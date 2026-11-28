@@ -1,0 +1,1563 @@
+"""NookFM MainWindow: three-region file manager engineered for 1366x768 on Arch Linux (XFCE & Niri)."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Optional
+
+from PySide6.QtCore import QEvent, QPoint, Qt, QTimer, Signal
+from PySide6.QtGui import QAction, QKeySequence, QShortcut
+from PySide6.QtWidgets import (
+    QApplication,
+    QFileDialog,
+    QFrame,
+    QHBoxLayout,
+    QInputDialog,
+    QLabel,
+    QMainWindow,
+    QMessageBox,
+    QSplitter,
+    QVBoxLayout,
+    QWidget,
+)
+
+from nookfm.core.application import NookCoreApp
+from nookfm.design.components import NiceToast
+from nookfm.filesystem.archives import create_archive, extract_archive, resolve_extract_here_dir
+from nookfm.filesystem.browser import FileEntry, format_size
+from nookfm.filesystem.operations import ConflictAction
+from nookfm.filesystem.trash import TrashedItem
+from nookfm.navigation.history import NavigationHistory
+from nookfm.settings.window import SettingsWindow
+from nookfm.tasks.manager import TaskContext
+from nookfm.ui.context_menus import ContextMenuBuilder
+from nookfm.ui.dialogs.batch_actions import BatchActionsDialog
+from nookfm.ui.dialogs.conversion import ConversionDialog
+from nookfm.ui.dialogs.misc import NewLauncherDialog, QuickPreviewDialog
+from nookfm.ui.dialogs.properties import PropertiesDialog
+from nookfm.ui.dialogs.search_panel import SearchPanel
+from nookfm.ui.dialogs.zoxide_dialog import ZoxideQuickJumpDialog
+from nookfm.ui.dnd import can_drop_onto_directory, resolve_drop_operation
+from nookfm.ui.file_view import FileAreaWidget
+from nookfm.ui.inspector import InspectorSidebar
+from nookfm.ui.layouts import (
+    DEFAULT_TOPBAR_ELEMENTS,
+    normalize_split_orientation,
+    resolve_layout,
+    should_close_window_on_last_tab,
+)
+from nookfm.ui.navigation_sidebar import NavigationSidebar
+from nookfm.ui.qt_safety import clear_focus_safely, is_qt_valid, mark_alive, mark_destroyed, safe_emit
+from nookfm.ui.shortcuts import create_global_shortcut_manager_qt
+from nookfm.ui.split_pane import SplitPaneWidget
+from nookfm.ui.tabs import CollapsibleTabHost, TabState, VerticalTabsRail
+from nookfm.ui.toolbar import NookToolbar
+
+
+class _TabSession:
+    def __init__(self, path: Path, view_mode: str = "grid", special: str = "") -> None:
+        self.state = TabState(path=path, view_mode=view_mode, is_trash=(special == "trash"), is_recent=(special == "recent"))
+        self.history = NavigationHistory(path)
+        self.special = special
+
+
+class MainWindow(QMainWindow):
+    """Primary NookFM browser window."""
+
+    _all_windows: list["MainWindow"] = []
+    _refresh_sig = Signal()
+    _ev_config_sig = Signal(str)
+    _ev_appearance_sig = Signal()
+    _ev_notify_sig = Signal(str, str)
+
+    def __init__(self, core: NookCoreApp, start_path: Optional[Path] = None) -> None:
+        super().__init__()
+        mark_alive(self)
+        self._core = core
+        MainWindow._all_windows.append(self)
+
+        self.setWindowTitle("NookFM")
+        # Comfortable fit on 1366x768 displays without overflowing
+        self.resize(1260, 710)
+        self.setMinimumSize(860, 540)
+
+        self._tabs_data: list[_TabSession] = []
+        self._closed_tabs: list[Path] = []
+        self._shortcut_manager = None
+        self._pending_refresh = False
+        self._zen_chrome_revealed = False
+        self._framed_canvas_active: Optional[bool] = None
+        self._event_unsubs: list = []
+        self._cleaned_up = False
+
+        self._split_enabled: bool = False
+        self._active_pane_id: str = "primary"
+        self._split_orientation: str = normalize_split_orientation(
+            str(core.config.get("appearance.split_orientation", "horizontal"))
+        )
+        self._secondary_session: _TabSession = _TabSession(
+            path=Path.home(),
+            view_mode=str(core.config.get("files.default_view", "grid")),
+        )
+
+        self._zen_hide_timer = QTimer(self)
+        self._zen_hide_timer.setSingleShot(True)
+        self._zen_hide_timer.setInterval(260)
+        self._zen_hide_timer.timeout.connect(self._maybe_hide_zen_chrome)
+
+        root = QWidget()
+        root.setObjectName("NookRoot")
+        self.setCentralWidget(root)
+        root_lay = QVBoxLayout(root)
+        self._root_layout = root_lay
+        root_lay.setContentsMargins(0, 0, 0, 0)
+        root_lay.setSpacing(0)
+
+        # Thin hover trigger shown when Zen Compact Mode auto-hides the top chrome
+        self._zen_top_trigger = QFrame()
+        self._zen_top_trigger.setObjectName("ZenTopHoverTrigger")
+        self._zen_top_trigger.setFixedHeight(6)
+        self._zen_top_trigger.setMouseTracking(True)
+        self._zen_top_trigger.setToolTip("Hover top edge to reveal toolbar")
+        self._zen_top_trigger.hide()
+        root_lay.addWidget(self._zen_top_trigger)
+
+        # Toolbar
+        self.toolbar = NookToolbar(self)
+        root_lay.addWidget(self.toolbar)
+
+        # Collapsible single-tab / multi-tab bar host
+        self.tab_host = CollapsibleTabHost(self)
+        self.tab_bar = self.tab_host.tab_bar
+        root_lay.addWidget(self.tab_host)
+
+        # Install hover event filters only after all three widgets are initialized
+        self._zen_top_trigger.installEventFilter(self)
+        self.toolbar.installEventFilter(self)
+        self.tab_host.installEventFilter(self)
+
+        # Toast banner
+        self.toast = NiceToast(self)
+        root_lay.addWidget(self.toast)
+
+        # Three-region splitter: Left Panel (Vertical Tabs + Sidebar) | Center Split Workspace | Right Inspector
+        self.splitter = QSplitter(Qt.Orientation.Horizontal)
+        root_lay.addWidget(self.splitter, 1)
+
+        self._left_panel = QWidget()
+        left_lay = QVBoxLayout(self._left_panel)
+        left_lay.setContentsMargins(0, 0, 0, 0)
+        left_lay.setSpacing(0)
+        self.vertical_tabs = VerticalTabsRail(self._left_panel)
+        self.vertical_tabs.hide()
+        self.sidebar = NavigationSidebar(core, self._left_panel)
+        left_lay.addWidget(self.vertical_tabs)
+        left_lay.addWidget(self.sidebar, 1)
+        self.splitter.addWidget(self._left_panel)
+
+        # Center stack: s-search drawer + dual-pane Split View container
+        self._center_box = QFrame()
+        self._center_layout = QVBoxLayout(self._center_box)
+        self._center_layout.setContentsMargins(0, 0, 0, 0)
+        self._center_layout.setSpacing(4)
+        self.search_panel = SearchPanel(core, self._center_box)
+        self.search_panel.hide()
+
+        self._center_splitter = QSplitter(
+            Qt.Orientation.Horizontal if self._split_orientation == "horizontal" else Qt.Orientation.Vertical,
+            self._center_box,
+        )
+        self._primary_pane = SplitPaneWidget(core, "primary", "ACTIVE · PANE 1", self._center_splitter)
+        self._secondary_pane = SplitPaneWidget(core, "secondary", "PANE 2", self._center_splitter)
+        self._secondary_pane.hide()
+        self._center_splitter.addWidget(self._primary_pane)
+        self._center_splitter.addWidget(self._secondary_pane)
+        self._center_splitter.setStretchFactor(0, 1)
+        self._center_splitter.setStretchFactor(1, 1)
+
+        self._center_layout.addWidget(self.search_panel)
+        self._center_layout.addWidget(self._center_splitter, 1)
+        self.splitter.addWidget(self._center_box)
+
+        self.inspector = InspectorSidebar(core, self)
+        self.splitter.addWidget(self.inspector)
+
+        lw = int(core.config.get("sidebars.left_width", 220))
+        rw = int(core.config.get("sidebars.right_width", 290))
+        self.splitter.setSizes([lw, max(450, 1260 - lw - rw), rw])
+        self.splitter.setStretchFactor(0, 0)
+        self.splitter.setStretchFactor(1, 1)
+        self.splitter.setStretchFactor(2, 0)
+
+        # Status bar
+        self._status_bar = QFrame()
+        self._status_bar.setObjectName("StatusBarFrame")
+        sb_lay = QHBoxLayout(self._status_bar)
+        sb_lay.setContentsMargins(10, 4, 10, 4)
+        self._status_left = QLabel("Ready")
+        self._status_right = QLabel("")
+        self._status_right.setObjectName("SecondaryLabel")
+        sb_lay.addWidget(self._status_left, 1)
+        sb_lay.addWidget(self._status_right)
+        root_lay.addWidget(self._status_bar)
+
+        self._context_builder = ContextMenuBuilder(core, self)
+
+        self._configure_spring_hover()
+        self._wire_signals()
+        self._bind_shortcuts()
+        self._apply_appearance()
+
+        # Restore tabs or open startup path
+        if start_path is not None and start_path.is_dir():
+            self.open_in_new_tab(start_path)
+            self._secondary_session.state.path = start_path
+            self._secondary_session.history = NavigationHistory(start_path)
+        else:
+            saved_tabs, active_idx = core.load_session()
+            if saved_tabs:
+                for p in saved_tabs:
+                    self.open_in_new_tab(p)
+                self.tab_bar.setCurrentIndex(active_idx)
+            else:
+                startup_tabs = core.config.get("general.startup_tabs", []) or []
+                valid_startup = [Path(p).expanduser() for p in startup_tabs if Path(p).expanduser().is_dir()]
+                if valid_startup:
+                    for p in valid_startup:
+                        self.open_in_new_tab(p)
+                else:
+                    default_dir = Path(core.config.get("general.startup_location", str(Path.home()))).expanduser()
+                    if not default_dir.is_dir():
+                        default_dir = Path.home()
+                    self.open_in_new_tab(default_dir)
+
+            split_enabled, split_orient, sec_path, active_pane = core.load_split_state()
+            self._split_orientation = normalize_split_orientation(split_orient)
+            self._apply_split_orientation_ui()
+            if split_enabled:
+                init_sec = sec_path or self.current_dir()
+                self._secondary_session = _TabSession(
+                    path=init_sec,
+                    view_mode=str(core.config.get("files.default_view", "grid")),
+                )
+                self.set_split_enabled(True)
+                if active_pane == "secondary":
+                    self._set_active_pane("secondary")
+
+        self.toolbar.set_plugin_actions(
+            core.plugins.toolbar_actions(),
+            lambda: (self.current_dir(), self.file_area.selected_entries()),
+        )
+
+        # Coalesced single-shot UI refresh (zero idle wakeups)
+        self._ui_timer = QTimer(self)
+        self._ui_timer.setSingleShot(True)
+        self._ui_timer.setInterval(80)
+        self._ui_timer.timeout.connect(self._tick)
+        self._refresh_sig.connect(self._start_refresh_timer)
+        self._ev_config_sig.connect(self._handle_config_key)
+        self._ev_appearance_sig.connect(lambda: self._apply_appearance(refresh_dir=False))
+        self._ev_notify_sig.connect(self.toast.show_message)
+
+        self._event_unsubs.append(core.events.subscribe("config.changed", self._on_config_event))
+        self._event_unsubs.append(core.events.subscribe("config.reset", lambda *_: safe_emit(self, self._ev_appearance_sig)))
+        self._event_unsubs.append(core.events.subscribe("config.imported", lambda *_: safe_emit(self, self._ev_appearance_sig)))
+        self._event_unsubs.append(core.events.subscribe("theme.changed", lambda *_: safe_emit(self, self._ev_appearance_sig)))
+        self._event_unsubs.append(core.events.subscribe("ui.notify", self._on_notify))
+        self._event_unsubs.append(core.events.subscribe("conversion.completed", lambda *_: self._schedule_refresh()))
+        self._event_unsubs.append(core.events.subscribe("batch.completed", lambda *_: self._schedule_refresh()))
+
+    @property
+    def file_area(self) -> FileAreaWidget:
+        return self._active_pane().file_area
+
+    def _active_pane(self) -> SplitPaneWidget:
+        if self._split_enabled and self._active_pane_id == "secondary":
+            return self._secondary_pane
+        return self._primary_pane
+
+    def _pane_by_id(self, pane_id: str) -> SplitPaneWidget:
+        return self._secondary_pane if pane_id == "secondary" else self._primary_pane
+
+    def _session_for_pane(self, pane_id: str) -> Optional[_TabSession]:
+        if pane_id == "secondary":
+            return self._secondary_session
+        return self.current_tab()
+
+    def _configure_spring_hover(self) -> None:
+        enabled_fn = lambda: bool(self._core.config.get("files.spring_loaded_enabled", True))
+        delay_fn = lambda: int(self._core.config.get("files.spring_loaded_delay_ms", 650))
+        self.toolbar.breadcrumbs.set_spring_hover_config(enabled_fn, delay_fn)
+        self.tab_bar.set_spring_hover_config(enabled_fn, delay_fn)
+        self.vertical_tabs.set_spring_hover_config(enabled_fn, delay_fn)
+        self._primary_pane.breadcrumbs.set_spring_hover_config(enabled_fn, delay_fn)
+        self._secondary_pane.breadcrumbs.set_spring_hover_config(enabled_fn, delay_fn)
+
+    def _wire_signals(self) -> None:
+        self.toolbar.back_requested.connect(self.go_back)
+        self.toolbar.forward_requested.connect(self.go_forward)
+        self.toolbar.up_requested.connect(self.go_up)
+        self.toolbar.home_requested.connect(lambda: self.navigate_to(Path.home()))
+        self.toolbar.refresh_requested.connect(self.refresh)
+        self.toolbar.navigate_requested.connect(self.navigate_to)
+        self.toolbar.view_mode_changed.connect(self.set_view_mode)
+        self.toolbar.split_view_toggled.connect(self.toggle_split_view)
+        self.toolbar.toggle_hidden_requested.connect(self.set_show_hidden)
+        self.toolbar.toggle_search_requested.connect(self.toggle_search)
+        self.toolbar.zoxide_requested.connect(self.open_zoxide_jump)
+        self.toolbar.convert_requested.connect(lambda: self.open_converter([e.path for e in self.file_area.selected_entries()]))
+        self.toolbar.batch_requested.connect(lambda: self.open_batch_actions([e.path for e in self.file_area.selected_entries()]))
+        self.toolbar.hotkeys_requested.connect(self.show_shortcuts_overlay)
+        self.toolbar.settings_requested.connect(self.open_settings)
+        self.toolbar.toggle_inspector_requested.connect(self._toggle_inspector)
+        self.toolbar.files_dropped_on_path.connect(self.handle_files_drop)
+        self.toolbar.files_dropped_for_convert.connect(self.open_converter)
+        self.toolbar.files_dropped_for_batch.connect(lambda srcs: self.open_batch_actions(srcs))
+
+        self.tab_bar.currentChanged.connect(self._on_tab_changed)
+        self.tab_bar.tabCloseRequested.connect(self._close_tab)
+        self.tab_bar.tabMoved.connect(self._on_tab_moved)
+        self.tab_bar.new_tab_requested.connect(lambda: self.open_in_new_tab(self.current_dir()))
+        self.tab_bar.duplicate_tab_requested.connect(self._duplicate_tab)
+        self.tab_bar.close_tab_requested.connect(self._close_tab)
+        self.tab_bar.close_other_tabs_requested.connect(self._close_other_tabs)
+        self.tab_bar.reopen_closed_requested.connect(self._reopen_closed_tab)
+        self.tab_bar.pin_tab_toggled.connect(self._toggle_pin_tab)
+        self.tab_bar.copy_tab_path_requested.connect(
+            lambda idx: 0 <= idx < len(self._tabs_data) and self._core.clipboard.copy_text(str(self._tabs_data[idx].state.path))
+        )
+        self.tab_bar.files_dropped_on_tab.connect(self._on_drop_on_tab)
+
+        self.vertical_tabs.tab_selected.connect(self.tab_bar.setCurrentIndex)
+        self.vertical_tabs.new_tab_requested.connect(lambda: self.open_in_new_tab(self.current_dir()))
+        self.vertical_tabs.duplicate_tab_requested.connect(self._duplicate_tab)
+        self.vertical_tabs.close_tab_requested.connect(self._close_tab)
+        self.vertical_tabs.close_other_tabs_requested.connect(self._close_other_tabs)
+        self.vertical_tabs.reopen_closed_requested.connect(self._reopen_closed_tab)
+        self.vertical_tabs.pin_tab_toggled.connect(self._toggle_pin_tab)
+        self.vertical_tabs.copy_tab_path_requested.connect(
+            lambda idx: 0 <= idx < len(self._tabs_data) and self._core.clipboard.copy_text(str(self._tabs_data[idx].state.path))
+        )
+        self.vertical_tabs.files_dropped_on_tab.connect(self._on_drop_on_tab)
+
+        self.sidebar.navigate_requested.connect(self.navigate_to)
+        self.sidebar.command_requested.connect(self.run_custom_shortcut_command)
+        self.sidebar.open_special_requested.connect(self.open_special_view)
+        self.sidebar.status_message.connect(self.toast.show_message)
+        self.sidebar.files_dropped_on_dir.connect(self.handle_files_drop)
+        self.sidebar.files_dropped_on_trash.connect(self.trash_paths)
+
+        for pane in (self._primary_pane, self._secondary_pane):
+            pane.activated.connect(self._set_active_pane)
+            pane.navigate_requested.connect(self._navigate_in_pane)
+            pane.files_dropped_on_header.connect(self._on_files_dropped_on_pane_header)
+            pane.swap_requested.connect(self.swap_panes)
+            pane.sync_other_requested.connect(self.sync_other_pane)
+            pane.orientation_toggle_requested.connect(self.toggle_split_orientation)
+            pane.close_requested.connect(self._close_split_pane)
+
+            fa = pane.file_area
+            pid = pane.pane_id
+            fa.selection_changed.connect(lambda entries, p=pid: self._on_pane_selection_changed(p, entries))
+            fa.entry_activated.connect(lambda entry, p=pid: self._open_entry_in_pane(p, entry))
+            fa.navigate_requested.connect(lambda target, p=pid: self._navigate_in_pane(p, target))
+            fa.context_menu_requested.connect(lambda pos, entries, p=pid: self._open_pane_context_menu(p, pos, entries))
+            fa.sort_requested.connect(self._on_sort_requested)
+            fa.files_dropped.connect(self.handle_files_drop)
+            fa.trash_restore_requested.connect(lambda items, p=pid: self._restore_trash_items(items, p))
+            fa.trash_delete_requested.connect(lambda items, p=pid: self._delete_trash_items(items, p))
+            fa.trash_empty_requested.connect(lambda p=pid: self._empty_trash(p))
+
+        self.inspector.open_requested.connect(self._open_path)
+        self.inspector.copy_requested.connect(self.copy_paths)
+        self.inspector.cut_requested.connect(self.cut_paths)
+        self.inspector.delete_requested.connect(self.trash_paths)
+        self.inspector.convert_requested.connect(self.open_converter)
+        self.inspector.properties_requested.connect(self._show_properties_for_path)
+        self.inspector.builtin_action_requested.connect(self._run_overview_builtin_action)
+        self.inspector.custom_command_requested.connect(self._run_overview_custom_command)
+        self.inspector.navigate_requested.connect(self.navigate_to)
+
+        self.search_panel.open_result_requested.connect(self._open_path)
+        self.search_panel.reveal_requested.connect(self.navigate_to)
+        self.search_panel.convert_requested.connect(self.open_converter)
+        self.search_panel.batch_requested.connect(lambda srcs: self.open_batch_actions(srcs))
+
+    def _bind_shortcuts(self) -> None:
+        bindings = {
+            "new_window": lambda: self.open_new_window(self.current_dir()),
+            "new_tab": lambda: self.open_in_new_tab(self.current_dir()),
+            "close_tab": lambda: self._close_tab(self.tab_bar.currentIndex()),
+            "focus_location": self._focus_location_with_reveal,
+            "search": self.toggle_search,
+            "search_alt": self.toggle_search,
+            "toggle_hidden": self.toggle_hidden,
+            "copy": lambda: self.copy_entries(self.file_area.selected_entries()),
+            "cut": lambda: self.cut_entries(self.file_area.selected_entries()),
+            "paste": self.paste_into_current,
+            "select_all": self.select_all,
+            "refresh": self.refresh,
+            "refresh_alt": self.refresh,
+            "back": self.go_back,
+            "forward": self.go_forward,
+            "up": self.go_up,
+            "new_folder": lambda: self.create_new_folder(),
+            "rename": lambda: self.file_area.selected_entries() and self.rename_entry(self.file_area.selected_entries()[0]),
+            "trash": lambda: self.trash_entries(self.file_area.selected_entries()),
+            "permanent_delete": lambda: self.delete_entries(self.file_area.selected_entries()),
+            "properties": lambda: self.file_area.selected_entries() and self.show_properties(self.file_area.selected_entries()[0]),
+            "quick_preview": lambda: self.file_area.selected_entries() and self.quick_preview(self.file_area.selected_entries()[0]),
+            "zoxide_jump": self.open_zoxide_jump,
+            "open_terminal": lambda: self.open_terminal(self.current_dir()),
+            "open_converter": lambda: self.open_converter([e.path for e in self.file_area.selected_entries()]),
+            "batch_actions": lambda: self.open_batch_actions([e.path for e in self.file_area.selected_entries()]),
+            "toggle_split": self.toggle_split_view,
+            "toggle_split_alt": self.toggle_split_view,
+            "switch_pane": self.switch_active_pane,
+            "swap_panes": self.swap_panes,
+            "open_settings": self.open_settings,
+            "shortcut_overlay": self.show_shortcuts_overlay,
+        }
+        if self._shortcut_manager is None:
+            GlobalShortcutManager, _ = create_global_shortcut_manager_qt()
+            self._shortcut_manager = GlobalShortcutManager(self, self._core, bindings)
+        self._shortcut_manager.update_actions(bindings)
+
+    def show_shortcuts_overlay(self) -> None:
+        if self._shortcut_manager is not None:
+            self._shortcut_manager.toggle_overlay()
+
+    def _focus_location_with_reveal(self) -> None:
+        self._reveal_zen_chrome()
+        self.toolbar.focus_location_edit()
+
+    def _reveal_zen_chrome(self) -> None:
+        self._zen_hide_timer.stop()
+        if not self._zen_chrome_revealed:
+            self._zen_chrome_revealed = True
+            self._apply_layout_and_chrome()
+
+    def _maybe_hide_zen_chrome(self) -> None:
+        spec = resolve_layout(str(self._core.config.get("appearance.layout", "classic")))
+        if not spec.auto_hide_chrome:
+            return
+        if self.toolbar.location_edit.hasFocus() or self.toolbar.underMouse() or self.tab_host.underMouse():
+            return
+        self._zen_chrome_revealed = False
+        self._apply_layout_and_chrome()
+
+    def eventFilter(self, watched, event) -> bool:
+        etype = event.type()
+        trigger = getattr(self, "_zen_top_trigger", None)
+        toolbar = getattr(self, "toolbar", None)
+        tab_host = getattr(self, "tab_host", None)
+        if trigger is not None and watched is trigger and etype in (QEvent.Type.Enter, QEvent.Type.MouseMove, QEvent.Type.DragEnter):
+            self._reveal_zen_chrome()
+        elif (toolbar is not None and watched is toolbar) or (tab_host is not None and watched is tab_host):
+            if etype == QEvent.Type.Enter:
+                self._zen_hide_timer.stop()
+            elif etype == QEvent.Type.Leave:
+                spec = resolve_layout(str(self._core.config.get("appearance.layout", "classic")))
+                if spec.auto_hide_chrome:
+                    self._zen_hide_timer.start()
+        return super().eventFilter(watched, event)
+
+    def _apply_layout_and_chrome(self) -> None:
+        spec = resolve_layout(str(self._core.config.get("appearance.layout", "classic")))
+        elements = dict(DEFAULT_TOPBAR_ELEMENTS)
+        saved_els = self._core.config.get("appearance.topbar_elements", {})
+        if isinstance(saved_els, dict):
+            elements.update(saved_els)
+
+        show_toolbar_cfg = bool(self._core.config.get("appearance.show_toolbar", True))
+        show_breadcrumbs = bool(self._core.config.get("appearance.show_breadcrumbs", True))
+        auto_collapse_single = bool(self._core.config.get("appearance.auto_collapse_single_tab", True))
+        collapse_delay = int(self._core.config.get("appearance.single_tab_collapse_delay_ms", 220))
+
+        self.toolbar.apply_appearance_config(
+            elements,
+            show_breadcrumbs=show_breadcrumbs,
+            compact=spec.compact_toolbar,
+        )
+        self.toolbar.set_split_active(self._split_enabled)
+        self._primary_pane.set_show_breadcrumbs(show_breadcrumbs)
+        self._secondary_pane.set_show_breadcrumbs(show_breadcrumbs)
+        self.tab_host.set_auto_collapse(auto_collapse_single, collapse_delay)
+        self.vertical_tabs.set_auto_collapse(auto_collapse_single, collapse_delay)
+
+        # Top chrome visibility respects Zen Compact auto-hide when active
+        hide_for_zen_compact = spec.auto_hide_chrome and not self._zen_chrome_revealed
+        toolbar_visible = show_toolbar_cfg and not hide_for_zen_compact
+        if not toolbar_visible:
+            clear_focus_safely(self.toolbar)
+        self._zen_top_trigger.setVisible(show_toolbar_cfg and hide_for_zen_compact)
+        self.toolbar.setVisible(toolbar_visible)
+        self.tab_host.set_layout_visible((not spec.uses_vertical_tabs) and (not hide_for_zen_compact))
+
+        left_vis = bool(self._core.config.get("sidebars.left_visible", True))
+        self.vertical_tabs.setVisible(spec.uses_vertical_tabs)
+        self.sidebar.setVisible(left_vis)
+        self._left_panel.setVisible(left_vis or spec.uses_vertical_tabs)
+
+        insp_vis = bool(self._core.config.get("sidebars.right_visible", True))
+        self.inspector.setVisible(insp_vis)
+        self.toolbar.btn_inspector.setChecked(insp_vis)
+        self._status_bar.setVisible(bool(self._core.config.get("appearance.show_statusbar", True)))
+
+        if spec.framed_canvas:
+            self._root_layout.setContentsMargins(6, 4, 6, 6)
+            self._center_box.setObjectName("ZenCanvasFrame")
+            self._center_layout.setContentsMargins(6, 6, 6, 6)
+        else:
+            self._root_layout.setContentsMargins(0, 0, 0, 0)
+            self._center_box.setObjectName("")
+            self._center_layout.setContentsMargins(0, 0, 0, 0)
+        # Re-polish center box only when switching between framed/classic
+        if self._framed_canvas_active != spec.framed_canvas:
+            self._framed_canvas_active = spec.framed_canvas
+            try:
+                self._center_box.style().unpolish(self._center_box)
+                self._center_box.style().polish(self._center_box)
+            except Exception:
+                pass
+
+    def _apply_appearance(self, *, refresh_dir: bool = False) -> None:
+        if not is_qt_valid(self):
+            return
+        qapp = QApplication.instance()
+        if qapp is not None:
+            self._core.themes.apply_to_app(qapp)
+        self._apply_layout_and_chrome()
+        self.toolbar.btn_hidden.setChecked(bool(self._core.config.get("files.show_hidden", False)))
+        self._primary_pane.file_area.apply_settings()
+        self._secondary_pane.file_area.apply_settings()
+        if refresh_dir:
+            self.refresh()
+
+    def _on_config_event(self, _ev, payload) -> None:
+        key = str(payload.get("key", "")) if isinstance(payload, dict) else ""
+        if key:
+            safe_emit(self, self._ev_config_sig, key)
+
+    def _handle_config_key(self, key: str) -> None:
+        if not is_qt_valid(self):
+            return
+        if key in ("sidebars.left_visible", "sidebars.right_visible"):
+            self._apply_layout_and_chrome()
+        elif key == "appearance.split_orientation":
+            self.set_split_orientation(str(self._core.config.get("appearance.split_orientation", "horizontal")))
+        elif key.startswith("sidebars."):
+            return
+        elif key.startswith("appearance."):
+            self._apply_appearance(refresh_dir=False)
+        elif key == "general.click_mode":
+            self._primary_pane.file_area.apply_settings()
+            self._secondary_pane.file_area.apply_settings()
+        elif key.startswith("files."):
+            self._primary_pane.file_area.apply_settings()
+            self._secondary_pane.file_area.apply_settings()
+            self.refresh()
+        elif key.startswith("shortcuts"):
+            self._bind_shortcuts()
+
+    def _on_notify(self, _ev, payload) -> None:
+        if isinstance(payload, dict):
+            safe_emit(
+                self,
+                self._ev_notify_sig,
+                str(payload.get("message", "")),
+                str(payload.get("level", "info")),
+            )
+
+    def _schedule_refresh(self) -> None:
+        if not is_qt_valid(self):
+            return
+        self._pending_refresh = True
+        safe_emit(self, self._refresh_sig)
+
+    def _start_refresh_timer(self) -> None:
+        if is_qt_valid(self) and not self._ui_timer.isActive():
+            self._ui_timer.start()
+
+    def _tick(self) -> None:
+        if self._pending_refresh:
+            self._pending_refresh = False
+            self.refresh()
+
+    # --- Navigation, Tabs & Unified Split View ---
+    def current_tab(self) -> Optional[_TabSession]:
+        idx = self.tab_bar.currentIndex()
+        if 0 <= idx < len(self._tabs_data):
+            return self._tabs_data[idx]
+        return None
+
+    def current_dir(self) -> Path:
+        sess = self._session_for_pane(self._active_pane_id) if self._split_enabled else self.current_tab()
+        return sess.state.path if sess else Path.home()
+
+    def _other_pane_id(self, pane_id: Optional[str] = None) -> str:
+        cur = pane_id or self._active_pane_id
+        return "secondary" if cur == "primary" else "primary"
+
+    def _other_pane_dir(self, pane_id: Optional[str] = None) -> Optional[Path]:
+        if not self._split_enabled:
+            return None
+        other_sess = self._session_for_pane(self._other_pane_id(pane_id))
+        if other_sess is None or other_sess.special:
+            return None
+        return other_sess.state.path
+
+    def _sync_tab_views(self) -> None:
+        self.vertical_tabs.set_tabs([t.state for t in self._tabs_data], self.tab_bar.currentIndex())
+        self.tab_host.sync_collapse_state()
+
+    def _sync_primary_tab_label(self, tab: _TabSession) -> None:
+        idx = self.tab_bar.currentIndex()
+        if 0 <= idx < self.tab_bar.count():
+            label = tab.state.path.name or "/"
+            self.tab_bar.setTabText(idx, f"📌 {label}" if tab.state.pinned else label)
+            self.tab_bar.setTabToolTip(idx, str(tab.state.path))
+        self._sync_tab_views()
+
+    def _sync_toolbar_to_active_pane(self) -> None:
+        pane = self._active_pane()
+        sess = self._session_for_pane(pane.pane_id)
+        if sess is None:
+            return
+        self.toolbar.set_view_mode(sess.state.view_mode)
+        self.toolbar.set_nav_state(
+            sess.history.can_back(),
+            sess.history.can_forward(),
+            sess.state.path.parent != sess.state.path,
+        )
+        special_lbl = "Trash" if sess.special == "trash" else ("Recent Files" if sess.special == "recent" else None)
+        self.toolbar.set_path(sess.state.path, special_lbl)
+        self.search_panel.set_context_dirs(sess.state.path)
+        self._on_pane_selection_changed(pane.pane_id, pane.file_area.selected_entries())
+
+    def _set_active_pane(self, pane_id: str) -> None:
+        target = "secondary" if (self._split_enabled and pane_id == "secondary") else "primary"
+        self._primary_pane.set_active(target == "primary")
+        self._secondary_pane.set_active(target == "secondary")
+        if self._active_pane_id != target:
+            self._active_pane_id = target
+            self._sync_toolbar_to_active_pane()
+
+    def toggle_split_view(self) -> None:
+        self.set_split_enabled(not self._split_enabled)
+
+    def set_split_enabled(self, enabled: bool) -> None:
+        want = bool(enabled)
+        if want == self._split_enabled:
+            return
+        self._split_enabled = want
+        self.toolbar.set_split_active(want)
+        if want:
+            if not self._secondary_session.state.path.is_dir():
+                cur = self.current_dir()
+                self._secondary_session = _TabSession(
+                    path=cur,
+                    view_mode=str(self._core.config.get("files.default_view", "grid")),
+                )
+            elif self._secondary_session.state.path == Path.home() and self.current_dir() != Path.home():
+                # Default secondary pane starts at primary directory when first opened fresh
+                if not self._secondary_session.history.can_back() and not self._secondary_session.history.can_forward():
+                    cur = self.current_dir()
+                    self._secondary_session.state.path = cur
+                    self._secondary_session.history = NavigationHistory(cur)
+
+            self._apply_split_orientation_ui()
+            self._primary_pane.set_header_visible(True)
+            self._secondary_pane.set_header_visible(True)
+            self._secondary_pane.show()
+            total = self._center_splitter.width() if self._split_orientation == "horizontal" else self._center_splitter.height()
+            half = max(200, total // 2)
+            self._center_splitter.setSizes([half, half])
+            self._load_pane("secondary", self._secondary_session)
+            self._set_active_pane(self._active_pane_id)
+        else:
+            self._secondary_pane.hide()
+            self._primary_pane.set_header_visible(False)
+            self._secondary_pane.set_header_visible(False)
+            self._set_active_pane("primary")
+            tab = self.current_tab()
+            if tab is not None:
+                self._load_pane("primary", tab)
+
+    def _close_split_pane(self, pane_id: str) -> None:
+        if not self._split_enabled:
+            return
+        if pane_id == "primary":
+            # Keep the remaining (secondary) pane in primary view before closing secondary slot
+            tab = self.current_tab()
+            if tab is not None:
+                tab.state.path = self._secondary_session.state.path
+                tab.state.view_mode = self._secondary_session.state.view_mode
+                tab.special = self._secondary_session.special
+                tab.history = self._secondary_session.history
+                self._sync_primary_tab_label(tab)
+        self.set_split_enabled(False)
+
+    def _apply_split_orientation_ui(self) -> None:
+        orient = normalize_split_orientation(self._split_orientation)
+        qt_orient = Qt.Orientation.Horizontal if orient == "horizontal" else Qt.Orientation.Vertical
+        if self._center_splitter.orientation() != qt_orient:
+            self._center_splitter.setOrientation(qt_orient)
+        self._primary_pane.set_orientation_icon(orient)
+        self._secondary_pane.set_orientation_icon(orient)
+
+    def toggle_split_orientation(self) -> None:
+        new_orient = "vertical" if self._split_orientation == "horizontal" else "horizontal"
+        self.set_split_orientation(new_orient)
+        self._core.config.set("appearance.split_orientation", new_orient)
+
+    def set_split_orientation(self, orientation: str) -> None:
+        self._split_orientation = normalize_split_orientation(orientation)
+        self._apply_split_orientation_ui()
+
+    def switch_active_pane(self) -> None:
+        if not self._split_enabled:
+            return
+        self._set_active_pane(self._other_pane_id())
+
+    def swap_panes(self) -> None:
+        if not self._split_enabled:
+            return
+        tab = self.current_tab()
+        if tab is None:
+            return
+        sec = self._secondary_session
+        tab.state.path, sec.state.path = sec.state.path, tab.state.path
+        tab.state.view_mode, sec.state.view_mode = sec.state.view_mode, tab.state.view_mode
+        tab.special, sec.special = sec.special, tab.special
+        tab.history, sec.history = sec.history, tab.history
+        self._sync_primary_tab_label(tab)
+        self._load_pane("primary", tab)
+        self._load_pane("secondary", sec)
+        self._sync_toolbar_to_active_pane()
+
+    def sync_other_pane(self, source_pane_id: Optional[str] = None) -> None:
+        if not self._split_enabled:
+            return
+        src = source_pane_id or self._active_pane_id
+        src_sess = self._session_for_pane(src)
+        if src_sess is None:
+            return
+        other = self._other_pane_id(src)
+        self._navigate_in_pane(other, src_sess.state.path)
+
+    def open_in_other_pane(self, path: Path) -> None:
+        target_dir = path if path.is_dir() else path.parent
+        if not target_dir.is_dir():
+            return
+        if not self._split_enabled:
+            self._secondary_session = _TabSession(
+                path=target_dir,
+                view_mode=str(self._core.config.get("files.default_view", "grid")),
+            )
+            self.set_split_enabled(True)
+            return
+        other = self._other_pane_id()
+        self._navigate_in_pane(other, target_dir)
+
+    def copy_to_other_pane(self, entries: list[FileEntry]) -> None:
+        dest = self._other_pane_dir()
+        if not entries or dest is None:
+            return
+        self.handle_files_drop([e.path for e in entries], dest, mode="copy")
+
+    def move_to_other_pane(self, entries: list[FileEntry]) -> None:
+        dest = self._other_pane_dir()
+        if not entries or dest is None:
+            return
+        self.handle_files_drop([e.path for e in entries], dest, mode="move")
+
+    def open_in_new_tab(self, path: Path) -> None:
+        view_mode = str(self._core.config.get("files.default_view", "grid"))
+        sess = _TabSession(path=path, view_mode=view_mode)
+        self._tabs_data.append(sess)
+        idx = self.tab_bar.addTab(path.name or "/")
+        self.tab_bar.setTabToolTip(idx, str(path))
+        self.tab_bar.setCurrentIndex(idx)
+        self._sync_tab_views()
+        self._load_pane("primary", sess)
+
+    def _duplicate_tab(self, idx: int) -> None:
+        if 0 <= idx < len(self._tabs_data):
+            self.open_in_new_tab(self._tabs_data[idx].state.path)
+
+    def _close_tab(self, idx: int) -> None:
+        if not (0 <= idx < len(self._tabs_data)):
+            return
+        if self._tabs_data[idx].state.pinned:
+            self.toast.show_message("Unpin this tab before closing it.", "info")
+            return
+        if should_close_window_on_last_tab(len(self._tabs_data), self._tabs_data[idx].state.pinned):
+            self.close()
+            return
+        closed = self._tabs_data.pop(idx)
+        self._closed_tabs.append(closed.state.path)
+        self.tab_bar.removeTab(idx)
+        self._sync_tab_views()
+
+    def _close_other_tabs(self, keep_idx: int) -> None:
+        for i in reversed(range(len(self._tabs_data))):
+            if i != keep_idx and not self._tabs_data[i].state.pinned and len(self._tabs_data) > 1:
+                self._close_tab(i)
+
+    def _reopen_closed_tab(self) -> None:
+        if self._closed_tabs:
+            self.open_in_new_tab(self._closed_tabs.pop())
+
+    def _toggle_pin_tab(self, idx: int) -> None:
+        if 0 <= idx < len(self._tabs_data):
+            st = self._tabs_data[idx].state
+            st.pinned = not st.pinned
+            self.tab_bar.set_tab_pinned(idx, st.pinned)
+            title = st.path.name or "/"
+            self.tab_bar.setTabText(idx, f"📌 {title}" if st.pinned else title)
+            self._sync_tab_views()
+
+    def _on_tab_moved(self, from_idx: int, to_idx: int) -> None:
+        item = self._tabs_data.pop(from_idx)
+        self._tabs_data.insert(to_idx, item)
+        self._sync_tab_views()
+
+    def _on_tab_changed(self, idx: int) -> None:
+        if 0 <= idx < len(self._tabs_data):
+            self._sync_tab_views()
+            self._load_pane("primary", self._tabs_data[idx])
+
+    def navigate_to(self, path: Path) -> None:
+        pane_id = self._active_pane_id if self._split_enabled else "primary"
+        self._navigate_in_pane(pane_id, path)
+
+    def _navigate_in_pane(self, pane_id: str, path: Path) -> None:
+        target = path.expanduser()
+        if not target.exists():
+            self.toast.show_message(f"Path does not exist: {target}", "error")
+            return
+        if target.is_file():
+            self._open_path(target)
+            return
+        sess = self._session_for_pane(pane_id)
+        if sess is None:
+            self.open_in_new_tab(target)
+            return
+        sess.special = ""
+        sess.state.path = target
+        sess.history.push(target)
+        if pane_id == "primary":
+            self._sync_primary_tab_label(sess)
+        self._core.zoxide.record_visit(target)
+        self._load_pane(pane_id, sess)
+
+    def open_special_view(self, special: str) -> None:
+        pane_id = self._active_pane_id if self._split_enabled else "primary"
+        sess = self._session_for_pane(pane_id)
+        if sess is None:
+            return
+        sess.special = special
+        self._load_pane(pane_id, sess)
+
+    def _load_tab(self, tab: _TabSession) -> None:
+        self._load_pane("primary", tab)
+
+    def _load_pane(self, pane_id: str, sess: _TabSession) -> None:
+        pane = self._pane_by_id(pane_id)
+        fa = pane.file_area
+        fa.set_view_mode(sess.state.view_mode)
+
+        is_active = (not self._split_enabled and pane_id == "primary") or (pane_id == self._active_pane_id)
+        if is_active:
+            self.toolbar.set_view_mode(sess.state.view_mode)
+            self.toolbar.set_nav_state(
+                sess.history.can_back(),
+                sess.history.can_forward(),
+                sess.state.path.parent != sess.state.path,
+            )
+
+        if sess.special == "trash":
+            pane.set_path(sess.state.path, "Trash")
+            if is_active:
+                self.toolbar.set_path(sess.state.path, "Trash")
+            items = self._core.trash.list_items()
+            entries = [e for e in (self._core.browser.stat_entry(it.trash_file) for it in items) if e is not None]
+            fa.set_special_entries("trash", entries, trash_items=items)
+            if is_active:
+                self._status_left.setText(f"Trash · {len(items)} items")
+                self._status_right.setText("")
+            return
+
+        if sess.special == "recent":
+            pane.set_path(sess.state.path, "Recent Files")
+            if is_active:
+                self.toolbar.set_path(sess.state.path, "Recent Files")
+            entries = self._core.browser.list_recent_files(self._core.paths.recent_files_xbel)
+            fa.set_special_entries("recent", entries)
+            if is_active:
+                self._status_left.setText(f"Recent Files · {len(entries)} items")
+                self._status_right.setText("")
+            return
+
+        path = sess.state.path
+        pane.set_path(path)
+        if is_active:
+            self.toolbar.set_path(path)
+            self.search_panel.set_context_dirs(path)
+        show_hidden = bool(self._core.config.get("files.show_hidden", False))
+        sort_by = str(self._core.config.get("files.sort_by", "name"))
+        asc = bool(self._core.config.get("files.sort_ascending", True))
+        folders_first = bool(self._core.config.get("files.folders_first", True))
+        follow = bool(self._core.config.get("files.follow_symlinks", False))
+
+        try:
+            entries = self._core.browser.list_directory(
+                path,
+                show_hidden=show_hidden,
+                sort_by=sort_by,
+                ascending=asc,
+                folders_first=folders_first,
+                follow_symlinks=follow,
+            )
+        except OSError as exc:
+            self.toast.show_message(f"Cannot read {path}: {exc}", "error")
+            entries = []
+
+        fa.set_directory_entries(path, entries)
+        if is_active:
+            try:
+                _, _, free_b = self._core.browser.disk_usage(path)
+                self._status_right.setText(f"Free space: {format_size(free_b)}")
+            except OSError:
+                self._status_right.setText("")
+            self._status_left.setText(f"{len(entries)} items")
+            self.inspector.inspect_entry(None)
+
+    def refresh(self) -> None:
+        tab = self.current_tab()
+        if tab:
+            self._load_pane("primary", tab)
+        if self._split_enabled:
+            self._load_pane("secondary", self._secondary_session)
+
+    def go_back(self) -> None:
+        pane_id = self._active_pane_id if self._split_enabled else "primary"
+        sess = self._session_for_pane(pane_id)
+        if sess and sess.history.can_back():
+            p = sess.history.back()
+            if p:
+                sess.special = ""
+                sess.state.path = p
+                if pane_id == "primary":
+                    self._sync_primary_tab_label(sess)
+                self._load_pane(pane_id, sess)
+
+    def go_forward(self) -> None:
+        pane_id = self._active_pane_id if self._split_enabled else "primary"
+        sess = self._session_for_pane(pane_id)
+        if sess and sess.history.can_forward():
+            p = sess.history.forward()
+            if p:
+                sess.special = ""
+                sess.state.path = p
+                if pane_id == "primary":
+                    self._sync_primary_tab_label(sess)
+                self._load_pane(pane_id, sess)
+
+    def go_up(self) -> None:
+        cur = self.current_dir()
+        if cur.parent != cur:
+            self.navigate_to(cur.parent)
+
+    def set_view_mode(self, mode: str) -> None:
+        pane_id = self._active_pane_id if self._split_enabled else "primary"
+        sess = self._session_for_pane(pane_id)
+        if sess:
+            sess.state.view_mode = mode
+        self.toolbar.set_view_mode(mode)
+        self._pane_by_id(pane_id).file_area.set_view_mode(mode)
+
+    def toggle_hidden(self) -> None:
+        cur = bool(self._core.config.get("files.show_hidden", False))
+        self.set_show_hidden(not cur)
+
+    def set_show_hidden(self, show: bool) -> None:
+        self._core.config.set("files.show_hidden", show)
+        self.toolbar.btn_hidden.setChecked(show)
+        self.refresh()
+
+    def _on_sort_requested(self, key: str, ascending: bool) -> None:
+        self._core.config.set("files.sort_by", key, save=False)
+        self._core.config.set("files.sort_ascending", ascending, save=True)
+        self.refresh()
+
+    def set_sort(self, key: str) -> None:
+        self._core.config.set("files.sort_by", key)
+        self.refresh()
+
+    def toggle_sort_order(self) -> None:
+        cur = bool(self._core.config.get("files.sort_ascending", True))
+        self._core.config.set("files.sort_ascending", not cur)
+        self.refresh()
+
+    def _toggle_inspector(self) -> None:
+        vis = not self.inspector.isVisible()
+        self.inspector.setVisible(vis)
+        self._core.config.set("sidebars.right_visible", vis)
+
+    def _on_pane_selection_changed(self, pane_id: str, entries: list[FileEntry]) -> None:
+        if self._split_enabled and pane_id != self._active_pane_id:
+            return
+        pane_fa = self._pane_by_id(pane_id).file_area
+        if not entries:
+            self._status_left.setText(f"{pane_fa.model.rowCount()} items")
+            self.inspector.inspect_entry(None)
+            self.search_panel.set_context_dirs(self.current_dir(), None)
+            return
+        total_sel = sum(e.size for e in entries if not e.is_dir)
+        self.inspector.inspect_selection(entries)
+        if len(entries) == 1:
+            e = entries[0]
+            self._status_left.setText(f"Selected: {e.name}" + ("" if e.is_dir else f" ({format_size(e.size)})"))
+            self.search_panel.set_context_dirs(self.current_dir(), e.path if e.is_dir else None)
+        else:
+            self._status_left.setText(f"{len(entries)} items selected ({format_size(total_sel)})")
+
+    def _open_pane_context_menu(self, pane_id: str, global_pos: QPoint, entries: list[FileEntry]) -> None:
+        if self._split_enabled:
+            self._set_active_pane(pane_id)
+        fa = self._pane_by_id(pane_id).file_area
+        self._context_builder.show_menu(
+            fa,
+            global_pos,
+            entries,
+            fa.active_context_dir(),
+            special_mode=fa.special_mode(),
+            split_active=self._split_enabled,
+        )
+
+    def _open_entry_in_pane(self, pane_id: str, entry: FileEntry) -> None:
+        if self._split_enabled:
+            self._set_active_pane(pane_id)
+        if entry.is_dir:
+            self._navigate_in_pane(pane_id, entry.path)
+        else:
+            self._open_path(entry.path)
+
+    def _on_files_dropped_on_pane_header(self, pane_id: str, sources: list[Path], target: Path, op: str) -> None:
+        if self._split_enabled:
+            self._set_active_pane(pane_id)
+        self.handle_files_drop(sources, target, op)
+
+    # --- File Actions ---
+    def open_entry(self, entry: FileEntry) -> None:
+        if entry.is_dir:
+            self.navigate_to(entry.path)
+        else:
+            self._open_path(entry.path)
+
+    def _open_path(self, path: Path) -> None:
+        if path.is_dir():
+            self.navigate_to(path)
+        elif not self._core.mime.open_file(path):
+            self.toast.show_message(f"No default desktop application found to open {path.name}", "warning")
+
+    def choose_open_with(self, entries: list[FileEntry]) -> None:
+        apps = self._core.mime.list_applications()
+        if not apps:
+            self.toast.show_message("No .desktop applications discovered", "warning")
+            return
+        names = [f"{a.name} ({a.desktop_id})" for a in apps]
+        choice, ok = QInputDialog.getItem(self, "Open With", "Select application:", names, 0, False)
+        if ok and choice:
+            idx = names.index(choice)
+            self._core.mime.launch_app(apps[idx], [e.path for e in entries])
+
+    def open_terminal(self, directory: Path) -> None:
+        pref = str(self._core.config.get("general.preferred_terminal", "auto"))
+        if not self._core.mime.open_terminal(directory, preferred=pref):
+            self.toast.show_message("No supported terminal emulator found (xfce4-terminal, kitty, alacritty, foot, xterm).", "warning")
+
+    def run_custom_shortcut_command(self, item) -> None:
+        """Run a user-configured custom command shortcut from the left sidebar."""
+        cmd = getattr(item, "command", "").strip()
+        if not cmd:
+            return
+        wd_raw = getattr(item, "working_dir", "").strip()
+        cwd = Path(wd_raw).expanduser() if wd_raw else self.current_dir()
+        if not cwd.is_dir():
+            cwd = self.current_dir()
+        selected = [e.path for e in self.file_area.selected_entries()]
+        pref_term = str(self._core.config.get("general.preferred_terminal", "auto"))
+        ok = self._core.mime.run_custom_command(
+            cmd,
+            working_dir=cwd,
+            selected_paths=selected,
+            run_in_terminal=bool(getattr(item, "run_in_terminal", False)),
+            preferred_terminal=pref_term,
+        )
+        if ok:
+            self.toast.show_message(f"Ran shortcut command: {item.name}", "info")
+        else:
+            self.toast.show_message(f"Failed to launch command: {cmd}", "error")
+
+    def open_new_window(self, path: Path) -> None:
+        win = MainWindow(self._core, start_path=path)
+        win.show()
+
+    def create_new_folder(self, target_dir: Optional[Path] = None) -> None:
+        dest = target_dir if isinstance(target_dir, Path) else self.current_dir()
+        name, ok = QInputDialog.getText(self, "New Folder", "Folder name:", text="New Folder")
+        if ok and name.strip():
+            try:
+                self._core.operations.create_folder(dest, name.strip())
+                self.refresh()
+            except Exception as exc:
+                self.toast.show_message(str(exc), "error")
+
+    def create_new_file(self, target_dir: Optional[Path] = None) -> None:
+        dest = target_dir if isinstance(target_dir, Path) else self.current_dir()
+        name, ok = QInputDialog.getText(self, "New File", "File name:", text="untitled.txt")
+        if ok and name.strip():
+            try:
+                self._core.operations.create_file(dest, name.strip())
+                self.refresh()
+            except Exception as exc:
+                self.toast.show_message(str(exc), "error")
+
+    def create_new_launcher(self, target_dir: Optional[Path] = None) -> None:
+        dest = target_dir if isinstance(target_dir, Path) else self.current_dir()
+        dlg = NewLauncherDialog(self)
+        if dlg.exec() and dlg.name_edit.text().strip() and dlg.exec_edit.text().strip():
+            try:
+                self._core.operations.create_desktop_launcher(
+                    dest,
+                    dlg.name_edit.text().strip(),
+                    dlg.exec_edit.text().strip(),
+                    dlg.comment_edit.text().strip(),
+                    terminal=dlg.terminal_cb.isChecked(),
+                )
+                self.refresh()
+            except Exception as exc:
+                self.toast.show_message(str(exc), "error")
+
+    def create_symlink_for(self, entry: FileEntry) -> None:
+        name, ok = QInputDialog.getText(self, "Create Symbolic Link", "Symlink name:", text=f"{entry.name} (symlink)")
+        if ok and name.strip():
+            try:
+                self._core.operations.create_symlink(entry.path, self.current_dir() / name.strip())
+                self.refresh()
+            except Exception as exc:
+                self.toast.show_message(str(exc), "error")
+
+    def rename_entry(self, entry: FileEntry) -> None:
+        name, ok = QInputDialog.getText(self, "Rename", "New name:", text=entry.name)
+        if ok and name.strip() and name.strip() != entry.name:
+            try:
+                self._core.operations.rename(entry.path, name.strip())
+                self.refresh()
+            except Exception as exc:
+                self.toast.show_message(str(exc), "error")
+
+    def batch_rename(self, entries: list[FileEntry]) -> None:
+        self.open_batch_actions([e.path for e in entries], initial_tab=BatchActionsDialog.TAB_RENAME)
+
+    def open_batch_actions(self, initial_paths: Optional[list[Path]] = None, initial_tab: int = 0) -> None:
+        paths = initial_paths if initial_paths is not None else [e.path for e in self.file_area.selected_entries()]
+        dlg = BatchActionsDialog(
+            self._core,
+            initial_paths=paths,
+            current_dir=self.current_dir(),
+            initial_tab=initial_tab,
+            parent=self,
+        )
+        dlg.batch_completed.connect(self._schedule_refresh)
+        dlg.exec()
+
+    def copy_paths(self, paths: list[Path]) -> None:
+        if paths:
+            self._core.clipboard.copy_paths(paths, cut=False)
+            self.toast.show_message(f"Copied {len(paths)} item(s) to clipboard", "info")
+
+    def cut_paths(self, paths: list[Path]) -> None:
+        if paths:
+            self._core.clipboard.copy_paths(paths, cut=True)
+            self.toast.show_message(f"Cut {len(paths)} item(s) to clipboard", "info")
+
+    def copy_entries(self, entries: list[FileEntry]) -> None:
+        self.copy_paths([e.path for e in entries])
+
+    def cut_entries(self, entries: list[FileEntry]) -> None:
+        self.cut_paths([e.path for e in entries])
+
+    def paste_into_current(self) -> None:
+        self.paste_into_folder(self.current_dir())
+
+    def paste_into_folder(self, dest_dir: Path) -> None:
+        payload = self._core.clipboard.get_paths()
+        if not payload.paths:
+            return
+        policy = str(self._core.config.get("operations.default_conflict_action", "ask"))
+        conflict_act = ConflictAction.RENAME if policy == "ask" else ConflictAction(policy)
+        op_name = "Move" if payload.is_cut else "Copy"
+
+        def _work(ctx: TaskContext):
+            if payload.is_cut:
+                return self._core.operations.move_items(payload.paths, dest_dir, conflict_action=conflict_act, ctx=ctx)
+            return self._core.operations.copy_items(payload.paths, dest_dir, conflict_action=conflict_act, ctx=ctx)
+
+        def _done(rec, _res):
+            if payload.is_cut and rec.status.value == "completed":
+                self._core.clipboard.clear_cut_state()
+            self._schedule_refresh()
+
+        self._core.tasks.submit(
+            operation=op_name,
+            title=f"{op_name} {len(payload.paths)} item(s) -> {dest_dir.name}",
+            fn=_work,
+            source=str(payload.paths[0]),
+            destination=str(dest_dir),
+            category="file",
+            pausable=True,
+            indeterminate=False,
+            on_done=_done,
+        )
+
+    def duplicate_entries(self, entries: list[FileEntry]) -> None:
+        if not entries:
+            return
+        paths = [e.path for e in entries]
+        self._core.tasks.submit(
+            operation="Duplicate",
+            title=f"Duplicate {len(paths)} item(s)",
+            fn=lambda ctx: self._core.operations.duplicate(paths, ctx=ctx),
+            source=str(paths[0]),
+            destination=str(paths[0].parent),
+            category="file",
+            pausable=True,
+            indeterminate=False,
+            on_done=lambda *_: self._schedule_refresh(),
+        )
+
+    def trash_entries(self, entries: list[FileEntry]) -> None:
+        self.trash_paths([e.path for e in entries])
+
+    def trash_paths(self, paths: list[Path]) -> None:
+        if not paths:
+            return
+        if self._core.config.get("general.confirm_trash", False):
+            ans = QMessageBox.question(self, "Move to Trash", f"Move {len(paths)} item(s) to Trash?")
+            if ans != QMessageBox.StandardButton.Yes:
+                return
+        self._core.tasks.submit(
+            operation="Trash",
+            title=f"Trash {len(paths)} item(s)",
+            fn=lambda ctx: self._core.operations.trash_items(paths, ctx=ctx),
+            source=str(paths[0]),
+            category="file",
+            indeterminate=False,
+            on_done=lambda *_: self._schedule_refresh(),
+        )
+
+    def _on_drop_on_tab(self, sources: list[Path], tab_idx: int, mode: str) -> None:
+        if 0 <= tab_idx < len(self._tabs_data):
+            sess = self._tabs_data[tab_idx]
+            if not sess.special:
+                self.handle_files_drop(sources, sess.state.path, mode)
+
+    def handle_files_drop(self, sources: list[Path], target_dir: Path, mode: str = "auto") -> None:
+        """Execute copy, move, or symlink for universal drag-and-drop across NookFM."""
+        if not sources or not target_dir.is_dir():
+            return
+        op = mode
+        if op == "auto":
+            op = resolve_drop_operation(False, False, False, sources, target_dir)
+        if not can_drop_onto_directory(sources, target_dir, operation=op):
+            self.toast.show_message("Cannot drop items onto that destination", "warning")
+            return
+
+        if op == "symlink":
+            created = 0
+            for src in sources:
+                try:
+                    dst = target_dir / src.name
+                    if not dst.exists():
+                        self._core.operations.create_symlink(src, dst)
+                        created += 1
+                except Exception as exc:
+                    self.toast.show_message(str(exc), "error")
+            if created:
+                self.toast.show_message(f"Created {created} symlink(s) in {target_dir.name}", "info")
+                self._schedule_refresh()
+            return
+
+        policy = str(self._core.config.get("operations.default_conflict_action", "ask"))
+        conflict_act = ConflictAction.RENAME if policy == "ask" else ConflictAction(policy)
+        is_move = op == "move"
+        op_label = "Move" if is_move else "Copy"
+
+        def _work(ctx: TaskContext):
+            if is_move:
+                return self._core.operations.move_items(sources, target_dir, conflict_action=conflict_act, ctx=ctx)
+            return self._core.operations.copy_items(sources, target_dir, conflict_action=conflict_act, ctx=ctx)
+
+        self._core.tasks.submit(
+            operation=op_label,
+            title=f"{op_label} {len(sources)} item(s) -> {target_dir.name}",
+            fn=_work,
+            source=str(sources[0]),
+            destination=str(target_dir),
+            category="file",
+            pausable=True,
+            indeterminate=False,
+            on_done=lambda *_: self._schedule_refresh(),
+        )
+
+    def delete_entries(self, entries: list[FileEntry]) -> None:
+        if not entries:
+            return
+        if self._core.config.get("general.confirm_permanent_delete", True):
+            ans = QMessageBox.warning(
+                self,
+                "Permanent Delete",
+                f"Permanently delete {len(entries)} item(s)? This cannot be undone.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            )
+            if ans != QMessageBox.StandardButton.Yes:
+                return
+        paths = [e.path for e in entries]
+        self._core.tasks.submit(
+            operation="Delete",
+            title=f"Delete {len(paths)} item(s) permanently",
+            fn=lambda ctx: self._core.operations.delete_permanently(paths, ctx=ctx),
+            source=str(paths[0]),
+            category="file",
+            indeterminate=False,
+            on_done=lambda *_: self._schedule_refresh(),
+        )
+
+    def _restore_trash_items(self, items: list[TrashedItem], _pane_id: str = "primary") -> None:
+        for it in items:
+            self._core.trash.restore(it)
+        self.refresh()
+
+    def _delete_trash_items(self, items: list[TrashedItem], _pane_id: str = "primary") -> None:
+        ans = QMessageBox.warning(self, "Delete from Trash", f"Permanently delete {len(items)} trashed item(s)?", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+        if ans == QMessageBox.StandardButton.Yes:
+            for it in items:
+                self._core.trash.delete_permanently(it)
+            self.refresh()
+
+    def _empty_trash(self, _pane_id: str = "primary") -> None:
+        ans = QMessageBox.warning(self, "Empty Trash", "Permanently delete all items in Trash?", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+        if ans == QMessageBox.StandardButton.Yes:
+            self._core.trash.empty_trash()
+            self.refresh()
+
+    def empty_trash(self) -> None:
+        self._empty_trash(self._active_pane_id)
+
+    # --- Archives, Conversion, Search, Zoxide, Settings ---
+    def compress_entries(self, entries: list[FileEntry], fmt: str) -> None:
+        if not entries:
+            return
+        stem = entries[0].path.stem if len(entries) == 1 else "archive"
+        out_path = self.current_dir() / f"{stem}.{fmt}"
+        paths = [e.path for e in entries]
+        self._core.tasks.submit(
+            operation="Archive",
+            title=f"Create {out_path.name}",
+            fn=lambda ctx: create_archive(paths, out_path, fmt, ctx=ctx),
+            source=str(paths[0]),
+            destination=str(out_path),
+            category="archive",
+            pausable=True,
+            indeterminate=False,
+            on_done=lambda *_: self._schedule_refresh(),
+        )
+
+    def extract_archive(self, archive_path: Path, dest_dir: Path) -> None:
+        self._core.tasks.submit(
+            operation="Extract",
+            title=f"Extract {archive_path.name} -> {dest_dir.name}/",
+            fn=lambda ctx: extract_archive(archive_path, dest_dir, ctx=ctx),
+            source=str(archive_path),
+            destination=str(dest_dir),
+            category="archive",
+            pausable=True,
+            indeterminate=False,
+            on_done=lambda *_: self._schedule_refresh(),
+        )
+
+    def extract_archive_here(self, archive_path: Path, parent_dir: Optional[Path] = None) -> None:
+        """Extract archive directly into a subfolder matching the archive's stem."""
+        base = parent_dir or self.current_dir()
+        dest_dir = resolve_extract_here_dir(archive_path, base)
+        self.extract_archive(archive_path, dest_dir)
+
+    def extract_archive_to_folder(self, archive_path: Path) -> None:
+        d = QFileDialog.getExistingDirectory(self, "Extract Archive To", str(self.current_dir()))
+        if d:
+            self.extract_archive(archive_path, Path(d))
+
+    def open_converter(self, initial_paths: list[Path]) -> None:
+        dlg = ConversionDialog(self._core, initial_sources=initial_paths, parent=self)
+        dlg.exec()
+
+    def convert_folder_contents(self, folder: Path) -> None:
+        files = [p for p in folder.iterdir() if p.is_file()][:200]
+        self.open_converter(files)
+
+    def calculate_folder_size(self, entry: FileEntry) -> None:
+        self.inspector.setVisible(True)
+        self.inspector.inspect_entry(entry, immediate=True, uncapped_folder=True)
+
+    def show_properties(self, entry: FileEntry, tab: int = 0) -> None:
+        dlg = PropertiesDialog(self._core, entry, initial_tab=tab, parent=self)
+        dlg.exec()
+
+    def _show_properties_for_path(self, path: Path) -> None:
+        entry = self._core.browser.stat_entry(path)
+        if entry:
+            self.show_properties(entry)
+
+    def show_hashes(self, entry: FileEntry) -> None:
+        self.show_properties(entry, tab=2)
+
+    def quick_preview(self, entry: FileEntry) -> None:
+        dlg = QuickPreviewDialog(self._core, entry, self)
+        dlg.exec()
+
+    def copy_path_text(self, entries: list[FileEntry], full: bool = True) -> None:
+        text = "\n".join(str(e.path) if full else e.name for e in entries)
+        self._core.clipboard.copy_text(text)
+
+    def toggle_search(self) -> None:
+        if self.search_panel.isVisible():
+            self.search_panel._close()
+        else:
+            self.search_panel.open_and_focus(self.current_dir())
+
+    def search_inside(self, directory: Path) -> None:
+        self.search_panel.open_and_focus(directory)
+
+    def open_zoxide_jump(self) -> None:
+        dlg = ZoxideQuickJumpDialog(self._core, self)
+        dlg.directory_selected.connect(self.navigate_to)
+        dlg.exec()
+
+    def open_settings(self) -> None:
+        dlg = SettingsWindow(self._core, self)
+        dlg.exec()
+
+    def _run_overview_builtin_action(self, action_id: str, paths: list[Path]) -> None:
+        entries = [e for p in paths if (e := self._core.browser.stat_entry(p)) is not None]
+        if action_id == "rename" and entries:
+            self.rename_entry(entries[0])
+        elif action_id == "duplicate" and entries:
+            self.duplicate_entries(entries)
+        elif action_id == "compress_zip" and entries:
+            self.compress_entries(entries, "zip")
+        elif action_id == "extract_here" and entries:
+            self.extract_archive_here(entries[0].path, self.current_dir())
+        elif action_id == "batch":
+            self.open_batch_actions(paths)
+        elif action_id == "terminal":
+            target = paths[0] if (paths and paths[0].is_dir()) else self.current_dir()
+            self.open_terminal(target)
+        elif action_id == "copy_path" and paths:
+            self._core.clipboard.copy_text("\n".join(str(p) for p in paths))
+            self.toast.show_message(f"Copied {len(paths)} path(s)", "info")
+        elif action_id == "perm_delete" and entries:
+            self.delete_entries(entries)
+
+    def _run_overview_custom_command(self, sc: dict, paths: list[Path]) -> None:
+        cmd = str(sc.get("command", "") or "").strip()
+        if not cmd:
+            return
+        pref_term = str(self._core.config.get("general.preferred_terminal", "auto"))
+        ok = self._core.mime.run_custom_command(
+            cmd,
+            working_dir=self.current_dir(),
+            selected_paths=paths,
+            run_in_terminal=bool(sc.get("run_in_terminal", False)),
+            preferred_terminal=pref_term,
+        )
+        if ok:
+            self.toast.show_message(f"Ran Overview shortcut: {sc.get('label', cmd)}", "info")
+        else:
+            self.toast.show_message(f"Failed to launch command: {cmd}", "error")
+
+    def select_all(self) -> None:
+        self.file_area.select_all()
+
+    def invert_selection(self) -> None:
+        self.file_area.invert_selection()
+
+    def cleanup_before_quit(self) -> None:
+        if self._cleaned_up:
+            return
+        self._cleaned_up = True
+        mark_destroyed(self)
+        clear_focus_safely(self)
+        for timer_name in ("_ui_timer", "_zen_hide_timer"):
+            tmr = getattr(self, timer_name, None)
+            if tmr is not None:
+                try:
+                    tmr.stop()
+                except Exception:
+                    pass
+        for unsub in list(self._event_unsubs):
+            try:
+                unsub()
+            except Exception:
+                pass
+        self._event_unsubs.clear()
+        for child_name in ("inspector", "sidebar", "_primary_pane", "_secondary_pane", "search_panel"):
+            ch = getattr(self, child_name, None)
+            if ch is not None and hasattr(ch, "cleanup"):
+                try:
+                    ch.cleanup()
+                except Exception:
+                    pass
+        for spring_owner in (
+            getattr(self.toolbar, "breadcrumbs", None),
+            self.tab_bar,
+            self.vertical_tabs,
+        ):
+            ctrl = getattr(spring_owner, "_spring_hover", None)
+            if ctrl is not None and hasattr(ctrl, "cleanup"):
+                try:
+                    ctrl.cleanup()
+                except Exception:
+                    pass
+
+    def closeEvent(self, event) -> None:
+        clear_focus_safely(self)
+        try:
+            tab_paths = [t.state.path for t in self._tabs_data]
+            self._core.save_session(
+                tab_paths,
+                max(0, self.tab_bar.currentIndex()),
+                split_enabled=self._split_enabled,
+                split_orientation=self._split_orientation,
+                secondary_path=self._secondary_session.state.path,
+                active_pane=self._active_pane_id,
+            )
+            sizes = self.splitter.sizes()
+            if len(sizes) == 3:
+                if self.sidebar.isVisible() and sizes[0] >= 150:
+                    self._core.config.set("sidebars.left_width", sizes[0], save=False)
+                if self.inspector.isVisible() and sizes[2] >= 200:
+                    self._core.config.set("sidebars.right_width", sizes[2], save=False)
+                self._core.config.save()
+        except Exception:
+            pass
+        self.cleanup_before_quit()
+        if self in MainWindow._all_windows:
+            MainWindow._all_windows.remove(self)
+        if not MainWindow._all_windows:
+            self._core.shutdown()
+        super().closeEvent(event)

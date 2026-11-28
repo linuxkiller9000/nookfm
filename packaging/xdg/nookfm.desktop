@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+Name=NookFM
+GenericName=File Manager
+Comment=Lightweight, modular file manager for Arch Linux with Split View and Rust core
+Exec=nookfm %U
+Icon=nookfm
+Terminal=false
+Categories=System;FileTools;FileManager;Utility;
+MimeType=inode/directory;
+StartupNotify=true
+Keywords=files;folders;search;convert;zoxide;split;
+Actions=new-window;
+
+[Desktop Action new-window]
+Name=New NookFM Window
+Exec=nookfm
