@@ -302,6 +302,29 @@ def build_appearance_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     tb_presets.addStretch(1)
     topbar_outer.addLayout(tb_presets)
 
+    cards_box = QGroupBox("Link and Repository Cards")
+    cards_form = QFormLayout(cards_box)
+    cb_link_cards = QCheckBox("Show a card for .url, .webloc and .desktop shortcuts instead of a plain icon")
+    cb_link_cards.setChecked(bool(core.config.get("appearance.link_cards", True)))
+    cb_link_cards.toggled.connect(lambda v: core.config.set("appearance.link_cards", v))
+
+    cb_repo_cards = QCheckBox("Show a card for folders that are git repositories")
+    cb_repo_cards.setChecked(bool(core.config.get("appearance.repo_cards", True)))
+    cb_repo_cards.toggled.connect(lambda v: core.config.set("appearance.repo_cards", v))
+
+    cb_repo_changes = QCheckBox("Show the uncommitted change count on repository cards")
+    cb_repo_changes.setChecked(bool(core.config.get("appearance.repo_card_changes", True)))
+    cb_repo_changes.toggled.connect(lambda v: core.config.set("appearance.repo_card_changes", v))
+
+    cards_hint = QLabel("Cards are drawn in the file area once thumbnails are at least 64 px.")
+    cards_hint.setObjectName("MutedLabel")
+    cards_hint.setWordWrap(True)
+
+    cards_form.addRow("", cb_link_cards)
+    cards_form.addRow("", cb_repo_cards)
+    cards_form.addRow("", cb_repo_changes)
+    cards_form.addRow("", cards_hint)
+
     form.addRow("Theme Preset:", combo_theme)
     form.addRow("Theme Actions:", theme_btns)
     form.addRow("Color Overrides:", color_row)
@@ -322,6 +345,7 @@ def build_appearance_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     form.addRow("", cb_ext)
     lay.addWidget(layout_box)
     lay.addWidget(topbar_box)
+    lay.addWidget(cards_box)
     lay.addLayout(form)
     lay.addStretch(1)
     return page

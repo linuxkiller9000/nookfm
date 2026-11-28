@@ -389,6 +389,8 @@ ACTION_ICONS: dict[str, tuple[str, ...]] = {
     "fullscreen": ("view-fullscreen",),
     "restore": ("view-restore", "view-fullscreen"),
     "eject": ("media-eject",),
+    "link": ("emblem-symbolic-link", "internet-web-browser"),
+    "web": ("internet-web-browser", "applications-internet"),
     "git_branch": ("git-branch",),
     "git_commit": ("git-commit",),
     "git_modified": ("git-modified",),

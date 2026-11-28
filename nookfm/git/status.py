@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import threading
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -147,6 +148,147 @@ def read_status(root: Optional[Path]) -> RepoStatus:
             path = repo / parts[10]
             status.files[path] = FileStatus(path, "U", False)
     return status
+
+
+@dataclass(frozen=True)
+class RepoSummary:
+    """The handful of facts a repository card shows."""
+
+    root: Path
+    name: str
+    branch: str = ""
+    changes: int = 0
+    untracked: int = 0
+    ahead: int = 0
+    behind: int = 0
+    detached: bool = False
+    error: str = ""
+
+    @property
+    def dirty(self) -> bool:
+        return bool(self.changes or self.untracked)
+
+    @property
+    def badge(self) -> str:
+        if self.error:
+            return "git error"
+        if not self.dirty:
+            return "clean"
+        total = self.changes + self.untracked
+        return f"{total} changed"
+
+    @property
+    def tracking(self) -> str:
+        bits = []
+        if self.ahead:
+            bits.append(f"{self.ahead} ahead")
+        if self.behind:
+            bits.append(f"{self.behind} behind")
+        return ", ".join(bits)
+
+
+_SUMMARY_CACHE: dict[str, tuple[tuple[float, ...], RepoSummary]] = {}
+_SUMMARY_LOCK = threading.Lock()
+
+
+def is_git_repo_dir(path: Path) -> bool:
+    """Cheap check: a folder that carries a .git entry, without asking git."""
+    try:
+        return path.is_dir() and (path / ".git").exists()
+    except OSError:
+        return False
+
+
+def _repo_signature(root: Path) -> tuple[float, ...]:
+    marks: list[float] = []
+    for rel in (".git/HEAD", ".git/index", ".git/refs"):
+        try:
+            marks.append((root / rel).stat().st_mtime)
+        except OSError:
+            marks.append(0.0)
+    return tuple(marks)
+
+
+def summarize_repo(path: Path, *, use_cache: bool = True) -> Optional[RepoSummary]:
+    """Branch and change counts for the repository a folder belongs to, or None."""
+    root = path if path.is_dir() else path.parent
+    if not is_git_repo_dir(root) or not git_available():
+        return None
+    key = str(root)
+    signature = _repo_signature(root)
+    if use_cache:
+        with _SUMMARY_LOCK:
+            hit = _SUMMARY_CACHE.get(key)
+        if hit is not None and hit[0] == signature:
+            return hit[1]
+    summary = _read_summary(root)
+    with _SUMMARY_LOCK:
+        _SUMMARY_CACHE[key] = (signature, summary)
+    return summary
+
+
+def cached_repo_summary(path: Path) -> Optional[RepoSummary]:
+    """A summary already computed for this repo state, without running git."""
+    root = path if path.is_dir() else path.parent
+    key = str(root)
+    with _SUMMARY_LOCK:
+        hit = _SUMMARY_CACHE.get(key)
+    if hit is None or hit[0] != _repo_signature(root):
+        return None
+    return hit[1]
+
+
+def _read_summary(root: Path) -> RepoSummary:
+    try:
+        proc = _run(root, ["status", "--porcelain=v2", "--branch", "--untracked-files=normal"], timeout=3.0)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return RepoSummary(root=root, name=root.name, error=str(exc))
+    if proc.returncode != 0:
+        return RepoSummary(root=root, name=root.name, error=(proc.stderr or "git status failed").strip())
+
+    branch = ""
+    detached = False
+    ahead = behind = 0
+    changes = untracked = 0
+    for line in proc.stdout.splitlines():
+        if line.startswith("# branch.head "):
+            head = line[len("# branch.head "):].strip()
+            if head == "(detached)":
+                detached = True
+            else:
+                branch = head
+            continue
+        if line.startswith("# branch.ab "):
+            for token in line[len("# branch.ab "):].split():
+                try:
+                    if token.startswith("+"):
+                        ahead = int(token[1:])
+                    elif token.startswith("-"):
+                        behind = int(token[1:])
+                except ValueError:
+                    pass
+            continue
+        if line.startswith("#"):
+            continue
+        if line.startswith("? "):
+            untracked += 1
+        elif line[:2] in ("1 ", "2 ", "u "):
+            changes += 1
+    return RepoSummary(
+        root=root,
+        name=root.name,
+        branch=branch or ("detached" if detached else ""),
+        changes=changes,
+        untracked=untracked,
+        ahead=ahead,
+        behind=behind,
+        detached=detached,
+    )
+
+
+def clear_summary_cache() -> None:
+    with _SUMMARY_LOCK:
+        _SUMMARY_CACHE.clear()
 
 
 def diff_text(root: Optional[Path], path: Path, staged: bool = False, context: int = 3) -> str:

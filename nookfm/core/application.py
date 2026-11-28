@@ -78,7 +78,7 @@ class NookCoreApp:
             pass
 
         self.thumbnails = ThumbnailCache(self.paths, self.config)
-        self.previews = PreviewManager(self.browser, self.thumbnails)
+        self.previews = PreviewManager(self.browser, self.thumbnails, self.config)
         self.conversions = ConversionManager(self.paths, self.config, self.events, self.tasks)
 
         self.registry = ServiceRegistry(paths=self.paths, events=self.events, config=self.config)

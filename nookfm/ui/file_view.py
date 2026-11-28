@@ -69,7 +69,8 @@ from nookfm.ui.dnd import (
     make_uri_mime_data,
     resolve_drop_operation,
 )
-from nookfm.ui.icons import category_icon
+from nookfm.ui.cards import cards_supported, link_card_pixmap, repo_card_pixmap
+from nookfm.ui.icons import action_icon, category_icon
 from nookfm.ui.layouts import should_hover_select
 from nookfm.ui.qt_safety import clear_focus_safely, is_qt_valid, mark_alive, mark_destroyed, safe_emit
 
@@ -83,6 +84,7 @@ class FileTableModel(QAbstractTableModel):
     """Lightweight model backing Grid, Detailed, Compact, and Gallery views."""
 
     app_icon_ready = Signal(str)  # a background icon extraction finished
+    repo_card_ready = Signal(str)  # a repository card finished reading its branch
 
     COLUMNS = ["Name", "Size", "Type", "Modified", "Permissions", "Git", "Tags"]
     GIT_COLUMN = 5
@@ -120,6 +122,7 @@ class FileTableModel(QAbstractTableModel):
         self._show_extensions = True
         self._date_format = "%Y-%m-%d %H:%M"
         self._thumb_size = 96
+        self._card_size = int(core.config.get("appearance.icon_size", 56))
         self._gen_thumbs = True
         self._thumb_ready_sig.connect(self.notify_thumbnail_ready)
         self._git_files: dict[str, object] = {}
@@ -314,6 +317,18 @@ class FileTableModel(QAbstractTableModel):
             return entry.name
         return entry.path.stem or entry.name
 
+    def set_card_size(self, px: int) -> None:
+        """Cards are painted at the grid icon size, so they stay crisp at any zoom."""
+        px = int(px)
+        if px == self._card_size:
+            return
+        self._card_size = px
+        for key in [k for k in self._thumb_cache if k.startswith("card::")]:
+            self._thumb_cache.pop(key, None)
+        if self._rows:
+            self.dataChanged.emit(self.index(0, 0), self.index(len(self._rows) - 1, 0),
+                                  [Qt.ItemDataRole.DecorationRole])
+
     def _cache_thumb_icon(self, key: str, icon: QIcon) -> None:
         self._thumb_cache[key] = icon
         self._thumb_cache.move_to_end(key)
@@ -379,6 +394,10 @@ class FileTableModel(QAbstractTableModel):
                 icon = QIcon(str(custom))
                 if not icon.isNull():
                     return icon
+        card = self._card_icon(entry)
+        if card is not None:
+            return card
+
         cached_icon = self._thumb_cache.get(key)
         if cached_icon is not None:
             self._thumb_cache.move_to_end(key)
@@ -405,6 +424,83 @@ class FileTableModel(QAbstractTableModel):
                     self._thumb_queue[key] = (entry, self._thumb_size)
 
         return category_icon(entry.category, self._accent, self._is_dark, 64)
+
+    # ---- link and repo cards ---------------------------------------
+    def _card_icon(self, entry: FileEntry) -> Optional[QIcon]:
+        """A card for a shortcut file or a git folder, when cards are on and big enough."""
+        if not cards_supported(self._card_size):
+            return None
+        key = f"card::{self._card_size}::{entry.path}"
+        cached = self._thumb_cache.get(key)
+        if cached is not None:
+            self._thumb_cache.move_to_end(key)
+            return cached
+        if entry.is_dir:
+            if not bool(self._core.config.get("appearance.repo_cards", True)):
+                return None
+            from nookfm.git.status import cached_repo_summary, is_git_repo_dir
+
+            if not is_git_repo_dir(entry.path):
+                return None
+            summary = cached_repo_summary(entry.path)
+            if summary is None:
+                self._schedule_repo_summary(entry.path)
+                return None
+            pix = repo_card_pixmap(
+                summary,
+                self._card_size,
+                self._accent,
+                self._is_dark,
+                show_changes=bool(self._core.config.get("appearance.repo_card_changes", True)),
+            )
+        else:
+            if not bool(self._core.config.get("appearance.link_cards", True)):
+                return None
+            from nookfm.previews.cards import is_link_file, read_link
+
+            if not is_link_file(entry.path):
+                return None
+            info = read_link(entry.path)
+            if info is None:
+                return None
+            pix = link_card_pixmap(info, self._card_size, self._accent, self._is_dark)
+        if pix.isNull():
+            return None
+        icon = QIcon(pix)
+        self._cache_thumb_icon(key, icon)
+        return icon
+
+    def _schedule_repo_summary(self, path: Path) -> None:
+        """Read a repo's branch off the UI thread, then repaint that tile."""
+        key = str(path)
+        pending = getattr(self, "_repo_pending", None)
+        if pending is None:
+            pending = self._repo_pending = set()
+        if key in pending:
+            return
+        pending.add(key)
+
+        def _work() -> None:
+            from nookfm.git.status import summarize_repo
+
+            try:
+                summarize_repo(path)
+            except Exception:
+                pass
+            finally:
+                pending.discard(key)
+                if is_qt_valid(self):
+                    safe_emit(self, self.repo_card_ready, key)
+
+        try:
+            if is_qt_valid(self):
+                from PySide6.QtCore import QThreadPool
+
+                QThreadPool.globalInstance().start(_work)
+            else:
+                _work()
+        except Exception:
+            _work()
 
     def _drain_thumb_queue(self) -> None:
         while self._thumb_queue and len(self._pending_thumbs) < self.MAX_INFLIGHT_THUMBS:
@@ -701,6 +797,7 @@ class FileAreaWidget(QWidget):
 
         self.model = FileTableModel(core, self)
         self.model.app_icon_ready.connect(self._on_app_icon_ready)
+        self.model.repo_card_ready.connect(self._on_repo_card_ready)
         self.model.rename_committed.connect(self.rename_committed.emit)
         self.model.rename_failed.connect(self.rename_failed.emit)
         # Quick filter: narrow the current view without running a search.
@@ -1266,6 +1363,7 @@ class FileAreaWidget(QWidget):
         spacing = int(self._core.config.get("appearance.grid_spacing", tokens.spacing.grid_spacing))
         label_mode = str(self._core.config.get("appearance.file_labels", "two_lines"))
         self._grid_delegate.set_metrics(icon_sz, label_mode)
+        self.model.set_card_size(icon_sz)
         self._grid_view.setIconSize(QSize(icon_sz, icon_sz))
         self._grid_view.setSpacing(spacing)
         self._gallery_strip.setIconSize(QSize(64, 64))
@@ -1513,6 +1611,16 @@ class FileAreaWidget(QWidget):
                 self.model.dataChanged.emit(
                     self.model.index(0, 0), self.model.index(rows - 1, self.model.columnCount() - 1)
                 )
+        except Exception:
+            pass
+
+    def _on_repo_card_ready(self, path_str: str) -> None:
+        """Repaint a folder tile once its repository card has its branch."""
+        try:
+            row = self.model.row_for_path(path_str)
+            if row >= 0:
+                idx = self.model.index(row, 0)
+                self.model.dataChanged.emit(idx, idx, [Qt.ItemDataRole.DecorationRole])
         except Exception:
             pass
 

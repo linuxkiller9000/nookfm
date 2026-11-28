@@ -48,10 +48,16 @@ class PreviewHandler(Protocol):
 class PreviewManager:
     """Dispatches side-view previews safely without executing files."""
 
-    def __init__(self, browser: DirectoryBrowser, thumbnails: ThumbnailCache) -> None:
+    def __init__(self, browser: DirectoryBrowser, thumbnails: ThumbnailCache, config: Any = None) -> None:
         self._browser = browser
         self._thumbnails = thumbnails
+        self._config = config
         self._plugin_handlers: list[PreviewHandler] = []
+
+    def _setting(self, key: str, default: bool = True) -> bool:
+        if self._config is None:
+            return default
+        return bool(self._config.get(key, default))
 
     def register_handler(self, handler: PreviewHandler) -> None:
         self._plugin_handlers.append(handler)
@@ -90,6 +96,23 @@ class PreviewManager:
             except OSError:
                 item_count = 0
             meta["Direct Items"] = item_count
+            if self._setting("appearance.repo_cards", True):
+                from nookfm.git.status import summarize_repo
+
+                summary = summarize_repo(entry.path)
+                if summary is not None:
+                    meta["Repository"] = str(summary.root)
+                    meta["Branch"] = summary.branch or "no commits"
+                    meta["Uncommitted"] = summary.badge
+                    if summary.tracking:
+                        meta["Upstream"] = summary.tracking
+                    return PreviewData(
+                        path=entry.path,
+                        kind="repo",
+                        title=entry.name,
+                        subtitle=f"{summary.branch or 'no commits'} · {summary.badge}",
+                        metadata=meta,
+                    )
             return PreviewData(
                 path=entry.path,
                 kind="folder",
@@ -206,6 +229,23 @@ class PreviewManager:
                 archive_members=members,
                 notes=notes,
             )
+
+        if entry.category != "folder":
+            from nookfm.previews.cards import is_link_file, read_link
+
+            if is_link_file(entry.path) and self._setting("appearance.link_cards", True):
+                info = read_link(entry.path)
+                if info is not None:
+                    meta["URL"] = info.url
+                    meta["Host"] = info.host or "-"
+                    meta["Target"] = info.target
+                    return PreviewData(
+                        path=entry.path,
+                        kind="link",
+                        title=info.label,
+                        subtitle=f"{info.host} · {info.target}" if info.host else info.url,
+                        metadata=meta,
+                    )
 
         if entry.category == "text":
             text, truncated, is_bin = read_text_preview(entry.path)

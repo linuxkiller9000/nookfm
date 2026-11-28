@@ -96,6 +96,9 @@ def default_config() -> dict[str, Any]:
             "topbar_elements": copy.deepcopy(DEFAULT_TOPBAR_ELEMENTS),
             "thumbnail_size": 96,
             "file_labels": "two_lines",  # "single_line", "two_lines", "full"
+            "link_cards": True,  # card thumbnails for .url, .webloc and .desktop shortcuts
+            "repo_cards": True,  # card thumbnails for folders that are git repositories
+            "repo_card_changes": True,  # show the uncommitted change count on a repo card
             "custom_themes": {},
         },
         "files": {
