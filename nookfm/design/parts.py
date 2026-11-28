@@ -258,17 +258,30 @@ def atlas_qss(part: str, dark: bool = False) -> str:
     if part == "sidebar":
         return f"""
         QFrame#Sidebar {{ background: {colors['sidebar']}; border: none; border-right: 1px solid {colors['hairline']}; }}
-        QFrame#Sidebar QLabel#SectionLabel {{
-            color: {colors['muted']}; font-size: {m['label_pt']}pt; font-weight: 600;
-            letter-spacing: {m['label_tracking']};
-        }}
+        QFrame#Sidebar QScrollArea, QFrame#Sidebar QScrollArea > QWidget > QWidget {{ background: transparent; border: none; }}
+        QFrame#Sidebar QLabel {{ color: {colors['secondary']}; background: transparent; }}
+        QFrame#Sidebar QLabel#MutedLabel {{ color: {colors['muted']}; }}
         QFrame#Sidebar QPushButton, QFrame#Sidebar QToolButton {{
             text-align: left; padding: 6px 10px; border-radius: {m['radius'] - 2}px;
             color: {colors['text']}; background: transparent; border: none;
             min-height: {m['sidebar_row'] - 12}px;
         }}
-        QFrame#Sidebar QPushButton:hover {{ background: {colors['hover']}; }}
-        QFrame#Sidebar QPushButton:checked {{ background: {colors['selected']}; font-weight: 600; }}
+        QFrame#Sidebar QPushButton:hover, QFrame#Sidebar QToolButton:hover {{ background: {colors['hover']}; }}
+        QFrame#Sidebar QPushButton:pressed, QFrame#Sidebar QToolButton:pressed {{ background: {colors['hairline']}; }}
+        QFrame#Sidebar QPushButton:checked, QFrame#Sidebar QToolButton:checked {{
+            background: {colors['selected']}; font-weight: 600;
+        }}
+        QFrame#Sidebar QPushButton:disabled {{ color: {colors['muted']}; }}
+        QFrame#Sidebar QListWidget {{ background: transparent; border: none; outline: none; }}
+        QFrame#Sidebar QListWidget::item {{
+            padding: 4px 6px; border-radius: {m['card_radius']}px; color: {colors['text']};
+        }}
+        QFrame#Sidebar QListWidget::item:hover {{ background: {colors['hover']}; }}
+        QFrame#Sidebar QListWidget::item:selected {{ background: {colors['selected']}; color: {colors['text']}; }}
+        QFrame#Sidebar QLineEdit {{
+            background: {colors['surface']}; border: 1px solid {colors['hairline']};
+            border-radius: {m['radius'] - 2}px; padding: 4px 8px; color: {colors['text']};
+        }}
         """
     if part == "files":
         return f"""

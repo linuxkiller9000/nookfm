@@ -633,6 +633,7 @@ class MainWindow(QMainWindow):
             compact=spec.compact_toolbar,
         )
         self.toolbar.apply_look(self._core.config)
+        self.sidebar.apply_look(self._core.config)
         self.toolbar.set_split_active(self._split_enabled)
         self._primary_pane.set_show_breadcrumbs(show_breadcrumbs)
         self._secondary_pane.set_show_breadcrumbs(show_breadcrumbs)
@@ -707,6 +708,8 @@ class MainWindow(QMainWindow):
             self._apply_layout_and_chrome()
         elif key == "appearance.split_orientation":
             self.set_split_orientation(str(self._core.config.get("appearance.split_orientation", "horizontal")))
+        elif key == "sidebars.density":
+            self.sidebar.apply_look(self._core.config)
         elif key.startswith("sidebars."):
             return
         elif key.startswith("appearance."):

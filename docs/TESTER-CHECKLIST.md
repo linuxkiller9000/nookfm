@@ -229,6 +229,13 @@ This file is updated as each feature lands, so it is incomplete until the queue 
 - [ ] Settings > Appearance: switch only Toolbar to Classic, leave the rest. Expected: the top bar returns to its old height and spacing while the rest keeps the new look.
 - [ ] Settings > Appearance > Top Bar Elements: untick "Command palette". Expected: the Ctrl+K button leaves the bar and can be brought back.
 
+## Atlas look, part 3: sidebar
+
+- [ ] Open the app in Atlas Dark. Expected: the sidebar is darker than the file area, rows are taller, and the section headings read as quiet labels rather than buttons.
+- [ ] Hover a sidebar row and click one. Expected: a soft hover fill, and the row you opened is filled while it stays current.
+- [ ] Resize the sidebar narrower with the splitter. Expected: it stops at 200px in the Atlas look and no horizontal scrollbar appears; switch Sidebar to Classic in Settings and the old 160px floor returns.
+- [ ] Settings > Appearance: set Sidebar to Classic, leave Toolbar on Atlas. Expected: the old dense sidebar comes back on its own while the new bar stays.
+
 ## Known gaps at this stage
 
 Still to come: the paru PKGBUILD with a local AUR-style repo. Everything above this line has landed on the branch and gets tested in one pass.

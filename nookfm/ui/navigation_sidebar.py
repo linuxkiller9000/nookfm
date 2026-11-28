@@ -335,6 +335,7 @@ class NavigationSidebar(QFrame):
         super().__init__(parent)
         mark_alive(self)
         self.setObjectName("SidebarPanel")
+        self._original_icons: dict[int, object] = {}
         self._core = core
         self._unsubs: list = []
         self._rebuild_queued = False
@@ -352,6 +353,7 @@ class NavigationSidebar(QFrame):
         self._scroll = QScrollArea()
         self._scroll.setWidgetResizable(True)
         self._scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self._scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         outer.addWidget(self._scroll, 1)
 
         self._container = QWidget()
@@ -403,6 +405,56 @@ class NavigationSidebar(QFrame):
         self._rebuild_queued = False
         if is_qt_valid(self):
             self.rebuild()
+
+    def apply_look(self, config) -> None:
+        """Take the sidebar's look from the look registry, and match the theme's light or dark palette."""
+        from nookfm.design.parts import (
+            ATLAS_COLORS,
+            ATLAS_COLORS_DARK,
+            atlas_qss_for,
+            part_style,
+            theme_is_dark,
+            tint_icon,
+        )
+
+        compact = str(config.get("sidebars.density", "comfortable")) == "compact"
+        if part_style(config, "sidebar") == "atlas":
+            dark = theme_is_dark(config)
+            colors = ATLAS_COLORS_DARK if dark else ATLAS_COLORS
+            pad = "3px 8px" if compact else "6px 10px"
+            self.setObjectName("Sidebar")
+            self.setAttribute(Qt.WA_StyledBackground, True)
+            self.setMinimumWidth(200)
+            self.setStyleSheet(atlas_qss_for(config, "sidebar"))
+            self._style_sidebar_buttons(pad, colors["text"], tint_icon)
+        else:
+            pad = "2px 8px" if compact else "4px 8px"
+            self.setObjectName("SidebarPanel")
+            self.setStyleSheet("")
+            self.setMinimumWidth(160)
+            self._style_sidebar_buttons(pad, None, tint_icon)
+        style = self.style()
+        style.unpolish(self)
+        style.polish(self)
+
+    def _style_sidebar_buttons(self, pad: str, icon_color: Optional[str], tint_icon) -> None:
+        """Row padding follows the density setting; pack icons take one color per look."""
+        from PySide6.QtWidgets import QPushButton, QToolButton
+
+        for button in self.findChildren(QPushButton) + self.findChildren(QToolButton):
+            if not is_qt_valid(button):
+                continue
+            if button.objectName() == "GhostButton":
+                button.setStyleSheet(f"text-align: left; padding: {pad};")
+            icon = button.icon()
+            if icon is None or icon.isNull():
+                continue
+            key = id(button)
+            if key not in self._original_icons:
+                self._original_icons[key] = icon
+            original = self._original_icons[key]
+            size = button.iconSize().width() or 18
+            button.setIcon(tint_icon(original, icon_color, size) if icon_color else original)
 
     def rebuild(self) -> None:
         if not is_qt_valid(self):
@@ -554,6 +606,7 @@ class NavigationSidebar(QFrame):
                 pass
 
         self._apply_section_order()
+        self.apply_look(self._core.config)
         self._layout.addStretch(1)
         self._refresh_bookmarks()
 
