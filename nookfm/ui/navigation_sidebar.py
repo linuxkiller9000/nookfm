@@ -168,7 +168,9 @@ class _CollapsibleSection(QWidget):
         layout.setContentsMargins(0, 2, 0, 2)
         layout.setSpacing(2)
 
-        self.header_btn = QPushButton(f"{'▸' if collapsed else '▾'}  {title.upper()}")
+        self._title = title
+        self._label_text = title.upper().replace("&", "&&")
+        self.header_btn = QPushButton(f"{'▸' if collapsed else '▾'}  {self._label_text}")
         self.header_btn.setObjectName("GhostButton")
         self.header_btn.setStyleSheet("text-align: left; font-size: 8pt; font-weight: 700; letter-spacing: 0.5px;")
         self.header_btn.clicked.connect(self.toggle)
@@ -181,12 +183,10 @@ class _CollapsibleSection(QWidget):
         self.body.setVisible(not collapsed)
         layout.addWidget(self.body)
 
-        self._title = title
-
     def toggle(self) -> None:
         self._collapsed = not self._collapsed
         self.body.setVisible(not self._collapsed)
-        self.header_btn.setText(f"{'▸' if self._collapsed else '▾'}  {self._title.upper()}")
+        self.header_btn.setText(f"{'▸' if self._collapsed else '▾'}  {self._label_text}")
         self.toggled.emit(self.section_id, self._collapsed)
 
 
