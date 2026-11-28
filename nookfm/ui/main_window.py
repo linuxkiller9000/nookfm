@@ -342,7 +342,6 @@ class MainWindow(QMainWindow):
         self._event_unsubs.append(core.events.subscribe("conversion.completed", lambda *_: self._schedule_refresh()))
         self._event_unsubs.append(core.events.subscribe("batch.completed", lambda *_: self._schedule_refresh()))
 
-    @property
     def _ensure_secondary_pane(self) -> SplitPaneWidget:
         """The split-view second pane builds on first use; most windows never split."""
         if self._secondary_pane is None:

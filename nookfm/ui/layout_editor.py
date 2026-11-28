@@ -26,6 +26,7 @@ LAYOUT_KEYS: tuple[tuple[str, Any], ...] = (
     ("appearance.show_statusbar", True),
     ("appearance.show_breadcrumbs", True),
     ("appearance.topbar_elements", {}),
+    ("appearance.topbar_order", []),
     ("appearance.icon_size", 48),
     ("appearance.grid_spacing", 6),
     ("appearance.layout", "classic"),

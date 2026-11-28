@@ -21,12 +21,12 @@ def read(path: Path) -> str:
 
 
 def shell_value(text: str, name: str) -> str:
-    match = re.search(rf"^{name}=(\S+)$", text, re.MULTILINE)
-    if match:
-        return match.group(1).strip("'\"")
     block = re.search(rf"^{name}=\(\s*(.*?)\)", text, re.MULTILINE | re.DOTALL)
     if block:
         return block.group(1)
+    match = re.search(rf"^{name}=((?:[^'\"()\s]|'[^']*'|\"[^\"]*\")+)\s*$", text, re.MULTILINE)
+    if match:
+        return match.group(1).strip("'\"")
     return ""
 
 

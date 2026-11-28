@@ -15,6 +15,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("path", nargs="?", help="Optional directory to open on startup")
     parser.add_argument("--diagnostics", action="store_true", help="Print environment & engine diagnostics and exit")
+    parser.add_argument("--quit", action="store_true", help="Ask the resident background process to exit")
     parser.add_argument(
         "--portable",
         action="store_true",
@@ -31,6 +32,17 @@ def main(argv: list[str] | None = None) -> int:
         from nookfm.core.diagnostics import print_diagnostics
 
         return print_diagnostics()
+
+    if args.quit:
+        from PySide6.QtCore import QCoreApplication
+
+        from nookfm.core.resident import send_to_resident
+
+        QCoreApplication(sys.argv[:1])
+        if send_to_resident("quit"):
+            return 0
+        print("nookfm: no resident background process is running", file=sys.stderr)
+        return 1
 
     start_path = Path(args.path).expanduser().resolve() if args.path else None
     from nookfm.app import run_gui

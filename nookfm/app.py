@@ -43,6 +43,7 @@ def run_gui(start_path: Optional[Path] = None) -> int:
     from PySide6.QtGui import QIcon
     from PySide6.QtWidgets import QApplication
 
+    from nookfm.core.resident import ResidentServer, send_to_resident
     from nookfm.ui.main_window import MainWindow
 
     app = QApplication(sys.argv)
@@ -54,11 +55,28 @@ def run_gui(start_path: Optional[Path] = None) -> int:
     if icon_path.is_file():
         app.setWindowIcon(QIcon(str(icon_path)))
 
+    if send_to_resident("open\n" + (str(start_path) if start_path else "")):
+        # A resident background process is alive: it opens the window, we exit now.
+        return 0
+
     core = NookCoreApp()
     crash_fh = _enable_crash_diagnostics(core)
     core.themes.apply_to_app(app)
 
     win = MainWindow(core, start_path=start_path)
+
+    def _open_window(path_text: str) -> None:
+        w = MainWindow(core, start_path=Path(path_text) if path_text else None)
+        w.show()
+        w.raise_()
+        w.activateWindow()
+
+    if bool(core.config.get("general.background_mode", False)):
+        app.setQuitOnLastWindowClosed(False)
+        server = ResidentServer(parent=app)
+        server.open_requested.connect(_open_window)
+        server.quit_requested.connect(app.quit)
+        server.listen()  # stale socket from a crash is cleared and retried inside
 
     def _on_about_to_quit() -> None:
         for w in list(MainWindow._all_windows):

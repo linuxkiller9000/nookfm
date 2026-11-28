@@ -59,6 +59,10 @@ def build_general_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     cb_restore_split.setChecked(bool(core.config.get("general.restore_split_state", True)))
     cb_restore_split.toggled.connect(lambda v: core.config.set("general.restore_split_state", v))
 
+    cb_background = QCheckBox("Keep running in the background for instant window opening (applies on next launch)")
+    cb_background.setChecked(bool(core.config.get("general.background_mode", False)))
+    cb_background.toggled.connect(lambda v: core.config.set("general.background_mode", v))
+
     combo_click = QComboBox()
     combo_click.addItems(["double", "single"])
     combo_click.setCurrentText(str(core.config.get("general.click_mode", "double")))
@@ -91,6 +95,7 @@ def build_general_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     form.addRow("Startup Tabs:", ed_tabs)
     form.addRow("Session:", cb_restore)
     form.addRow("Split View Session:", cb_restore_split)
+    form.addRow("Background Mode:", cb_background)
     form.addRow("Open Items On:", combo_click)
     form.addRow("Hover Selection:", combo_hover)
     form.addRow("Hover Select Delay:", spin_hover_delay)

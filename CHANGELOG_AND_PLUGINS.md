@@ -122,6 +122,15 @@ Every major milestone, feature addition, refactor, removal, and stability fix ac
   - Added executable root `./build.sh` supporting one-command local AUR build & install via `paru -Bi packaging/arch` (`--pkg-only`, `--srcinfo`, `--check`/`--dry-run`, `--noconfirm`, `--all`) AND portable AppImage generation via `./build.sh --appimage` (`packaging/appimage/build_appimage.sh`, with `--download-tool` / `--appdir-only` and `--portable` sidecar config mode).
   - Organized Arch packaging cleanly under `packaging/arch/` (`PKGBUILD`, `.SRCINFO`), AppImage tooling under `packaging/appimage/`, and desktop assets under `packaging/xdg/` (`nookfm.desktop`, `nookfm.svg`).
 
+### v2.2.0 — Atlas Interface Redesign, Layout Editor, Faster Startup & Background Mode
+- **Atlas interface looks (`nookfm/design/parts.py`)**: a per-part look registry now styles the toolbar, sidebar, file list and grid, right inspector, status bar, dialogs, media player, music bar, terminal panel, and the settings window. Every part can be switched independently in Settings > Appearance, and choosing Classic everywhere restores the old interface exactly. The toolbar gains a Command Palette (Ctrl+K) button, and dialogs pick up the app's look through a dedicated one-check filter instead of app-wide event filtering.
+- **Layout editor (`nookfm/ui/layout_editor.py`)**:
+  - Milestone 1: Ctrl+Shift+E (or the More-menu item) toggles edit mode with region outlines; drag the edges between sidebar, file area and right panel to resize; save named layouts, apply, delete, export/import as JSON, and reset to the shipping arrangement.
+  - Milestone 2: drag top-bar groups (nav buttons, location bar, view switcher, inspector toggle, search) left or right to reorder them, persisted as `appearance.topbar_order`; drag sidebar section headers to reorder sections, persisted as `sidebars.section_order`. Both orders travel with saved layouts and export/import.
+- **Startup speed**: lazy dialog imports, a dedicated one-check dialog-look filter, and `set_style_if_changed` (skipping stylesheet re-parses when nothing changed) brought startup from 628/510 ms (cold/warm, headless) down to 430/455 ms. Lazy-building the secondary pane, terminal panel and music bar until first use brought it to ~400 ms.
+- **Background mode (`nookfm/core/resident.py`)**: with `general.background_mode` enabled (Settings > General, off by default), the first process stays resident after its last window closes and listens on a local socket; later launches forward their path to the resident and exit immediately, so windows open from the already-warm process. `nookfm --quit` asks the resident to exit. Stale sockets from a crash are cleared and retried automatically.
+- **Packaging**: fixed the PKGBUILD checker's shell-value parsing so quoted fields with spaces (like `pkgdesc`) validate; the paru PKGBUILD (`packaging/aur`) and local-repo script are covered by `tests/test_packaging.py`.
+
 ---
 
 ## Part 2: Building, Packaging (AUR / `paru` / Portable AppImage) & Verifying

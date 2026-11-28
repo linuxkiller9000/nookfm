@@ -69,6 +69,7 @@ def default_config() -> dict[str, Any]:
             "startup_tabs": [],
             "restore_session": True,
             "restore_split_state": True,
+            "background_mode": False,  # keep a resident process for instant window opens
             "click_mode": "double",  # "single" or "double"
             "confirm_trash": False,
             "confirm_permanent_delete": True,

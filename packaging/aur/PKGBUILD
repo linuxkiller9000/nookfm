@@ -1,0 +1,68 @@
+# Maintainer: NookFM Contributors
+# Built for paru and for a local AUR-style repository. It fetches the branch
+# from git, so there is nothing to download by hand.
+pkgname=nookfm-git
+pkgver=2.2.0
+pkgrel=1
+pkgdesc="Lightweight PySide6 file manager with a native Rust core, built for Arch Linux (XFCE and Niri)"
+arch=('x86_64' 'aarch64')
+url="https://github.com/linuxkiller9000/nookfm"
+license=('MIT')
+options=('!debug')
+depends=(
+  'python'
+  'pyside6'
+  'xdg-utils'
+)
+optdepends=(
+  'fd: fast filename search for s-search'
+  'ripgrep: fast file content search for s-search'
+  'zoxide: frecency directory quick-jumping'
+  'ffmpeg: audio/video conversion and hardware-accelerated video thumbnails'
+  'imagemagick: image conversion in ffc'
+  'python-pillow: lightweight Python image support'
+  'poppler: PDF previews and PDF-to-image/text conversion'
+  'libreoffice-fresh: office document conversion'
+  'pandoc: markdown/document conversion'
+  'mpv: media playback with subtitles'
+  'sshfs: SFTP servers as folders'
+  'gvfs: SMB shares through gio'
+  '7zip: 7z archive creation and extraction'
+  'unrar: RAR archive extraction'
+  'udisks2: unprivileged drive mounting and safe eject'
+  'qt6-wayland: native Wayland support on Niri'
+)
+makedepends=(
+  'git'
+  'rust'
+  'cargo'
+  'python-maturin'
+  'python-build'
+  'python-installer'
+  'python-wheel'
+)
+provides=('nookfm')
+conflicts=('nookfm')
+source=("git+https://github.com/linuxkiller9000/nookfm.git#branch=ui/phase1-thunar-parity")
+sha256sums=('SKIP')
+
+pkgver() {
+  cd "${srcdir}/nookfm"
+  printf '%s.r%s.g%s' "$(grep -m1 '^version' pyproject.toml | cut -d'"' -f2)" \
+    "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
+}
+
+build() {
+  cd "${srcdir}/nookfm"
+  export PYO3_USE_ABI3_FORWARD_COMPATIBILITY=1
+  python -m build --wheel --no-isolation --outdir "${srcdir}/dist"
+}
+
+package() {
+  cd "${srcdir}/nookfm"
+  python -m installer --destdir="${pkgdir}" "${srcdir}"/dist/*.whl
+  install -Dm644 packaging/xdg/nookfm.desktop "${pkgdir}/usr/share/applications/nookfm.desktop"
+  install -Dm644 packaging/xdg/nookfm.svg "${pkgdir}/usr/share/icons/hicolor/scalable/apps/nookfm.svg"
+  install -Dm644 README.md "${pkgdir}/usr/share/doc/${pkgname}/README.md"
+  install -Dm644 docs/TESTER-CHECKLIST.md "${pkgdir}/usr/share/doc/${pkgname}/TESTER-CHECKLIST.md"
+}

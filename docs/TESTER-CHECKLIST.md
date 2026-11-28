@@ -293,6 +293,24 @@ This file is updated as each feature lands, so it is incomplete until the queue 
 - [ ] Press Reset. Expected: the shipping arrangement returns. Press Done. Expected: outlines and banner disappear.
 - [ ] Settings > Appearance > Top Bar Elements: the "Layout Editor Toggle" entry hides the More-menu item. Settings > Shortcuts: "Layout Editor" can be rebound.
 
+## Layout editor, milestone 2: drag to reorder
+
+- [ ] Press Ctrl+Shift+E, then drag a top-bar group (nav buttons, location bar, view switcher, inspector toggle, search) left or right. Expected: it reorders live, and the order survives Done and a restart.
+- [ ] Drag a sidebar section header (Places, Drives, Starred, Bookmarks) up or down. Expected: the sections reorder and the order survives a restart.
+- [ ] Save a layout after reordering, change the order, then Apply the saved layout. Expected: the saved order comes back. Reset restores the shipping order.
+
+## Startup speed
+
+- [ ] Close NookFM completely and time a launch (`time nookfm` from a terminal, or a stopwatch). Expected: a usable window in about half a second on a warm start (roughly 400 ms on the development machine, headless); the first cold start after boot can take a little longer. It used to be 630 ms cold / 510 ms warm before this round.
+
+## Background mode
+
+- [ ] Settings > General > Background Mode: turn on "Keep running in the background for instant window opening", then restart NookFM once so it takes effect.
+- [ ] Close the window. Expected: the process stays alive (`pgrep -af nookfm` shows it).
+- [ ] Launch `nookfm` again. Expected: a window opens almost instantly, served by the resident process. Launch `nookfm ~/Pictures` (or any folder). Expected: that folder opens in a window.
+- [ ] Run `nookfm --quit`. Expected: the resident process exits (`pgrep -af nookfm` shows nothing).
+- [ ] Turn the setting off and restart. Expected: closing the last window exits the process as before.
+
 ## Known gaps at this stage
 
-Still to come: the paru PKGBUILD with a local AUR-style repo. Everything above this line has landed on the branch and gets tested in one pass.
+The paru PKGBUILD (`packaging/aur`) and the local AUR-style repo script have landed and are covered by `tests/test_packaging.py`; `docs/PACKAGING.md` explains both install routes. Everything above this line has landed on the branch and gets tested in one pass.
