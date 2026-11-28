@@ -413,6 +413,7 @@ class NavigationSidebar(QFrame):
             ATLAS_COLORS_DARK,
             atlas_qss_for,
             part_style,
+            set_style_if_changed,
             theme_is_dark,
             tint_icon,
         )
@@ -425,12 +426,12 @@ class NavigationSidebar(QFrame):
             self.setObjectName("Sidebar")
             self.setAttribute(Qt.WA_StyledBackground, True)
             self.setMinimumWidth(200)
-            self.setStyleSheet(atlas_qss_for(config, "sidebar"))
+            set_style_if_changed(self, atlas_qss_for(config, "sidebar"))
             self._style_sidebar_buttons(pad, colors["text"], tint_icon)
         else:
             pad = "2px 8px" if compact else "4px 8px"
             self.setObjectName("SidebarPanel")
-            self.setStyleSheet("")
+            set_style_if_changed(self, "")
             self.setMinimumWidth(160)
             self._style_sidebar_buttons(pad, None, tint_icon)
         style = self.style()
@@ -445,7 +446,9 @@ class NavigationSidebar(QFrame):
             if not is_qt_valid(button):
                 continue
             if button.objectName() == "GhostButton":
-                button.setStyleSheet(f"text-align: left; padding: {pad};")
+                sheet = f"text-align: left; padding: {pad};"
+                if button.styleSheet() != sheet:
+                    button.setStyleSheet(sheet)
             icon = button.icon()
             if icon is None or icon.isNull():
                 continue

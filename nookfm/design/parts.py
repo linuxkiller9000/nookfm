@@ -254,6 +254,18 @@ def apply_settings_look(config: Any, window: Any) -> None:
     window.setProperty("_nookfm_dialog_look", True)
 
 
+def set_style_if_changed(widget: Any, sheet: str) -> None:
+    """Apply a stylesheet only when it actually changed; Qt re-parses on every set."""
+    try:
+        if widget.styleSheet() != sheet:
+            widget.setStyleSheet(sheet)
+    except Exception:
+        try:
+            widget.setStyleSheet(sheet)
+        except Exception:
+            pass
+
+
 def atlas_qss(part: str, dark: bool = False) -> str:
     """The stylesheet fragment one Atlas part applies to itself."""
     colors = ATLAS_COLORS_DARK if dark else ATLAS_COLORS

@@ -555,7 +555,7 @@ class NookToolbar(QFrame):
 
     def apply_look(self, config) -> None:
         """Take the toolbar's look from the look registry (Atlas or Classic today)."""
-        from nookfm.design.parts import ATLAS_COLORS, ATLAS_COLORS_DARK, atlas_qss_for, part_style, theme_is_dark, tint_icon
+        from nookfm.design.parts import ATLAS_COLORS, ATLAS_COLORS_DARK, atlas_qss_for, part_style, set_style_if_changed, theme_is_dark, tint_icon
 
         look = part_style(config, "toolbar")
         if look == "atlas":
@@ -563,14 +563,14 @@ class NookToolbar(QFrame):
             colors = ATLAS_COLORS_DARK if dark else ATLAS_COLORS
             self.setObjectName("TopBar")
             self.setAttribute(Qt.WA_StyledBackground, True)
-            self.setStyleSheet(atlas_qss_for(config, "toolbar"))
+            set_style_if_changed(self, atlas_qss_for(config, "toolbar"))
             self._toolbar_layout.setContentsMargins(10, 6, 10, 6)
             self._toolbar_layout.setSpacing(8)
             self.setMinimumHeight(44)
             self._tint_toolbar_icons(colors["text"], tint_icon)
         else:
             self.setObjectName("ToolbarFrame")
-            self.setStyleSheet("")
+            set_style_if_changed(self, "")
             self.setMinimumHeight(0)
             self._tint_toolbar_icons(None, tint_icon)
         style = self.style()

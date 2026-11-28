@@ -296,12 +296,12 @@ class TerminalPanel(QFrame):
 
     def apply_look(self, config) -> None:
         """Take the panel's look from the registry and match the theme palette."""
-        from nookfm.design.parts import atlas_qss_for, part_style
+        from nookfm.design.parts import atlas_qss_for, part_style, set_style_if_changed
 
         if part_style(config, "terminal") == "atlas":
-            self.setStyleSheet(atlas_qss_for(config, "terminal"))
+            set_style_if_changed(self, atlas_qss_for(config, "terminal"))
         else:
-            self.setStyleSheet("")
+            set_style_if_changed(self, "")
         style = self.style()
         style.unpolish(self)
         style.polish(self)

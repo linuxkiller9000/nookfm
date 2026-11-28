@@ -49,5 +49,32 @@ class TestDialogLook(unittest.TestCase):
         apply_dialog_look(self.core.config, object())
 
 
+class TestDialogLookFilter(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.app = QApplication.instance() or QApplication([])
+
+    def setUp(self) -> None:
+        self.tmp = Path(tempfile.mkdtemp(prefix="nookfm-dlgfilter-"))
+        self.core = NookCoreApp(base_dir_override=self.tmp, load_plugins=False)
+        self.core.config.set("appearance.theme", "Atlas Dark")
+
+    def test_show_styles_the_dialog_once(self) -> None:
+        from nookfm.ui.dialog_look import DialogLookFilter
+
+        filt = DialogLookFilter(self.core.config, parent=self.app)
+        self.app.installEventFilter(filt)
+        try:
+            dlg = QDialog()
+            dlg.show()
+            self.app.processEvents()
+            self.assertIn("QDialog { background:", dlg.styleSheet())
+            self.assertTrue(dlg.property("_nookfm_dialog_look"))
+            dlg.close()
+            dlg.deleteLater()
+        finally:
+            self.app.removeEventFilter(filt)
+
+
 if __name__ == "__main__":
     unittest.main()

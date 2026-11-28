@@ -38,12 +38,7 @@ from nookfm.navigation.history import NavigationHistory
 from nookfm.settings.window import SettingsWindow
 from nookfm.tasks.manager import TaskContext
 from nookfm.ui.context_menus import ContextMenuBuilder
-from nookfm.ui.dialogs.batch_actions import BatchActionsDialog
-from nookfm.ui.dialogs.conversion import ConversionDialog
-from nookfm.ui.dialogs.misc import NewLauncherDialog, QuickPreviewDialog
-from nookfm.ui.dialogs.properties import PropertiesDialog
 from nookfm.ui.dialogs.search_panel import SearchPanel
-from nookfm.ui.dialogs.zoxide_dialog import ZoxideQuickJumpDialog
 from nookfm.ui.dnd import can_drop_onto_directory, resolve_drop_operation
 from nookfm.ui.file_view import FileAreaWidget
 from nookfm.ui.inspector import InspectorSidebar
@@ -154,7 +149,6 @@ class MainWindow(QMainWindow):
         root_lay.addWidget(self.tab_host)
 
         # Install hover event filters only after all three widgets are initialized
-        QApplication.instance().installEventFilter(self)
         self._zen_top_trigger.installEventFilter(self)
         self.toolbar.installEventFilter(self)
         self.tab_host.installEventFilter(self)
@@ -290,6 +284,10 @@ class MainWindow(QMainWindow):
 
         self._configure_spring_hover()
         self._wire_signals()
+        from nookfm.ui.dialog_look import install_dialog_look_filter
+
+        self._dialog_look_filter = install_dialog_look_filter(QApplication.instance(), self._core.config)
+
         self._bind_shortcuts()
         self._apply_appearance()
 
@@ -654,14 +652,6 @@ class MainWindow(QMainWindow):
 
     def eventFilter(self, watched, event) -> bool:
         etype = event.type()
-        if etype == QEvent.Type.Show:
-            from PySide6.QtWidgets import QDialog
-
-            if isinstance(watched, QDialog) and not watched.property("_nookfm_dialog_look"):
-                watched.setProperty("_nookfm_dialog_look", True)
-                from nookfm.design.parts import apply_dialog_look
-
-                apply_dialog_look(self._core.config, watched)
         trigger = getattr(self, "_zen_top_trigger", None)
         toolbar = getattr(self, "toolbar", None)
         tab_host = getattr(self, "tab_host", None)
@@ -678,14 +668,14 @@ class MainWindow(QMainWindow):
 
     def _apply_statusbar_look(self) -> None:
         """The status bar takes its look from the registry like every other part."""
-        from nookfm.design.parts import atlas_qss_for, part_style
+        from nookfm.design.parts import atlas_qss_for, part_style, set_style_if_changed
 
         if part_style(self._core.config, "statusbar") == "atlas":
             self._status_bar.setObjectName("StatusBar")
-            self._status_bar.setStyleSheet(atlas_qss_for(self._core.config, "statusbar"))
+            set_style_if_changed(self._status_bar, atlas_qss_for(self._core.config, "statusbar"))
         else:
             self._status_bar.setObjectName("StatusBarFrame")
-            self._status_bar.setStyleSheet("")
+            set_style_if_changed(self._status_bar, "")
         style = self._status_bar.style()
         style.unpolish(self._status_bar)
         style.polish(self._status_bar)
@@ -1907,6 +1897,8 @@ class MainWindow(QMainWindow):
 
     def create_new_launcher(self, target_dir: Optional[Path] = None) -> None:
         dest = target_dir if isinstance(target_dir, Path) else self.current_dir()
+        from nookfm.ui.dialogs.misc import NewLauncherDialog
+
         dlg = NewLauncherDialog(self)
         if dlg.exec() and dlg.name_edit.text().strip() and dlg.exec_edit.text().strip():
             try:
@@ -2066,6 +2058,8 @@ class MainWindow(QMainWindow):
 
     def open_batch_actions(self, initial_paths: Optional[list[Path]] = None, initial_tab: int = 0) -> None:
         paths = initial_paths if initial_paths is not None else [e.path for e in self.file_area.selected_entries()]
+        from nookfm.ui.dialogs.batch_actions import BatchActionsDialog
+
         dlg = BatchActionsDialog(
             self._core,
             initial_paths=paths,
@@ -2454,6 +2448,8 @@ class MainWindow(QMainWindow):
             self.extract_archive(archive_path, Path(d))
 
     def open_converter(self, initial_paths: list[Path]) -> None:
+        from nookfm.ui.dialogs.conversion import ConversionDialog
+
         dlg = ConversionDialog(self._core, initial_sources=initial_paths, parent=self)
         dlg.exec()
 
@@ -2544,6 +2540,8 @@ class MainWindow(QMainWindow):
         self.inspector.inspect_entry(entry, immediate=True, uncapped_folder=True)
 
     def show_properties(self, entry: FileEntry, tab: int = 0) -> None:
+        from nookfm.ui.dialogs.properties import PropertiesDialog
+
         dlg = PropertiesDialog(self._core, entry, initial_tab=tab, parent=self)
         dlg.exec()
 
@@ -2556,6 +2554,8 @@ class MainWindow(QMainWindow):
         self.show_properties(entry, tab=2)
 
     def quick_preview(self, entry: FileEntry) -> None:
+        from nookfm.ui.dialogs.misc import QuickPreviewDialog
+
         dlg = QuickPreviewDialog(self._core, entry, self)
         dlg.exec()
 
@@ -2573,6 +2573,8 @@ class MainWindow(QMainWindow):
         self.search_panel.open_and_focus(directory)
 
     def open_zoxide_jump(self) -> None:
+        from nookfm.ui.dialogs.zoxide_dialog import ZoxideQuickJumpDialog
+
         dlg = ZoxideQuickJumpDialog(self._core, self)
         dlg.directory_selected.connect(self.navigate_to)
         dlg.exec()

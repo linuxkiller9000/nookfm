@@ -209,15 +209,15 @@ class MusicBar(QFrame):
 
     def apply_look(self, config) -> None:
         """Take the bar's look from the registry, and recolor the transport icons to match."""
-        from nookfm.design.parts import ATLAS_COLORS, ATLAS_COLORS_DARK, atlas_qss_for, part_style, theme_is_dark, tint_icon
+        from nookfm.design.parts import ATLAS_COLORS, ATLAS_COLORS_DARK, atlas_qss_for, part_style, set_style_if_changed, theme_is_dark, tint_icon
 
         if part_style(config, "musicbar") == "atlas":
             dark = theme_is_dark(config)
             colors = ATLAS_COLORS_DARK if dark else ATLAS_COLORS
-            self.setStyleSheet(atlas_qss_for(config, "musicbar"))
+            set_style_if_changed(self, atlas_qss_for(config, "musicbar"))
             icon_color = colors["text"]
         else:
-            self.setStyleSheet("")
+            set_style_if_changed(self, "")
             icon_color = None
         for btn in (self.prev_btn, self.play_btn, self.next_btn, self.shuffle_btn, self.repeat_btn, self.close_btn):
             icon = btn.icon()

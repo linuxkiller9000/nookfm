@@ -464,16 +464,16 @@ class InspectorSidebar(QFrame):
 
     def apply_look(self, config) -> None:
         """Take the panel's look from the registry and match the theme's light or dark palette."""
-        from nookfm.design.parts import atlas_qss_for, part_style
+        from nookfm.design.parts import atlas_qss_for, part_style, set_style_if_changed
 
         self._media_player.apply_look(config)
         if part_style(config, "inspector") == "atlas":
             self.setObjectName("Inspector")
             self.setAttribute(Qt.WA_StyledBackground, True)
-            self.setStyleSheet(atlas_qss_for(config, "inspector"))
+            set_style_if_changed(self, atlas_qss_for(config, "inspector"))
         else:
             self.setObjectName("InspectorPanel")
-            self.setStyleSheet("")
+            set_style_if_changed(self, "")
         style = self.style()
         style.unpolish(self)
         style.polish(self)

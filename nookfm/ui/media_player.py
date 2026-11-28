@@ -984,12 +984,12 @@ class SideViewMediaPlayer(QFrame):
 
     def apply_look(self, config) -> None:
         """Take the player card's look from the registry and match the theme palette."""
-        from nookfm.design.parts import atlas_qss_for, part_style
+        from nookfm.design.parts import atlas_qss_for, part_style, set_style_if_changed
 
         if part_style(config, "media") == "atlas":
-            self.setStyleSheet(atlas_qss_for(config, "media"))
+            set_style_if_changed(self, atlas_qss_for(config, "media"))
         else:
-            self.setStyleSheet("")
+            set_style_if_changed(self, "")
         style = self.style()
         style.unpolish(self)
         style.polish(self)

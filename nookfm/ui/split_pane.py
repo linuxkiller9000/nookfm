@@ -193,18 +193,20 @@ class SplitPaneWidget(QFrame):
             ATLAS_METRICS,
             atlas_qss_for,
             part_style,
+            set_style_if_changed,
             theme_is_dark,
         )
 
         if part_style(config, "files") != "atlas":
-            self.setStyleSheet("")
+            set_style_if_changed(self, "")
             return
         dark = theme_is_dark(config)
         colors = ATLAS_COLORS_DARK if dark else ATLAS_COLORS
         radius = ATLAS_METRICS["radius"]
         # In one-pane mode an accent ring is noise; in split view it is how you see which pane you drive.
         active_edge = colors["accent"] if self._header_visible else colors["hairline"]
-        self.setStyleSheet(
+        set_style_if_changed(
+            self,
             atlas_qss_for(config, "files")
             + f"""
         QFrame#SplitPaneActive {{ background: {colors['surface']};
