@@ -27,6 +27,7 @@ from nookfm.core.async_scan import DirectoryScanner
 from nookfm.core.undo import CopyAction, CreateAction, MoveAction, RenameAction, TrashAction
 from nookfm.design.components import NiceToast
 from nookfm.filesystem.archives import create_archive, extract_archive, resolve_extract_here_dir
+from nookfm.filesystem import tags as tags_mod
 from nookfm.filesystem.browser import FileEntry, format_size
 from nookfm.filesystem.operations import ConflictAction
 from nookfm.ui.conflict_prompt import ConflictPrompt
@@ -937,6 +938,24 @@ class MainWindow(QMainWindow):
                 self._status_right.setText("")
             return
 
+        if sess.special == "starred" or sess.special.startswith("tag:"):
+            tag = tags_mod.STAR_TAG if sess.special == "starred" else sess.special[4:]
+            title = "Starred" if sess.special == "starred" else f"Tag: {tag}"
+            pane.set_path(sess.state.path, title)
+            if is_active:
+                self.toolbar.set_path(sess.state.path, title)
+            found = []
+            for tagged in tags_mod.tagged_paths(self._core.config, tag):
+                entry = self._core.browser.stat_entry(tagged)
+                if entry is not None:
+                    found.append(entry)
+            found.sort(key=lambda e: e.name.lower())
+            fa.set_special_entries("tag", found)
+            if is_active:
+                self._status_left.setText(f"{title} · {len(found)} items")
+                self._status_right.setText("")
+            return
+
         path = sess.state.path
         pane.set_path(path)
         if is_active:
@@ -1058,6 +1077,54 @@ class MainWindow(QMainWindow):
             for key in list(per_folder.keys())[: len(per_folder) - 200]:
                 per_folder.pop(key, None)
         self._core.config.set("files.per_folder", per_folder, save=False)
+
+    def toggle_star_entries(self, entries: list) -> None:
+        if not entries:
+            return
+        starred = [tags_mod.toggle_star(e.path, self._core.config) for e in entries]
+        self.file_area.refresh_tags()
+        self.refresh_sidebar()
+        self.toast.show_message("Starred" if any(starred) else "Unstarred", "success")
+
+    def add_tag_to_entries(self, entries: list) -> None:
+        if not entries:
+            return
+        from PySide6.QtWidgets import QInputDialog
+
+        existing = ", ".join(sorted(tags_mod.all_tags(self._core.config)))
+        hint = f"Existing tags: {existing}" if existing else "One tag, letters and dashes"
+        tag, ok = QInputDialog.getText(self, "Add tag", f"Tag for {len(entries)} item(s).\n{hint}", text="")
+        if not ok or not str(tag).strip():
+            return
+        value = tags_mod.clean_tag(str(tag))
+        for entry in entries:
+            tags_mod.add_tag(entry.path, self._core.config, value)
+        self.file_area.refresh_tags()
+        self.refresh_sidebar()
+        self.toast.show_message(f"Tagged {len(entries)} item(s) '{value}'", "success")
+
+    def add_tag_to_entries_named(self, entries: list, tag: str) -> None:
+        for entry in entries:
+            tags_mod.add_tag(entry.path, self._core.config, tag)
+        self.file_area.refresh_tags()
+        self.refresh_sidebar()
+
+    def remove_tag_from_entries(self, entries: list, tag: str) -> None:
+        for entry in entries:
+            tags_mod.remove_tag(entry.path, self._core.config, tag)
+        self.file_area.refresh_tags()
+        self.refresh_sidebar()
+
+    def clear_tags(self, entries: list) -> None:
+        for entry in entries:
+            tags_mod.set_tags(entry.path, self._core.config, [])
+        self.file_area.refresh_tags()
+        self.refresh_sidebar()
+
+    def refresh_sidebar(self) -> None:
+        sidebar = getattr(self, "sidebar", None)
+        if sidebar is not None and hasattr(sidebar, "rebuild"):
+            sidebar.rebuild()
 
     def toggle_hidden(self) -> None:
         cur = bool(self._core.config.get("files.show_hidden", False))

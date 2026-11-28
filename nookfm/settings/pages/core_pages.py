@@ -370,6 +370,9 @@ def build_files_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     cb_qf_keep.setChecked(bool(core.config.get("files.quick_filter_keep_on_navigate", False)))
     cb_qf_keep.toggled.connect(lambda v: core.config.set("files.quick_filter_keep_on_navigate", v))
 
+    cb_tags = QCheckBox("Enable tags and stars (stored in file metadata, shown in the Tags column and sidebar)")
+    cb_tags.setChecked(bool(core.config.get("files.tags_enabled", True)))
+    cb_tags.toggled.connect(lambda v: core.config.set("files.tags_enabled", v))
     cb_remember_view = QCheckBox("Remember the view mode separately for each folder")
     cb_remember_view.setChecked(bool(core.config.get("files.remember_view_per_folder", True)))
     cb_remember_view.toggled.connect(lambda v: core.config.set("files.remember_view_per_folder", v))
@@ -432,6 +435,7 @@ def build_files_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     form.addRow("Folder Sizes:", cb_calc_sz)
     form.addRow("Symlinks:", cb_symlinks)
     form.addRow("Thumbnails:", cb_thumbs)
+    form.addRow("Tags & stars:", cb_tags)
     form.addRow("Remember view:", cb_remember_view)
     form.addRow("Media row height:", spin_row_h)
     form.addRow("Video card width:", spin_card_w)
@@ -446,7 +450,7 @@ def build_files_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     cols_box = QGroupBox("Detailed View Visible Columns")
     cols_lay = QHBoxLayout(cols_box)
     vis = set(core.config.get("files.visible_columns", ["name", "size", "type", "modified", "git", "permissions"]) or [])
-    for col_id, title in (("size", "Size"), ("type", "Type"), ("modified", "Modified"), ("git", "Git"), ("permissions", "Permissions")):
+    for col_id, title in (("size", "Size"), ("type", "Type"), ("modified", "Modified"), ("git", "Git"), ("permissions", "Permissions"), ("tags", "Tags")):
         cb = QCheckBox(title)
         cb.setChecked(col_id in vis)
         cb.toggled.connect(lambda checked, cid=col_id: _toggle_list_item(core, "files.visible_columns", cid, checked))
@@ -501,6 +505,7 @@ def build_sidebars_page(core: NookCoreApp, parent: QWidget) -> QWidget:
         ("bookmarks", "Bookmarks"),
         ("devices", "Mounted Drives & Removable Devices"),
         ("custom", "Custom Shortcuts"),
+        ("tags", "Tags (Starred and your tags)"),
     ):
         cb = QCheckBox(label)
         cb.setChecked(sid in vis)

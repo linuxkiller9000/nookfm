@@ -57,6 +57,34 @@ class ContextMenuBuilder:
             menu.addAction("Open Terminal Here", lambda: self._h.open_terminal(current_dir))
             menu.addAction("Customize View & Settings...", self._h.open_settings)
 
+    def _add_tags_menu(self, menu: QMenu, entries: list) -> None:
+        if not bool(self._core.config.get("files.tags_enabled", True)) or not entries:
+            return
+        from nookfm.filesystem import tags as tags_mod
+
+        starred = tags_mod.is_starred(entries[0].path, self._core.config) if len(entries) == 1 else False
+        label = "Unstar" if starred else ("Star" if len(entries) == 1 else f"Star {len(entries)} Items")
+        menu.addAction(label, lambda: self._h.toggle_star_entries(entries))
+        tags_menu = menu.addMenu("Tags")
+        tags_menu.addAction("Add Tag...", lambda: self._h.add_tag_to_entries(entries))
+        existing = tags_mod.all_tags(self._core.config)
+        if existing:
+            tags_menu.addSeparator()
+            for tag, count in existing.items():
+                act = tags_menu.addAction(f"{tag}  ({count})")
+                act.triggered.connect(lambda _=False, t=tag: self._h.add_tag_to_entries_named(entries, t))
+        if len(entries) == 1:
+            current = tags_mod.get_tags(entries[0].path, self._core.config)
+            removable = [t for t in current if t != tags_mod.STAR_TAG]
+            if removable:
+                tags_menu.addSeparator()
+                for tag in removable:
+                    act = tags_menu.addAction(f"Remove tag '{tag}'")
+                    act.triggered.connect(lambda _=False, t=tag: self._h.remove_tag_from_entries(entries, t))
+        if any(tags_mod.get_tags(e.path, self._core.config) for e in entries):
+            tags_menu.addSeparator()
+            tags_menu.addAction("Clear All Tags", lambda: self._h.clear_tags(entries))
+
     def _build_file_menu(self, menu: QMenu, entry: FileEntry, current_dir: Path, split_active: bool = False) -> None:
         menu.addAction("Open", lambda: self._h.open_entry(entry))
 
@@ -86,6 +114,7 @@ class ContextMenuBuilder:
 
         from nookfm.filesystem.custom_icons import get_custom_icon
 
+        self._add_tags_menu(menu, [entry])
         menu.addAction("Change Icon...", lambda: self._h.change_icon([entry]))
         if get_custom_icon(entry.path, self._core.config) is not None:
             menu.addAction("Reset Icon to Default", lambda: self._h.reset_icon([entry]))
@@ -143,6 +172,8 @@ class ContextMenuBuilder:
         self._add_archive_submenu(menu, [entry], current_dir)
         menu.addAction("Convert Supported Contents in ffc...", lambda: self._h.convert_folder_contents(entry.path))
         menu.addAction("Calculate Folder Size", lambda: self._h.calculate_folder_size(entry))
+        menu.addSeparator()
+        self._add_tags_menu(menu, [entry])
 
         menu.addSeparator()
         menu.addAction("Add Bookmark", lambda: self._core.bookmarks.add(entry.path, kind="bookmark"))
@@ -167,6 +198,7 @@ class ContextMenuBuilder:
     ) -> None:
         menu.addAction("Batch Rename...", lambda: self._h.batch_rename(entries))
         menu.addAction("Batch Move / Copy / Chmod...", lambda: self._h.open_batch_actions([e.path for e in entries]))
+        self._add_tags_menu(menu, entries)
         menu.addSeparator()
         menu.addAction(f"Cut ({len(entries)} items)", lambda: self._h.cut_entries(entries))
         menu.addAction(f"Copy ({len(entries)} items)", lambda: self._h.copy_entries(entries))

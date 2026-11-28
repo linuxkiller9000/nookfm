@@ -83,8 +83,9 @@ class FileTableModel(QAbstractTableModel):
 
     app_icon_ready = Signal(str)  # a background icon extraction finished
 
-    COLUMNS = ["Name", "Size", "Type", "Modified", "Permissions", "Git"]
+    COLUMNS = ["Name", "Size", "Type", "Modified", "Permissions", "Git", "Tags"]
     GIT_COLUMN = 5
+    TAGS_COLUMN = 6
     GIT_COLORS = {
         "M": "#e0b341",
         "A": "#4ade80",
@@ -198,6 +199,19 @@ class FileTableModel(QAbstractTableModel):
         if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
             return self.COLUMNS[section]
         return None
+
+    def tags_for(self, entry: FileEntry) -> str:
+        """Tag text for the Tags column, star first; empty when tagging is off."""
+        if not bool(self._core.config.get("files.tags_enabled", True)):
+            return ""
+        from nookfm.filesystem import tags as tags_mod
+
+        tags = tags_mod.get_tags(entry.path, self._core.config)
+        if not tags:
+            return ""
+        if tags_mod.STAR_TAG in tags:
+            tags = [tags_mod.STAR_TAG] + [t for t in tags if t != tags_mod.STAR_TAG]
+        return ", ".join(tags)
 
     def _display_name(self, entry: FileEntry) -> str:
         if entry.is_dir or self._show_extensions:
@@ -369,6 +383,8 @@ class FileTableModel(QAbstractTableModel):
             if col == self.GIT_COLUMN:
                 st = self.git_status_for(entry)
                 return getattr(st, "code", "") if st is not None else ""
+            if col == self.TAGS_COLUMN:
+                return self.tags_for(entry)
         elif role == Qt.ItemDataRole.DecorationRole and col == 0:
             return self._icon_for(entry)
         elif role == Qt.ItemDataRole.ForegroundRole and col == self.GIT_COLUMN:
@@ -377,6 +393,9 @@ class FileTableModel(QAbstractTableModel):
                 return QColor(self.GIT_COLORS.get(getattr(st, "code", ""), "#94a3b8"))
         elif role == Qt.ItemDataRole.ToolTipRole:
             base = f"{entry.name}\n{entry.mime_type}\n{format_size(entry.size) if not entry.is_dir else 'Folder'}"
+            tags = self.tags_for(entry)
+            if tags:
+                base += f"\nTags: {tags}"
             st = self.git_status_for(entry)
             if st is not None:
                 base += f"\nGit: {getattr(st, 'label', 'changed')}"
@@ -619,7 +638,7 @@ class FileAreaWidget(QWidget):
         self._detail_view.setModel(self.model)
         self._detail_view.header().setStretchLastSection(False)
         self._detail_view.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        for _col in range(1, 5):
+        for _col in range(1, self.model.columnCount()):
             self._detail_view.header().setSectionResizeMode(_col, QHeaderView.ResizeMode.ResizeToContents)
         self._detail_view.header().sortIndicatorChanged.connect(self._on_header_sort)
         self._configure_dnd(self._detail_view)
@@ -1155,8 +1174,8 @@ class FileAreaWidget(QWidget):
             col_lst.viewport().setCursor(cursor)
 
         # Visible columns in detailed view
-        vis_cols = set(self._core.config.get("files.visible_columns", ["name", "size", "type", "modified", "permissions"]) or [])
-        col_map = {1: "size", 2: "type", 3: "modified", 4: "permissions", 5: "git"}
+        vis_cols = set(self._core.config.get("files.visible_columns", ["name", "size", "type", "modified", "git", "tags"]) or [])
+        col_map = {1: "size", 2: "type", 3: "modified", 4: "permissions", 5: "git", 6: "tags"}
         for idx, key in col_map.items():
             self._detail_view.setColumnHidden(idx, key not in vis_cols)
 
@@ -1212,9 +1231,11 @@ class FileAreaWidget(QWidget):
         self._all_entries = list(entries)
         self.model.set_entries(self._filtered_entries())
         if not entries:
-            msg = "Trash is empty" if mode == "trash" else "No items found"
+            msg = {"trash": "Trash is empty", "tag": "Nothing tagged yet"}.get(mode, "No items found")
             self._empty_state.title_label.setText(msg)
-            self._empty_state.subtitle_label.setText("")
+            self._empty_state.subtitle_label.setText(
+                "Right-click a file and use Tags to add one" if mode == "tag" else ""
+            )
             self._stack.setCurrentWidget(self._empty_state)
         else:
             target = self._detail_view if mode == "search" else {
@@ -1250,6 +1271,15 @@ class FileAreaWidget(QWidget):
         view = self._active_item_view()
         if view is not None:
             view.setFocus()
+
+    def refresh_tags(self) -> None:
+        """Repaint the Tags column after a star or tag change."""
+        rows = self.model.rowCount()
+        if rows:
+            self.model.dataChanged.emit(
+                self.model.index(0, self.model.TAGS_COLUMN),
+                self.model.index(rows - 1, self.model.TAGS_COLUMN),
+            )
 
     def selected_entries(self) -> list[FileEntry]:
         w = self._stack.currentWidget()

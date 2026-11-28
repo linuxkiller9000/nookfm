@@ -517,6 +517,34 @@ class NavigationSidebar(QFrame):
         else:
             self._custom_list = None
 
+        if "tags" in visible and bool(self._core.config.get("files.tags_enabled", True)):
+            from nookfm.filesystem import tags as tags_mod
+
+            sec = self._make_section("tags", "Tags", "tags" in collapsed)
+            sec.body_layout.addWidget(
+                self._nav_btn(
+                    "Starred",
+                    "Every starred file and folder",
+                    lambda: self.open_special_requested.emit("starred"),
+                    icon_names=("starred", "emblem-favorite"),
+                )
+            )
+            counts = tags_mod.all_tags(self._core.config)
+            for tag, count in counts.items():
+                sec.body_layout.addWidget(
+                    self._nav_btn(
+                        f"{tag}  ({count})",
+                        f"Everything tagged '{tag}'",
+                        lambda _=False, t=tag: self.open_special_requested.emit(f"tag:{t}"),
+                        icon_names=("tag", "folder-tag"),
+                    )
+                )
+            if not counts:
+                hint = QLabel("Right-click a file and use Tags to add one")
+                hint.setObjectName("MutedLabel")
+                hint.setWordWrap(True)
+                sec.body_layout.addWidget(hint)
+
         # Plugin sidebar pages
         for spec in self._core.plugins.sidebar_pages():
             sec = self._make_section(f"plugin_{spec.page_id}", spec.title, False)

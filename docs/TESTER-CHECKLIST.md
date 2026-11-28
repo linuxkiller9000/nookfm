@@ -24,6 +24,16 @@ This file is updated as each feature lands, so it is incomplete until the queue 
 - [ ] Drag a photo from Media view onto a folder in the sidebar. Expected: it copies there.
 - [ ] Turn on "Remember the view mode separately for each folder" in Settings > Files, set one folder to Media and another to List, then move between them. Expected: each folder opens in its own view.
 
+## Tags and stars
+
+- [ ] Right-click a file > Star. Expected: the star shows in the Tags column and the file appears under Starred in the sidebar.
+- [ ] Right-click a file > Tags > Add Tag, type `work`. Expected: the tag appears in the Tags column, and the sidebar Tags section lists `work` with a count.
+- [ ] Click `work` under Tags in the sidebar. Expected: only files with that tag are listed, the path bar reads "Tag: work" and the status bar shows the count.
+- [ ] Right-click a tagged file > Tags > Remove tag. Expected: it disappears from the tag view and the count drops.
+- [ ] Right-click a file > Tags > Clear All Tags. Expected: the Tags cell is empty.
+- [ ] Move a tagged file to another folder with NookFM, then open its Tags. Expected: the tag survives the move (it is stored in the file's own metadata; on a filesystem without metadata support it is remembered by path instead).
+- [ ] Settings > Files > turn off "Tags and stars". Expected: the Tags column empties and the sidebar Tags section disappears.
+
 ## Playing media
 
 - [ ] Single-click a video. Expected: it plays in place with transport controls that are readable (play/pause, seek, time, volume).
@@ -47,4 +57,4 @@ This file is updated as each feature lands, so it is incomplete until the queue 
 
 ## Known gaps at this stage
 
-The keyboard shortcuts manager, the Git manager, link-file previews, the upgraded media player, Open With redesign, sidebar customization, the music bar, the bulk toolkit, document conversion and the UX polish pass are not built yet. They get their own checklist lines as they land.
+Group-by, the Open With redesign, sidebar customization, the custom actions editor, link and repo cards, the music bar, the shortcuts manager, the command palette, the bulk toolkit, the terminal panel, the media player upgrade, the Git manager, document conversion, network browsing and packaging are still to come. The keyboard shortcuts manager, the Git manager, link-file previews, the upgraded media player, Open With redesign, sidebar customization, the music bar, the bulk toolkit, document conversion and the UX polish pass are not built yet. They get their own checklist lines as they land.

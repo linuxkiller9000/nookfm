@@ -105,7 +105,8 @@ def default_config() -> dict[str, Any]:
             "sort_ascending": True,
             "folders_first": True,
             "default_view": "detailed",  # "grid", "detailed", "compact", "gallery", "column", "tree"
-            "visible_columns": ["name", "size", "type", "modified", "git"],
+            "visible_columns": ["name", "size", "type", "modified", "git", "tags"],
+            "tags_enabled": True,
             "per_folder": {},
             "calculate_folder_sizes": True,
             "follow_symlinks": False,
@@ -146,6 +147,7 @@ def default_config() -> dict[str, Any]:
                 "library",
                 "bookmarks",
                 "devices",
+                "tags",
             ],
             "collapsed_sections": [],
             "custom_shortcuts": [],
