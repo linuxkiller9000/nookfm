@@ -66,11 +66,21 @@ class SidebarCase(unittest.TestCase):
         self.assertTrue(all(icons))
 
     def test_density_changes_padding(self) -> None:
+        from nookfm.design.parts import CLASSIC, set_part_style
+
+        set_part_style(self.core.config, "sidebar", CLASSIC)
         self.core.config.set("sidebars.density", "compact", save=False)
         self.win.sidebar.rebuild()
         pump(self.app)
         btn = self.win.sidebar._sections["library"].findChildren(QPushButton)[1]
         self.assertIn("2px 8px", btn.styleSheet())
+
+    def test_atlas_sidebar_has_its_own_compact_padding(self) -> None:
+        self.core.config.set("sidebars.density", "compact", save=False)
+        self.win.sidebar.rebuild()
+        pump(self.app)
+        btn = self.win.sidebar._sections["library"].findChildren(QPushButton)[1]
+        self.assertIn("3px 8px", btn.styleSheet())
 
     def test_sidebar_can_move_to_the_right(self) -> None:
         self.assertEqual(self.win.splitter.indexOf(self.win._left_panel), 0)
