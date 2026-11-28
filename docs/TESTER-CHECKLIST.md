@@ -207,6 +207,13 @@ This file is updated as each feature lands, so it is incomplete until the queue 
 - [ ] Press Clone with no URL. Expected: it asks for a URL.
 - [ ] Select a repository and press Remove from list. Expected: it leaves the list but stays on disk.
 
+## VLC redesign theme
+
+- [ ] Settings > Appearance, pick "VLC Redesign Dark". Expected: near-black window, neutral gray text, orange only on the active button, the focus ring and selected rows.
+- [ ] Pick "VLC Redesign Light". Expected: paper whites and warm grays with the same orange family, nothing turning blue.
+- [ ] Change the accent colour in Settings > Appearance. Expected: the orange is replaced everywhere, and switching back to a Nook theme still looks like Nook.
+- [ ] Open the Repositories window and the Git manager in the new theme. Expected: corners are slightly softened rectangles, never circles, and the buttons keep their labels readable.
+
 ## Known gaps at this stage
 
 Still to come: the paru PKGBUILD with a local AUR-style repo. Everything above this line has landed on the branch and gets tested in one pass.

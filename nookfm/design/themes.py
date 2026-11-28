@@ -313,6 +313,77 @@ PRESET_THEMES: dict[str, DesignTokens] = {
     ),
 }
 
+# A quiet player-style pair, after Juxtopposed's VLC redesign: one orange accent,
+# neutral grays, near-black surfaces, and rectangles that are softened, not round.
+PRESET_THEMES["VLC Redesign Dark"] = DesignTokens(
+    name="VLC Redesign Dark",
+    description="Near-black surfaces, neutral grays and one traffic-cone orange accent.",
+    colors=ColorTokens(
+        bg_window="#0d0d0d",
+        bg_sidebar="#111111",
+        bg_surface="#161616",
+        bg_surface_alt="#1b1b1b",
+        bg_elevated="#212121",
+        bg_input="#121212",
+        bg_hover="#262626",
+        bg_selected="#33220e",
+        bg_selected_inactive="#222222",
+        border_subtle="#2a2a2a",
+        border_strong="#3d3d3d",
+        border_focus="#ff8800",
+        text_primary="#f2f2f2",
+        text_secondary="#bdbdbd",
+        text_muted="#8c8c8c",
+        text_on_accent="#141414",
+        accent="#ff8800",
+        accent_hover="#ffa733",
+        accent_subtle="#3a2410",
+        success="#4ade80",
+        warning="#fbbf24",
+        danger="#f87171",
+        info="#93c5fd",
+        shadow_color="rgba(0, 0, 0, 0.55)",
+        is_dark=True,
+    ),
+    radii=RadiusTokens(sm=3, md=5, lg=8, xl=12),
+    density="comfortable",
+)
+
+PRESET_THEMES["VLC Redesign Light"] = DesignTokens(
+    name="VLC Redesign Light",
+    description="Paper whites and warm grays with the same traffic-cone orange accent.",
+    colors=ColorTokens(
+        bg_window="#f7f7f7",
+        bg_sidebar="#efefef",
+        bg_surface="#ffffff",
+        bg_surface_alt="#fafafa",
+        bg_elevated="#ffffff",
+        bg_input="#ffffff",
+        bg_hover="#ececec",
+        bg_selected="#ffe6c7",
+        bg_selected_inactive="#e8e8e8",
+        border_subtle="#dedede",
+        border_strong="#c2c2c2",
+        border_focus="#e07800",
+        text_primary="#171717",
+        text_secondary="#4a4a4a",
+        text_muted="#767676",
+        text_on_accent="#ffffff",
+        accent="#e07800",
+        accent_hover="#c96900",
+        accent_subtle="#ffe6c7",
+        success="#15803d",
+        warning="#b45309",
+        danger="#b91c1c",
+        info="#1d4ed8",
+        shadow_color="rgba(0, 0, 0, 0.14)",
+        is_dark=False,
+    ),
+    radii=RadiusTokens(sm=3, md=5, lg=8, xl=12),
+    density="comfortable",
+)
+
+
 
 def build_stylesheet(tokens: DesignTokens) -> str:
     """Compile a full Qt Style Sheet from nice-l DesignTokens."""
