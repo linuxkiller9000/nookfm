@@ -59,7 +59,7 @@ class TestPkgbuild(unittest.TestCase):
     def test_source_is_the_branch_not_a_tarball(self) -> None:
         text = read(PKGBUILD)
         self.assertIn("git+https://github.com/linuxkiller9000/nookfm.git", text)
-        self.assertIn("#branch=ui/phase1-thunar-parity", text)
+        self.assertIn("#branch=main", text)
         self.assertIn("sha256sums=('SKIP')", text)
         self.assertNotIn("main#branch", text)
 
@@ -85,7 +85,7 @@ class TestPkgbuild(unittest.TestCase):
         self.assertIn("provides = nookfm", srcinfo)
         self.assertIn("conflicts = nookfm", srcinfo)
         self.assertIn("sha256sums = SKIP", srcinfo)
-        self.assertIn("#branch=ui/phase1-thunar-parity", srcinfo)
+        self.assertIn("#branch=main", srcinfo)
         pkgbuild_deps = set(re.findall(r"^\s+'([a-z0-9_.-]+):", read(PKGBUILD), re.MULTILINE))
         srcinfo_deps = set(re.findall(r"^\toptdepends = ([a-z0-9_.-]+):", srcinfo, re.MULTILINE))
         self.assertEqual(pkgbuild_deps, srcinfo_deps)

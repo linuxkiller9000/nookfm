@@ -43,7 +43,7 @@ makedepends=(
 )
 provides=('nookfm')
 conflicts=('nookfm')
-source=("git+https://github.com/linuxkiller9000/nookfm.git#branch=ui/phase1-thunar-parity")
+source=("git+https://github.com/linuxkiller9000/nookfm.git#branch=main")
 sha256sums=('SKIP')
 
 pkgver() {
