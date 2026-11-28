@@ -212,6 +212,7 @@ class NookToolbar(QFrame):
     convert_requested = Signal()
     batch_requested = Signal()
     settings_requested = Signal()
+    palette_requested = Signal()
     toggle_inspector_requested = Signal()
     hotkeys_requested = Signal()
     files_dropped_on_path = Signal(list, Path, str)
@@ -392,6 +393,14 @@ class NookToolbar(QFrame):
         self._plugin_buttons_layout.setSpacing(2)
         layout.addLayout(self._plugin_buttons_layout)
 
+        # Keyboard-first: the palette sits in the bar with its key printed on it.
+        self.btn_palette = QToolButton()
+        self.btn_palette.setText("Ctrl+K")
+        self.btn_palette.setToolTip("Command palette: search every action, setting and view (Ctrl+K)")
+        self.btn_palette.setObjectName("PaletteButton")
+        self.btn_palette.clicked.connect(self.palette_requested.emit)
+        self._toolbar_layout.insertWidget(max(0, self._toolbar_layout.count() - 1), self.btn_palette)
+
         self._element_map: dict[str, list[QWidget]] = {
             "nav_buttons": [self.btn_back, self.btn_forward, self.btn_up, self.btn_home, self.btn_refresh],
             "location_bar": [self._loc_stack, self.btn_edit_loc],
@@ -404,6 +413,7 @@ class NookToolbar(QFrame):
             "batch": [self.btn_batch],
             "hotkeys": [self.btn_hotkeys],
             "settings": [self.btn_settings],
+            "command_palette": [self.btn_palette],
         }
         self.apply_pack_icons()
 
@@ -514,6 +524,25 @@ class NookToolbar(QFrame):
             self._toolbar_layout.setSpacing(4)
 
         self._rebuild_overflow_menu()
+
+    def apply_look(self, config) -> None:
+        """Take the toolbar's look from the look registry (Atlas or Classic today)."""
+        from nookfm.design.parts import atlas_qss, part_style
+
+        look = part_style(config, "toolbar")
+        if look == "atlas":
+            self.setObjectName("TopBar")
+            self.setStyleSheet(atlas_qss("toolbar"))
+            self._toolbar_layout.setContentsMargins(10, 6, 10, 6)
+            self._toolbar_layout.setSpacing(8)
+            self.setMinimumHeight(44)
+        else:
+            self.setObjectName("ToolbarFrame")
+            self.setStyleSheet("")
+            self.setMinimumHeight(0)
+        style = self.style()
+        style.unpolish(self)
+        style.polish(self)
 
     def set_path(self, path: Path, special_label: Optional[str] = None) -> None:
         self.location_edit.setText(str(path))

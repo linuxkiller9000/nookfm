@@ -344,6 +344,7 @@ class MainWindow(QMainWindow):
         self.toolbar.batch_requested.connect(lambda: self.open_batch_actions([e.path for e in self.file_area.selected_entries()]))
         self.toolbar.hotkeys_requested.connect(self.show_shortcuts_overlay)
         self.toolbar.settings_requested.connect(self.open_settings)
+        self.toolbar.palette_requested.connect(self.show_command_palette)
         self.toolbar.toggle_inspector_requested.connect(self._toggle_inspector)
         self.toolbar.files_dropped_on_path.connect(self.handle_files_drop)
         self.toolbar.files_dropped_for_convert.connect(self.open_converter)
@@ -631,6 +632,7 @@ class MainWindow(QMainWindow):
             show_breadcrumbs=show_breadcrumbs,
             compact=spec.compact_toolbar,
         )
+        self.toolbar.apply_look(self._core.config)
         self.toolbar.set_split_active(self._split_enabled)
         self._primary_pane.set_show_breadcrumbs(show_breadcrumbs)
         self._secondary_pane.set_show_breadcrumbs(show_breadcrumbs)

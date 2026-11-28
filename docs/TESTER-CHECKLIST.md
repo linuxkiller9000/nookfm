@@ -222,6 +222,13 @@ This file is updated as each feature lands, so it is incomplete until the queue 
 - [ ] Pick "Classic everywhere". Expected: the master and every part list return to Classic and the app looks exactly as before.
 - [ ] Settings > Appearance, theme list. Expected: "Atlas Light" and "Atlas Dark" sit beside the Nook and VLC themes, and choosing one changes colours without touching the per-part looks.
 
+## Atlas look, part 2: toolbar
+
+- [ ] Open the app. Expected: Atlas Dark is the theme out of the box, and the top bar carries a "Ctrl+K" button on the right.
+- [ ] Press that Ctrl+K button. Expected: the command palette opens, exactly like the keyboard shortcut.
+- [ ] Settings > Appearance: switch only Toolbar to Classic, leave the rest. Expected: the top bar returns to its old height and spacing while the rest keeps the new look.
+- [ ] Settings > Appearance > Top Bar Elements: untick "Command palette". Expected: the Ctrl+K button leaves the bar and can be brought back.
+
 ## Known gaps at this stage
 
 Still to come: the paru PKGBUILD with a local AUR-style repo. Everything above this line has landed on the branch and gets tested in one pass.
