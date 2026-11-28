@@ -1846,6 +1846,13 @@ class MainWindow(QMainWindow):
     def open_settings(self) -> None:
         dlg = SettingsWindow(self._core, self)
         dlg.exec()
+        try:
+            from nookfm.ui.icons import apply_from_config
+
+            apply_from_config(self._core.config)
+            self.refresh()
+        except Exception:
+            pass
 
     def _run_overview_builtin_action(self, action_id: str, paths: list[Path]) -> None:
         entries = [e for p in paths if (e := self._core.browser.stat_entry(p)) is not None]

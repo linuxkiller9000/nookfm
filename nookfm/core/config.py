@@ -153,6 +153,12 @@ def default_config() -> dict[str, Any]:
             "save_history": True,
             "history": [],
         },
+        "icons": {
+            "pack": "builtin",  # "builtin" or a folder name inside icons.pack_dir
+            "pack_dir": "",  # empty = ~/.local/share/nookfm/icons
+            "use_for_folders": True,
+            "use_for_file_types": True,
+        },
         "media": {
             "autoplay": False,  # start video/audio playback as soon as a preview opens
             "quick_look_autoplay": False,  # same, but only in the Space quick-look window

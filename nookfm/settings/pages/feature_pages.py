@@ -187,6 +187,87 @@ def build_operations_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     return page
 
 
+def build_icons_page(core: NookCoreApp, parent: QWidget) -> QWidget:
+    """Icon pack picker: choose a pack folder, and what it is allowed to replace."""
+    from nookfm.ui.icons import BUILTIN_PACK, apply_from_config, default_pack_dir, list_icon_packs
+
+    page = QWidget(parent)
+    lay = QVBoxLayout(page)
+    form = QFormLayout()
+
+    pack_dir = str(core.config.get("icons.pack_dir", "") or "") or str(default_pack_dir())
+
+    pack_combo = QComboBox()
+    pack_combo.addItem("Built-in icons", BUILTIN_PACK)
+
+    def reload_packs() -> None:
+        current = str(core.config.get("icons.pack", BUILTIN_PACK) or BUILTIN_PACK)
+        pack_combo.blockSignals(True)
+        pack_combo.clear()
+        pack_combo.addItem("Built-in icons", BUILTIN_PACK)
+        for name in list_icon_packs(pack_dir):
+            pack_combo.addItem(name, name)
+        idx = pack_combo.findData(current)
+        pack_combo.setCurrentIndex(idx if idx >= 0 else 0)
+        pack_combo.blockSignals(False)
+
+    reload_packs()
+
+    def on_pack_changed(_index: int) -> None:
+        core.config.set("icons.pack", str(pack_combo.currentData() or BUILTIN_PACK))
+        apply_from_config(core.config)
+        state.setText(describe())
+
+    def describe() -> str:
+        from nookfm.ui.icons import active_pack
+
+        st = active_pack()
+        if not st.get("enabled"):
+            return "Using the built-in icons."
+        return f"Pack '{st.get('name')}' is active from {st.get('pack_dir')}."
+
+    pack_combo.currentIndexChanged.connect(on_pack_changed)
+    form.addRow("Icon pack:", pack_combo)
+
+    path_lbl = QLabel(pack_dir)
+    path_lbl.setObjectName("MutedLabel")
+    path_lbl.setWordWrap(True)
+    form.addRow("Pack folder:", path_lbl)
+
+    def add_check(key: str, label: str, default: bool) -> None:
+        cb = QCheckBox(label)
+        cb.setChecked(bool(core.config.get(key, default)))
+        cb.toggled.connect(lambda v, k=key: (core.config.set(k, bool(v)), apply_from_config(core.config)))
+        form.addRow("", cb)
+
+    add_check("icons.use_for_folders", "Let the pack replace folder icons", True)
+    add_check("icons.use_for_file_types", "Let the pack replace file-type icons", True)
+
+    rescan = QPushButton("Rescan pack folder")
+    rescan.clicked.connect(lambda: (reload_packs(), describe()))
+    form.addRow("", rescan)
+
+    state = QLabel(describe())
+    state.setObjectName("MutedLabel")
+    state.setWordWrap(True)
+
+    note = QLabel(
+        "Drop a folder of SVG or PNG icons into the pack folder and pick it here. "
+        "Name files after the category (folder.svg, image.png, video.svg, pdf.svg, text.svg, archive.svg, "
+        "audio.svg, code.svg, spreadsheet.svg, presentation.svg, executable.svg, file.svg). "
+        "Missing names keep the built-in icon, so a partial pack still works. "
+        "A theme.json with {\"map\": {\"text\": \"document.svg\"}} remaps unusual names."
+    )
+    note.setObjectName("MutedLabel")
+    note.setWordWrap(True)
+
+    lay.addLayout(form)
+    lay.addWidget(state)
+    lay.addWidget(note)
+    lay.addStretch(1)
+    return page
+
+
 def build_media_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     """Video and audio playback: autoplay, volume, looping and the backend."""
     page = QWidget(parent)

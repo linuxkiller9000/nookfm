@@ -64,6 +64,13 @@ class NookCoreApp:
         self.zoxide = ZoxideService(self.config)
         self.search = SSearchEngine(self.paths, self.config)
 
+        try:
+            from nookfm.ui.icons import apply_from_config as _apply_icons
+
+            _apply_icons(self.config)
+        except Exception:  # icons must never stop the app from starting
+            pass
+
         self.thumbnails = ThumbnailCache(self.paths, self.config)
         self.previews = PreviewManager(self.browser, self.thumbnails)
         self.conversions = ConversionManager(self.paths, self.config, self.events, self.tasks)
