@@ -12,6 +12,7 @@ from nookfm.core.config import ConfigManager
 from nookfm.core.events import EventBus
 from nookfm.core.paths import AppPaths, parse_user_dirs
 from nookfm.core.services import ServiceRegistry
+from nookfm.core.undo import UndoStack
 from nookfm.design.themes import ThemeManager
 from nookfm.filesystem.browser import DirectoryBrowser
 from nookfm.filesystem.clipboard import ClipboardService
@@ -53,6 +54,7 @@ class NookCoreApp:
             trash_root=(base_dir_override / "trash") if base_dir_override is not None else None
         )
         self.operations = FileOperationsService(self.trash)
+        self.undo = UndoStack(self.trash)
         self.clipboard = ClipboardService()
         self.mounts = MountService()
 

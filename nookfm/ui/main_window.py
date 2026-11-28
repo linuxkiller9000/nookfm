@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 from typing import Optional
 
-from PySide6.QtCore import QEvent, QPoint, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QItemSelectionModel, QPoint, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 from nookfm.core.application import NookCoreApp
+from nookfm.core.undo import CopyAction, CreateAction, MoveAction, RenameAction, TrashAction
 from nookfm.design.components import NiceToast
 from nookfm.filesystem.archives import create_archive, extract_archive, resolve_extract_here_dir
 from nookfm.filesystem.browser import FileEntry, format_size
@@ -368,6 +369,8 @@ class MainWindow(QMainWindow):
             fa.trash_restore_requested.connect(lambda items, p=pid: self._restore_trash_items(items, p))
             fa.trash_delete_requested.connect(lambda items, p=pid: self._delete_trash_items(items, p))
             fa.trash_empty_requested.connect(lambda p=pid: self._empty_trash(p))
+            fa.rename_committed.connect(self._on_inline_rename_done)
+            fa.rename_failed.connect(lambda msg: self.toast.show_message(msg, "error"))
 
         self.inspector.open_requested.connect(self._open_path)
         self.inspector.copy_requested.connect(self.copy_paths)
@@ -396,6 +399,7 @@ class MainWindow(QMainWindow):
             "copy": lambda: self.copy_entries(self.file_area.selected_entries()),
             "cut": lambda: self.cut_entries(self.file_area.selected_entries()),
             "paste": self.paste_into_current,
+            "undo": self.undo_last,
             "select_all": self.select_all,
             "refresh": self.refresh,
             "refresh_alt": self.refresh,
@@ -446,6 +450,14 @@ class MainWindow(QMainWindow):
             return
         self._zen_chrome_revealed = False
         self._apply_layout_and_chrome()
+
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().showEvent(event)
+        if not getattr(self, "_launch_focus_applied", False):
+            self._launch_focus_applied = True
+            # Thunar puts the cursor in the file list on launch; typing and the
+            # arrow keys should work without clicking first.
+            QTimer.singleShot(0, self.file_area.focus_view)
 
     def eventFilter(self, watched, event) -> bool:
         etype = event.type()
@@ -1112,7 +1124,8 @@ class MainWindow(QMainWindow):
         name, ok = QInputDialog.getText(self, "New Folder", "Folder name:", text="New Folder")
         if ok and name.strip():
             try:
-                self._core.operations.create_folder(dest, name.strip())
+                created = self._core.operations.create_folder(dest, name.strip())
+                self._core.undo.push(CreateAction(created))
                 self.refresh()
             except Exception as exc:
                 self.toast.show_message(str(exc), "error")
@@ -1122,7 +1135,8 @@ class MainWindow(QMainWindow):
         name, ok = QInputDialog.getText(self, "New File", "File name:", text="untitled.txt")
         if ok and name.strip():
             try:
-                self._core.operations.create_file(dest, name.strip())
+                created = self._core.operations.create_file(dest, name.strip())
+                self._core.undo.push(CreateAction(created))
                 self.refresh()
             except Exception as exc:
                 self.toast.show_message(str(exc), "error")
@@ -1153,13 +1167,72 @@ class MainWindow(QMainWindow):
                 self.toast.show_message(str(exc), "error")
 
     def rename_entry(self, entry: FileEntry) -> None:
+        """Rename in place when the active view can edit, otherwise ask in a dialog."""
+        if self._begin_inline_rename(entry):
+            return
         name, ok = QInputDialog.getText(self, "Rename", "New name:", text=entry.name)
         if ok and name.strip() and name.strip() != entry.name:
             try:
-                self._core.operations.rename(entry.path, name.strip())
+                new_path = self._core.operations.rename(entry.path, name.strip())
+                self._core.undo.push(RenameAction(entry.path, new_path))
                 self.refresh()
             except Exception as exc:
                 self.toast.show_message(str(exc), "error")
+
+    def _begin_inline_rename(self, entry: FileEntry) -> bool:
+        fa = self.file_area
+        view = fa._active_item_view()
+        if view is None or not fa.supports_inline_rename():
+            return False
+        index = fa.index_for_path(entry.path)
+        if index is None:
+            return False
+        view.setFocus()
+        view.setCurrentIndex(index)
+        view.scrollTo(index)
+        view.edit(index)
+        QTimer.singleShot(0, lambda: self._select_rename_stem(entry.name))
+        return True
+
+    def _select_rename_stem(self, name: str) -> None:
+        """Select the basename and leave the extension, the way Thunar does."""
+        widget = QApplication.focusWidget()
+        if widget is None or not hasattr(widget, "setSelection"):
+            return
+        stem = name if name.startswith(".") else Path(name).stem
+        try:
+            widget.setSelection(0, len(stem))
+        except Exception:
+            pass
+
+    def _on_inline_rename_done(self, old_path: str, new_path: str) -> None:
+        self._core.undo.push(RenameAction(Path(old_path), Path(new_path)))
+        self.refresh()
+        self._select_path(Path(new_path))
+
+    def _select_path(self, path: Path) -> None:
+        fa = self.file_area
+        view = fa._active_item_view()
+        index = fa.index_for_path(path)
+        if view is None or index is None:
+            return
+        view.setCurrentIndex(index)
+        view.scrollTo(index)
+        model = view.selectionModel()
+        if model is not None:
+            model.select(index, QItemSelectionModel.SelectionFlag.ClearAndSelect)
+
+    def undo_last(self) -> None:
+        """Ctrl+Z: put back the last rename, move, copy, trash or create."""
+        if not self._core.undo.can_undo():
+            self.toast.show_message("Nothing to undo yet", "info")
+            return
+        worked, label = self._core.undo.undo()
+        if not worked:
+            self.toast.show_message(f"Could not undo: {label}", "warning")
+            return
+        self.refresh()
+        self.toast.show_message(f"Undone: {label}", "success")
 
     def batch_rename(self, entries: list[FileEntry]) -> None:
         self.open_batch_actions([e.path for e in entries], initial_tab=BatchActionsDialog.TAB_RENAME)
@@ -1208,9 +1281,15 @@ class MainWindow(QMainWindow):
                 return self._core.operations.move_items(payload.paths, dest_dir, conflict_action=conflict_act, ctx=ctx)
             return self._core.operations.copy_items(payload.paths, dest_dir, conflict_action=conflict_act, ctx=ctx)
 
-        def _done(rec, _res):
+        def _done(rec, res):
             if payload.is_cut and rec.status.value == "completed":
                 self._core.clipboard.clear_cut_state()
+            if rec.status.value == "completed" and res:
+                created = [Path(p) for p in res]
+                if payload.is_cut:
+                    self._core.undo.push(MoveAction(list(zip(payload.paths, created))))
+                else:
+                    self._core.undo.push(CopyAction(created))
             self._schedule_refresh()
 
         self._core.tasks.submit(
@@ -1229,6 +1308,12 @@ class MainWindow(QMainWindow):
         if not entries:
             return
         paths = [e.path for e in entries]
+
+        def _done(rec, res):
+            if rec.status.value == "completed" and res:
+                self._core.undo.push(CopyAction([Path(p) for p in res]))
+            self._schedule_refresh()
+
         self._core.tasks.submit(
             operation="Duplicate",
             title=f"Duplicate {len(paths)} item(s)",
@@ -1238,7 +1323,7 @@ class MainWindow(QMainWindow):
             category="file",
             pausable=True,
             indeterminate=False,
-            on_done=lambda *_: self._schedule_refresh(),
+            on_done=_done,
         )
 
     def trash_entries(self, entries: list[FileEntry]) -> None:
@@ -1251,14 +1336,22 @@ class MainWindow(QMainWindow):
             ans = QMessageBox.question(self, "Move to Trash", f"Move {len(paths)} item(s) to Trash?")
             if ans != QMessageBox.StandardButton.Yes:
                 return
+        def _done(rec, items):
+            if rec.status.value == "completed" and items:
+                self._core.undo.push(TrashAction(list(items)))
+                self.toast.show_message(
+                    f"Moved {len(items)} item(s) to Trash · Ctrl+Z to undo", "success"
+                )
+            self._schedule_refresh()
+
         self._core.tasks.submit(
             operation="Trash",
             title=f"Trash {len(paths)} item(s)",
-            fn=lambda ctx: self._core.operations.trash_items(paths, ctx=ctx),
+            fn=lambda ctx: self._core.operations.trash_items_detailed(paths, ctx=ctx),
             source=str(paths[0]),
             category="file",
             indeterminate=False,
-            on_done=lambda *_: self._schedule_refresh(),
+            on_done=_done,
         )
 
     def _on_drop_on_tab(self, sources: list[Path], tab_idx: int, mode: str) -> None:
@@ -1303,6 +1396,15 @@ class MainWindow(QMainWindow):
                 return self._core.operations.move_items(sources, target_dir, conflict_action=conflict_act, ctx=ctx)
             return self._core.operations.copy_items(sources, target_dir, conflict_action=conflict_act, ctx=ctx)
 
+        def _done(rec, res):
+            if rec.status.value == "completed" and res:
+                created = [Path(p) for p in res]
+                if is_move:
+                    self._core.undo.push(MoveAction(list(zip(sources, created))))
+                else:
+                    self._core.undo.push(CopyAction(created))
+            self._schedule_refresh()
+
         self._core.tasks.submit(
             operation=op_label,
             title=f"{op_label} {len(sources)} item(s) -> {target_dir.name}",
@@ -1312,7 +1414,7 @@ class MainWindow(QMainWindow):
             category="file",
             pausable=True,
             indeterminate=False,
-            on_done=lambda *_: self._schedule_refresh(),
+            on_done=_done,
         )
 
     def delete_entries(self, entries: list[FileEntry]) -> None:

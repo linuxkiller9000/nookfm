@@ -83,6 +83,8 @@ class FileTableModel(QAbstractTableModel):
     MAX_MODEL_THUMBS = 400
     MAX_INFLIGHT_THUMBS = 16
     _thumb_ready_sig = Signal(str)
+    rename_committed = Signal(str, str)  # old path, new path
+    rename_failed = Signal(str)
 
     def __init__(self, core: NookCoreApp, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -135,6 +137,29 @@ class FileTableModel(QAbstractTableModel):
         if 0 <= row < len(self._entries):
             return self._entries[row]
         return None
+
+    def setData(self, index: QModelIndex, value, role: int = Qt.ItemDataRole.EditRole) -> bool:  # noqa: N802
+        """Inline rename: the view's editor commits here, the rename runs just after."""
+        if role != Qt.ItemDataRole.EditRole or not index.isValid() or index.column() != 0:
+            return False
+        entry = self.entry_at(index.row())
+        if entry is None:
+            return False
+        new_name = str(value).strip()
+        if not new_name or new_name == entry.name:
+            return False
+        # Let Qt close the editor before the model resets, otherwise the view
+        # can end up painting a half-committed row.
+        QTimer.singleShot(0, lambda e=entry, n=new_name: self._commit_rename(e, n))
+        return True
+
+    def _commit_rename(self, entry: FileEntry, new_name: str) -> None:
+        try:
+            new_path = self._core.operations.rename(entry.path, new_name)
+        except Exception as exc:  # noqa: BLE001 - surfaced to the user as a toast
+            self.rename_failed.emit(str(exc))
+            return
+        self.rename_committed.emit(str(entry.path), str(new_path))
 
     def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:
         return 0 if parent.isValid() else len(self._entries)
@@ -243,6 +268,9 @@ class FileTableModel(QAbstractTableModel):
         if role == ROLE_PATH:
             return str(entry.path)
 
+        if role == Qt.ItemDataRole.EditRole:
+            return entry.name if col == 0 else None
+
         if role == Qt.ItemDataRole.DisplayRole:
             if col == 0:
                 return self._display_name(entry)
@@ -271,7 +299,10 @@ class FileTableModel(QAbstractTableModel):
     def flags(self, index: QModelIndex) -> Qt.ItemFlag:
         base = super().flags(index)
         if index.isValid():
-            return base | Qt.ItemFlag.ItemIsDragEnabled | Qt.ItemFlag.ItemIsDropEnabled
+            out = base | Qt.ItemFlag.ItemIsDragEnabled | Qt.ItemFlag.ItemIsDropEnabled
+            if index.column() == 0:
+                out |= Qt.ItemFlag.ItemIsEditable
+            return out
         return base | Qt.ItemFlag.ItemIsDropEnabled
 
     def mimeTypes(self) -> list[str]:
@@ -308,6 +339,13 @@ class GridCardDelegate(QStyledItemDelegate):
     def set_metrics(self, icon_size: int, label_mode: str) -> None:
         self._icon_size = icon_size
         self._label_lines = 1 if label_mode == "single_line" else 2
+
+    def updateEditorGeometry(self, editor, option: QStyleOptionViewItem, index: QModelIndex) -> None:  # noqa: N802
+        """Put the inline rename box where the card's label sits, not over the icon."""
+        rect = option.rect.adjusted(3, 3, -3, -3)
+        label_top = rect.y() + 8 + self._icon_size + 4
+        height = max(20, rect.bottom() - label_top)
+        editor.setGeometry(rect.x() + 4, label_top, max(60, rect.width() - 8), height)
 
     def sizeHint(self, option: QStyleOptionViewItem, index: QModelIndex) -> QSize:
         w = max(88, self._icon_size + 42)
@@ -387,6 +425,8 @@ class FileAreaWidget(QWidget):
     trash_delete_requested = Signal(list)
     trash_empty_requested = Signal()
     pane_interacted = Signal()
+    rename_committed = Signal(str, str)  # old path, new path
+    rename_failed = Signal(str)
 
     def __init__(self, core: NookCoreApp, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -435,6 +475,8 @@ class FileAreaWidget(QWidget):
         layout.addWidget(self._trash_banner)
 
         self.model = FileTableModel(core, self)
+        self.model.rename_committed.connect(self.rename_committed.emit)
+        self.model.rename_failed.connect(self.rename_failed.emit)
         self._stack = QStackedWidget()
         layout.addWidget(self._stack, 1)
 
@@ -1038,6 +1080,23 @@ class FileAreaWidget(QWidget):
         if w is self._gallery_page:
             return self._gallery_strip
         return None
+
+    def supports_inline_rename(self) -> bool:
+        """True when the current view can edit a row in place."""
+        return self._stack.currentWidget() in (self._grid_view, self._detail_view, self._compact_view)
+
+    def index_for_path(self, path: Path) -> Optional[QModelIndex]:
+        target = str(path)
+        for row, entry in enumerate(self.model.entries()):
+            if str(entry.path) == target:
+                return self.model.index(row, 0)
+        return None
+
+    def focus_view(self) -> None:
+        """Give the file list keyboard focus so typing and arrows work on launch."""
+        view = self._active_item_view()
+        if view is not None:
+            view.setFocus()
 
     def selected_entries(self) -> list[FileEntry]:
         w = self._stack.currentWidget()

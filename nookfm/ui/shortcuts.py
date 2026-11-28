@@ -52,6 +52,7 @@ SHORTCUT_CATALOG: tuple[ShortcutSpec, ...] = (
     ShortcutSpec("copy", "Files & Operations", "Copy", "Copy selected items to clipboard", DEFAULT_SHORTCUTS["copy"]),
     ShortcutSpec("cut", "Files & Operations", "Cut", "Mark selected items to move on paste", DEFAULT_SHORTCUTS["cut"]),
     ShortcutSpec("paste", "Files & Operations", "Paste", "Paste clipboard items into current directory", DEFAULT_SHORTCUTS["paste"]),
+    ShortcutSpec("undo", "Files & Operations", "Undo", "Undo the last rename, move, copy, trash or create", DEFAULT_SHORTCUTS["undo"]),
     ShortcutSpec("select_all", "Files & Operations", "Select All", "Select all items in active file view", DEFAULT_SHORTCUTS["select_all"]),
     ShortcutSpec("new_folder", "Files & Operations", "New Folder", "Create a new directory here", DEFAULT_SHORTCUTS["new_folder"]),
     ShortcutSpec("rename", "Files & Operations", "Rename", "Rename selected file or folder", DEFAULT_SHORTCUTS["rename"]),

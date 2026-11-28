@@ -27,6 +27,7 @@ DEFAULT_SHORTCUTS: dict[str, str] = {
     "copy": "Ctrl+C",
     "cut": "Ctrl+X",
     "paste": "Ctrl+V",
+    "undo": "Ctrl+Z",
     "select_all": "Ctrl+A",
     "refresh": "Ctrl+R",
     "refresh_alt": "F5",

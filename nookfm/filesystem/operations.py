@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from nookfm.core.rust_bridge import load_rust_core
-from nookfm.filesystem.trash import TrashService
+from nookfm.filesystem.trash import TrashService, TrashedItem
 from nookfm.tasks.manager import TaskCancelledError, TaskContext
 
 
@@ -367,17 +367,23 @@ class FileOperationsService:
                 ctx.set_progress(idx / total, f"Moved {src.name}")
         return results
 
-    def trash_items(self, targets: list[Path], ctx: Optional[TaskContext] = None) -> list[Path]:
-        trashed: list[Path] = []
+    def trash_items_detailed(
+        self, targets: list[Path], ctx: Optional[TaskContext] = None
+    ) -> list[TrashedItem]:
+        """Move items to Trash and return the Trash records so they can be undone."""
+        items: list[TrashedItem] = []
         total = max(1, len(targets))
         for idx, target in enumerate(targets, 1):
             if ctx is not None:
                 ctx.wait_if_paused()
             item = self._trash.move_to_trash(target)
-            trashed.append(item.trash_file)
+            items.append(item)
             if ctx is not None:
                 ctx.set_progress(idx / total, f"Trashed {target.name}")
-        return trashed
+        return items
+
+    def trash_items(self, targets: list[Path], ctx: Optional[TaskContext] = None) -> list[Path]:
+        return [item.trash_file for item in self.trash_items_detailed(targets, ctx=ctx)]
 
     def delete_permanently(self, targets: list[Path], ctx: Optional[TaskContext] = None) -> int:
         rs = load_rust_core()
