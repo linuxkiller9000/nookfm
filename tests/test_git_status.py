@@ -199,3 +199,52 @@ class TestDiffDialogHtml(unittest.TestCase):
         html = diff_to_html("+<script>alert(1)</script>\n")
         self.assertNotIn("<script>", html)
         self.assertIn("&lt;script&gt;", html)
+
+
+class TestGitSettings(unittest.TestCase):
+    def setUp(self) -> None:
+        self.app = QApplication.instance() or QApplication([])
+
+    def test_git_settings_exist_and_apply(self) -> None:
+        from nookfm.core.config import default_config
+        from nookfm.core.application import NookCoreApp
+        from nookfm.ui.main_window import MainWindow
+
+        defaults = default_config()["git"]
+        self.assertEqual(
+            defaults,
+            {"show_badges": True, "show_branch": True, "diff_in_panel": True, "diff_context": 3},
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo = root / "repo"
+            repo.mkdir()
+            git(repo, "init", "-q", "-b", "main")
+            (repo / "a.txt").write_text("x\n")
+            core = NookCoreApp(base_dir_override=root / "state", load_plugins=False)
+            core.config.set("git.show_badges", False)
+            core.config.set("git.show_branch", False)
+            core.config.set("git.diff_in_panel", False)
+            win = MainWindow(core, start_path=repo)
+            try:
+                win.show()
+                import time as _t
+
+                deadline = _t.time() + 8
+                while _t.time() < deadline:
+                    self.app.processEvents()
+                    _t.sleep(0.02)
+                    if win._git_status is not None:
+                        break
+                self.assertIsNotNone(win._git_status)
+                self.assertEqual(win._git_status.branch, "main")
+                # The branch line is switched off, so the status bar stays quiet.
+                self.assertNotIn("main", win._status_right.text())
+                model = win.file_area.model
+                self.assertEqual(model.data(model.index(0, model.GIT_COLUMN)), "")
+                labels = [win.inspector.tabs.tabText(i) for i in range(win.inspector.tabs.count())]
+                self.assertNotIn("Changes", labels)
+            finally:
+                win.close()
+                win.deleteLater()
+                self.app.processEvents()

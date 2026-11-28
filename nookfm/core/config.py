@@ -115,6 +115,12 @@ def default_config() -> dict[str, Any]:
             "generate_thumbnails": True,
             "max_thumbnail_mb": 25,
         },
+        "git": {
+            "show_badges": True,
+            "show_branch": True,
+            "diff_in_panel": True,
+            "diff_context": 3,
+        },
         "sidebars": {
             "left_visible": True,
             "left_width": 190,

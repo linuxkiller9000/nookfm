@@ -228,3 +228,37 @@ def _browse(parent: QWidget, ed: QLineEdit, cb) -> None:
     if d:
         ed.setText(d)
         cb(d)
+
+
+def build_git_page(core: NookCoreApp, parent: QWidget) -> QWidget:
+    """Git marks, branch line and diff settings, all switchable."""
+    page = QWidget(parent)
+    lay = QVBoxLayout(page)
+    form = QFormLayout()
+
+    def add_check(key: str, label: str, default: bool) -> None:
+        cb = QCheckBox(label)
+        cb.setChecked(bool(core.config.get(key, default)))
+        cb.toggled.connect(lambda v, k=key: core.config.set(k, bool(v)))
+        form.addRow("", cb)
+
+    add_check("git.show_badges", "Show git status marks in the file list (Git column)", True)
+    add_check("git.show_branch", "Show the branch and change counts in the status bar", True)
+    add_check("git.diff_in_panel", "Show the Changes tab in the side panel", True)
+
+    spin_ctx = QSpinBox()
+    spin_ctx.setRange(1, 12)
+    spin_ctx.setValue(int(core.config.get("git.diff_context", 3)))
+    spin_ctx.valueChanged.connect(lambda v: core.config.set("git.diff_context", int(v)))
+    form.addRow("Diff context lines:", spin_ctx)
+
+    note = QLabel(
+        "NookFM reads git through the git command itself, so it works with any repository and needs nothing extra installed."
+    )
+    note.setObjectName("MutedLabel")
+    note.setWordWrap(True)
+
+    lay.addLayout(form)
+    lay.addWidget(note)
+    lay.addStretch(1)
+    return page

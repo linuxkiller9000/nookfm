@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
@@ -9,6 +11,7 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
     QFormLayout,
+    QFrame,
     QGroupBox,
     QHBoxLayout,
     QLabel,
@@ -16,6 +19,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QListWidget,
     QListWidgetItem,
+    QMessageBox,
     QPushButton,
     QScrollArea,
     QStackedWidget,
@@ -33,6 +37,7 @@ from nookfm.settings.pages.core_pages import (
 )
 from nookfm.settings.pages.feature_pages import (
     build_conversion_page,
+    build_git_page,
     build_operations_page,
     build_search_page,
     build_zoxide_page,
@@ -44,6 +49,36 @@ from nookfm.settings.pages.system_pages import (
 )
 from nookfm.settings.search import SettingSearchRecord, filter_setting_records
 from nookfm.ui.qt_safety import clear_focus_safely, is_qt_valid, mark_alive, mark_destroyed
+
+
+PAGE_DESCRIPTIONS: dict[str, str] = {
+    "General": "How NookFM starts, what it reopens, and the language and date formats it speaks.",
+    "Appearance": "Theme, colour, type scale, density and the top bar. Everything visual starts here.",
+    "Files & Folders": "Columns, thumbnails, hidden files, sorting and per-folder memory.",
+    "Sidebars": "What the left navigation and the right side panel show, and how wide they are.",
+    "Search (s-search)": "Default scope, filters and result limits for the search drawer.",
+    "Conversion (ffc)": "Defaults for converting files: formats, quality, output folder and collisions.",
+    "Operations": "Copy, move, delete, undo and how name clashes are handled.",
+    "Git": "Status marks, the branch line and the diff view.",
+    "Zoxide": "Jump-to-folder behaviour through zoxide.",
+    "Plugins": "Installed plugins and the folders NookFM loads them from.",
+    "Keyboard": "Every shortcut, with conflict checks and a reset.",
+    "Advanced": "Diagnostics, logging and the escape hatches.",
+}
+
+PAGE_KEY_PREFIXES: dict[str, tuple[str, ...]] = {
+    "General": ("general",),
+    "Appearance": ("appearance",),
+    "Files & Folders": ("files",),
+    "Sidebars": ("sidebars",),
+    "Search (s-search)": ("search",),
+    "Conversion (ffc)": ("conversion",),
+    "Operations": ("operations",),
+    "Git": ("git",),
+    "Zoxide": ("zoxide",),
+    "Keyboard": ("shortcuts",),
+    "Advanced": ("advanced",),
+}
 
 
 class SettingsWindow(QDialog):
@@ -60,9 +95,16 @@ class SettingsWindow(QDialog):
         root.setSpacing(8)
 
         # Top Search Bar
+        title_row = QHBoxLayout()
+        title_lbl = QLabel("Settings")
+        title_lbl.setObjectName("PageTitle")
+        title_row.addWidget(title_lbl)
+        title_row.addStretch(1)
+        root.addLayout(title_row)
+
         search_row = QHBoxLayout()
-        search_lbl = QLabel("Search Settings:")
-        search_lbl.setObjectName("SecondaryLabel")
+        search_lbl = QLabel("Search")
+        search_lbl.setObjectName("MutedLabel")
         self._search_edit = QLineEdit()
         self._search_edit.setPlaceholderText("Search settings (e.g. layout, zen, top bar, hover, click, ffmpeg, shortcut)...")
         self._search_edit.setClearButtonEnabled(True)
@@ -77,7 +119,8 @@ class SettingsWindow(QDialog):
         root.addLayout(body, 1)
 
         self._nav = QListWidget()
-        self._nav.setFixedWidth(200)
+        self._nav.setObjectName("SettingsNav")
+        self._nav.setFixedWidth(210)
         self._stack = QStackedWidget()
         body.addWidget(self._nav)
         body.addWidget(self._stack, 1)
@@ -94,6 +137,7 @@ class SettingsWindow(QDialog):
             ("Search (s-search)", build_search_page),
             ("Conversion (ffc)", build_conversion_page),
             ("Operations", build_operations_page),
+            ("Git", build_git_page),
             ("Zoxide", build_zoxide_page),
             ("Plugins", build_plugins_page),
             ("Keyboard", build_keyboard_page),
@@ -134,6 +178,15 @@ class SettingsWindow(QDialog):
         sc_find.activated.connect(self._focus_search)
 
         footer = QHBoxLayout()
+        self._btn_reset_page = QPushButton("Restore This Page")
+        self._btn_reset_page.setObjectName("GhostButton")
+        self._btn_reset_page.setToolTip("Put every setting on this page back to its default")
+        self._btn_reset_page.clicked.connect(self._reset_current_page)
+        self._btn_reset_all = QPushButton("Restore Everything")
+        self._btn_reset_all.setObjectName("GhostButton")
+        self._btn_reset_all.clicked.connect(self._reset_all_settings)
+        footer.addWidget(self._btn_reset_page)
+        footer.addWidget(self._btn_reset_all)
         footer.addStretch(1)
         btn_close = QPushButton("Close")
         btn_close.setObjectName("PrimaryButton")
@@ -145,11 +198,80 @@ class SettingsWindow(QDialog):
         self._search_edit.setFocus()
         self._search_edit.selectAll()
 
+    def _reset_keys(self, prefixes: tuple[str, ...]) -> int:
+        """Set every matching key back to its shipped default; returns how many."""
+        from nookfm.core.config import default_config
+
+        defaults = default_config()
+        flat: dict[str, Any] = {}
+
+        def walk(node: Any, path: str) -> None:
+            if isinstance(node, dict):
+                for k, v in node.items():
+                    walk(v, f"{path}.{k}" if path else str(k))
+            else:
+                flat[path] = node
+
+        walk(defaults, "")
+        changed = 0
+        for key, value in flat.items():
+            if not any(key == p or key.startswith(p + ".") or key.startswith(p) for p in prefixes):
+                continue
+            if self._core.config.get(key) != value:
+                self._core.config.set(key, value)
+                changed += 1
+        return changed
+
+    def _current_title(self) -> str:
+        row = self._nav.currentRow()
+        if 0 <= row < len(self._category_titles):
+            return self._category_titles[row]
+        return ""
+
+    def _reset_current_page(self) -> None:
+        title = self._current_title()
+        prefixes = PAGE_KEY_PREFIXES.get(title, ())
+        if not prefixes:
+            QMessageBox.information(self, "Restore This Page", "This page has nothing to restore.")
+            return
+        changed = self._reset_keys(tuple(prefixes))
+        QMessageBox.information(
+            self,
+            "Restore This Page",
+            f"Restored {changed} setting(s) on {title}. Reopen Settings to see every value refreshed.",
+        )
+
+    def _reset_all_settings(self) -> None:
+        ans = QMessageBox.question(
+            self, "Restore Everything", "Reset every NookFM setting to its default?"
+        )
+        if ans != QMessageBox.StandardButton.Yes:
+            return
+        self._core.config.reset_to_defaults()
+        QMessageBox.information(self, "Restore Everything", "All settings are back to their defaults.")
+
     def _add_page(self, title: str, widget: QWidget) -> None:
         cat_idx = len(self._scroll_pages)
+        host = QWidget()
+        host_lay = QVBoxLayout(host)
+        host_lay.setContentsMargins(14, 12, 14, 12)
+        host_lay.setSpacing(10)
+
+        heading = QLabel(title)
+        heading.setObjectName("PageTitle")
+        host_lay.addWidget(heading)
+        description = PAGE_DESCRIPTIONS.get(title)
+        if description:
+            sub = QLabel(description)
+            sub.setObjectName("MutedLabel")
+            sub.setWordWrap(True)
+            host_lay.addWidget(sub)
+        host_lay.addWidget(widget, 1)
+
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
-        scroll.setWidget(widget)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setWidget(host)
         self._scroll_pages.append(scroll)
         self._category_titles.append(title)
         self._nav.addItem(title)

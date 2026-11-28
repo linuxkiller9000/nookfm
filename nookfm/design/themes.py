@@ -387,6 +387,36 @@ QFrame#StatusBarFrame {{
     min-height: 26px;
 }}
 
+QLabel#PageTitle {{
+    font-size: {t.size_lg}pt;
+    font-weight: 700;
+    color: {c.text_primary};
+}}
+
+QListWidget#SettingsNav {{
+    background-color: {c.bg_sidebar};
+    border: 1px solid {c.border_subtle};
+    border-radius: {r.md}px;
+    padding: 6px;
+    outline: none;
+}}
+
+QListWidget#SettingsNav::item {{
+    padding: 7px 10px;
+    border-radius: {r.sm}px;
+    color: {c.text_secondary};
+}}
+
+QListWidget#SettingsNav::item:hover {{
+    background-color: {c.bg_hover};
+    color: {c.text_primary};
+}}
+
+QListWidget#SettingsNav::item:selected {{
+    background-color: {c.accent_subtle};
+    color: {c.accent};
+}}
+
 QTextBrowser#ChangesView {{
     background-color: {c.bg_surface};
     border: none;

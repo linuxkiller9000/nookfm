@@ -305,7 +305,8 @@ class InspectorSidebar(QFrame):
         self._changes_view.setHtml("<div style='color:#94a3b8; padding:8px;'>Select a file to see its git changes.</div>")
 
         self.tabs.addTab(overview_scroll, "Overview")
-        self.tabs.addTab(self._changes_view, "Changes")
+        if bool(core.config.get("git.diff_in_panel", True)):
+            self.tabs.addTab(self._changes_view, "Changes")
         self.tabs.addTab(self.activity_panel, "Activity")
         self.tabs.addTab(self.history_panel, "History")
 
@@ -343,7 +344,9 @@ class InspectorSidebar(QFrame):
             )
             return
         self._changes_view.setHtml("<div style='color:#94a3b8; padding:8px;'>Reading git diff...</div>")
-        future = self._core.git.diff_async(None, entry.path)
+        future = self._core.git.diff_async(
+            None, entry.path, False, int(self._core.config.get("git.diff_context", 3))
+        )
         future.add_done_callback(
             lambda fut: safe_emit(self, self._git_diff_ready, str(fut.result()) if not fut.exception() else "")
             if seq == self._git_seq

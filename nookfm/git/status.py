@@ -207,8 +207,10 @@ class GitStatusService:
 
         return self._pool.submit(work)
 
-    def diff_async(self, root: Optional[Path], path: Path, staged: bool = False) -> Future:
-        return self._pool.submit(diff_text, root, path, staged)
+    def diff_async(
+        self, root: Optional[Path], path: Path, staged: bool = False, context: int = 3
+    ) -> Future:
+        return self._pool.submit(diff_text, root, path, staged, context)
 
     def shutdown(self) -> None:
         self._pool.shutdown(wait=False)

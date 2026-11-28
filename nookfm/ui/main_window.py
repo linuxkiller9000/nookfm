@@ -1378,7 +1378,8 @@ class MainWindow(QMainWindow):
     def _on_git_status(self, status) -> None:
         self._git_status = status
         files = {}
-        if status is not None and getattr(status, "is_repo", False):
+        show_badges = bool(self._core.config.get("git.show_badges", True))
+        if show_badges and status is not None and getattr(status, "is_repo", False):
             files = {str(p): st for p, st in status.files.items()}
         for pane in (self._primary_pane, self._secondary_pane):
             try:
@@ -1386,7 +1387,8 @@ class MainWindow(QMainWindow):
             except Exception:  # noqa: BLE001 - badges are decoration, never fatal
                 pass
         parts = []
-        if status is not None and getattr(status, "is_repo", False) and status.summary():
+        show_branch = bool(self._core.config.get("git.show_branch", True))
+        if show_branch and status is not None and getattr(status, "is_repo", False) and status.summary():
             parts.append(status.summary())
         if getattr(self, "_free_space_text", ""):
             parts.append(self._free_space_text)
