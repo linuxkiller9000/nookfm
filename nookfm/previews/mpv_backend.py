@@ -282,6 +282,13 @@ class MpvIpcClient:
     def set_speed(self, speed: float) -> None:
         self._send_cmd("set_property", "speed", max(0.25, min(4.0, float(speed))))
 
+    def command(self, *args: Any) -> Any:
+        """Send a raw mpv command (used for subtitles, loop and other properties)."""
+        if self._sock is None:
+            return None
+        self._send_cmd(*args)
+        return True
+
     def release(self) -> None:
         self._stop_flag.set()
         if self._sock is not None:
@@ -445,6 +452,15 @@ class LibMpvClient:
     def set_speed(self, speed: float) -> None:
         if self._player is not None:
             self._player.speed = max(0.25, min(4.0, float(speed)))
+
+    def command(self, *args: Any) -> Any:
+        """Send a raw mpv command through python-mpv (subtitles, loop and friends)."""
+        if self._player is None:
+            return None
+        try:
+            return self._player.command(*args)
+        except Exception:
+            return None
 
     def release(self) -> None:
         if self._player is not None:

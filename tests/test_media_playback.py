@@ -77,7 +77,7 @@ class TestMediaSettings(unittest.TestCase):
         self.assertEqual(int(self.core.config.get("media.volume", 0)), 42)
         combo = page.findChildren(QComboBox)
         self.assertTrue(combo)
-        combo[0].setCurrentIndex(1)
+        combo[0].setCurrentIndex(combo[0].findData("external"))
         self.assertEqual(str(self.core.config.get("media.video_backend", "")), "external")
         combo[0].setCurrentIndex(0)
 
@@ -99,7 +99,8 @@ class TestPlayerWiring(unittest.TestCase):
         p.apply_prefs(volume=30, loop=True, muted=True, backend="external")
         self.assertEqual(p._vol_slider.value(), 30)
         self.assertTrue(p._btn_loop.isChecked())
-        self.assertEqual(p._btn_mute.text(), glyph("mute", "Mute"))
+        # Either the pack icon or the word, depending on which icon themes are installed.
+        self.assertTrue(p._btn_mute.text() == glyph("mute", "Mute") or not p._btn_mute.icon().isNull())
         self.assertEqual(p._pref_backend, "external")
 
     def test_keyboard_seek_and_volume(self) -> None:

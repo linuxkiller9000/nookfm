@@ -258,6 +258,9 @@ class QuickPreviewDialog(QDialog):
                 volume=int(self._core.config.get("media.volume", 75) or 0),
                 muted=bool(self._core.config.get("media.muted", False)),
                 backend=str(self._core.config.get("media.video_backend", "auto") or "auto"),
+                subtitles=bool(self._core.config.get("media.subtitles_auto", True)),
+                play_siblings=bool(self._core.config.get("media.play_siblings", True)),
+                speed=float(self._core.config.get("media.default_speed", 1.0) or 1.0),
             )
             player.load_media(
                 data.path,

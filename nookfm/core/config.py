@@ -227,7 +227,11 @@ def default_config() -> dict[str, Any]:
             "volume": 75,
             "muted": False,
             "loop": False,
-            "video_backend": "auto",  # "auto" (QtMultimedia in-app) or "external" (system player)
+            "video_backend": "auto",  # "auto" (mpv when installed), "mpv", "qt", "external"
+            "prefer_mpv": True,  # use mpv for live playback when it is installed
+            "subtitles_auto": True,  # load a subtitle file found beside the media
+            "play_siblings": True,  # previous/next walk the other media in the folder
+            "default_speed": 1.0,
         },
         "conversion": {
             "default_output_dir": "",  # empty = same as source

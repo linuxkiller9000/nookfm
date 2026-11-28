@@ -24,6 +24,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from nookfm.previews.media_engine import (
+    MpvPlayback,
+    find_subtitles,
+    is_video_path,
+    resolve_backend,
+    sibling_media,
+)
 from nookfm.previews.thumbnails import ThumbnailCache, detect_ffmpeg_hwaccel
 from nookfm.previews.video import inspect_media
 from nookfm.ui.qt_safety import is_qt_valid, mark_alive, mark_destroyed, safe_emit
@@ -60,6 +67,8 @@ class SideViewMediaPlayer(QFrame):
     _frame_ready_sig = Signal(int, float, object)     # token, pos_sec, Optional[Path]
     _storyboard_ready_sig = Signal(int, object, float)  # token, list[(sec, Path)], duration_sec
     _err_sig = Signal(str)
+    _mpv_pos_sig = Signal(float, float)               # position_sec, duration_sec
+    _mpv_state_sig = Signal(bool)                     # playing
 
     def __init__(self, compact: bool = True, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -81,6 +90,13 @@ class SideViewMediaPlayer(QFrame):
         self._pref_volume = 75
         self._pref_muted = False
         self._pref_backend = "auto"
+        self._pref_subtitles = True
+        self._pref_play_siblings = True
+        self._pref_speed = 1.0
+        self._mpv: Optional[MpvPlayback] = None
+        self._subtitles: list[Path] = []
+        self._siblings: list[Path] = []
+        self._sub_idx = 0
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.destroyed.connect(self._on_destroyed)
 
@@ -100,6 +116,8 @@ class SideViewMediaPlayer(QFrame):
         self._frame_ready_sig.connect(self._on_frame_ready)
         self._storyboard_ready_sig.connect(self._on_storyboard_ready)
         self._err_sig.connect(self._on_backend_error)
+        self._mpv_pos_sig.connect(self._on_mpv_position)
+        self._mpv_state_sig.connect(self._on_mpv_state)
 
         # Debounced seek extraction timer (prevents spawning multiple ffmpeg processes while dragging)
         self._seek_debounce = QTimer(self)
@@ -225,7 +243,21 @@ class SideViewMediaPlayer(QFrame):
         self._btn_full.setToolTip("Fullscreen (F, Esc to leave)")
         self._btn_full.clicked.connect(self.toggle_fullscreen)
 
+        self._btn_prev = QPushButton(glyph("prev", "Prev"))
+        _set_symbol(self._btn_prev, "prev", glyph("prev", "Prev"))
+        self._btn_prev.setObjectName("GhostButton")
+        self._btn_prev.setToolTip("Play the previous file in this folder")
+        self._btn_prev.clicked.connect(lambda: self.play_sibling(-1))
+
+        self._btn_next = QPushButton(glyph("next", "Next"))
+        _set_symbol(self._btn_next, "next", glyph("next", "Next"))
+        self._btn_next.setObjectName("GhostButton")
+        self._btn_next.setToolTip("Play the next file in this folder")
+        self._btn_next.clicked.connect(lambda: self.play_sibling(1))
+
+        ctrl_row.addWidget(self._btn_prev)
         ctrl_row.addWidget(self._btn_play)
+        ctrl_row.addWidget(self._btn_next)
         ctrl_row.addWidget(self._btn_stop)
         ctrl_row.addWidget(self._btn_loop)
         ctrl_row.addWidget(self._speed_combo)
@@ -234,7 +266,13 @@ class SideViewMediaPlayer(QFrame):
         # Volume and fullscreen sit on their own row so text labels never squeeze.
         ctrl_row2 = QHBoxLayout()
         ctrl_row2.setSpacing(4)
+        self._btn_subs = QPushButton("CC")
+        self._btn_subs.setObjectName("GhostButton")
+        self._btn_subs.setToolTip("Subtitles found next to this file (needs mpv to show)")
+        self._btn_subs.clicked.connect(self.cycle_subtitles)
+
         ctrl_row2.addWidget(self._btn_mute)
+        ctrl_row2.addWidget(self._btn_subs)
         ctrl_row2.addWidget(self._vol_slider, 1)
         ctrl_row2.addWidget(self._btn_full)
 
@@ -243,7 +281,8 @@ class SideViewMediaPlayer(QFrame):
         ctrl_box.addLayout(ctrl_row)
         ctrl_box.addLayout(ctrl_row2)
         lay.addLayout(ctrl_box)
-        for _btn in (self._btn_play, self._btn_stop, self._btn_loop, self._btn_mute, self._btn_full):
+        for _btn in (self._btn_prev, self._btn_play, self._btn_next, self._btn_stop,
+                     self._btn_loop, self._btn_mute, self._btn_subs, self._btn_full):
             self._fit_button(_btn)
         self._set_play_label(False)
 
@@ -274,6 +313,9 @@ class SideViewMediaPlayer(QFrame):
         volume: Optional[int] = None,
         muted: Optional[bool] = None,
         backend: Optional[str] = None,
+        subtitles: Optional[bool] = None,
+        play_siblings: Optional[bool] = None,
+        speed: Optional[float] = None,
     ) -> None:
         """Apply playback settings (media.* in the config) to this player."""
         if autoplay is not None:
@@ -302,8 +344,20 @@ class SideViewMediaPlayer(QFrame):
                 self._qt_audio.setMuted(self._muted)
         if backend is not None:
             self._pref_backend = str(backend or "auto")
+        if subtitles is not None:
+            self._pref_subtitles = bool(subtitles)
+        if play_siblings is not None:
+            self._pref_play_siblings = bool(play_siblings)
+            self._update_sibling_buttons()
+        if speed is not None:
+            self._pref_speed = max(0.25, min(4.0, float(speed)))
+            text = f"{self._pref_speed:.2f}".rstrip("0").rstrip(".") + "x"
+            if text in [self._speed_combo.itemText(i) for i in range(self._speed_combo.count())]:
+                self._speed_combo.setCurrentText(text)
 
     def _apply_loop_to_player(self) -> None:
+        if self._mpv is not None:
+            self._mpv.set_loop(self._pref_loop)
         if self._qt_player is None:
             return
         try:
@@ -501,11 +555,24 @@ class SideViewMediaPlayer(QFrame):
         self._current_pos_ms = 0
         self._status_lbl.hide()
         self._strip_host.hide()
+        self._subtitles = find_subtitles(path)
+        self._sub_idx = 0
+        self._siblings = sibling_media(path) if self._pref_play_siblings else [path]
+        self._update_sibling_buttons()
+        self._update_subtitle_button()
+        if self._mpv is not None and not self._mpv.is_loaded(path):
+            self._mpv.stop()
 
         caps = detect_ffmpeg_hwaccel()
         hw_tag = caps.preferred_hwaccel if caps.has_ffmpeg else "static"
         self._label_locked = False
-        self._backend_lbl.setText(f"ffmpeg ({hw_tag}) · thumbnails")
+        engine = resolve_backend(self._pref_backend)
+        if engine == "mpv":
+            self._backend_lbl.setText(f"mpv ready · ffmpeg ({hw_tag}) thumbnails")
+        elif engine == "external":
+            self._backend_lbl.setText("external player")
+        else:
+            self._backend_lbl.setText(f"ffmpeg ({hw_tag}) · thumbnails")
 
         self._duration_sec = max(0.0, float(duration_sec))
         self._duration_ms = int(self._duration_sec * 1000)
@@ -688,6 +755,14 @@ class SideViewMediaPlayer(QFrame):
             if self._pref_backend == "external":
                 self._launch_external_player()
                 return
+            if resolve_backend(self._pref_backend) == "mpv":
+                if self._mpv is not None and self._mpv.is_loaded(self._current_path):
+                    playing = self._mpv.toggle_paused()
+                    self._playing = playing
+                    self._set_play_label(playing)
+                    return
+                if self._start_mpv(with_video=True):
+                    return
             if self._init_qt_media(with_video=True) and self._qt_player is not None:
                 from PySide6.QtMultimedia import QMediaPlayer
 
@@ -719,6 +794,14 @@ class SideViewMediaPlayer(QFrame):
             return
 
         # Audio file lightweight playback
+        if resolve_backend(self._pref_backend) == "mpv":
+            if self._mpv is not None and self._mpv.is_loaded(self._current_path):
+                playing = self._mpv.toggle_paused()
+                self._playing = playing
+                self._set_play_label(playing)
+                return
+            if self._start_mpv(with_video=False):
+                return
         if self._init_qt_audio_only() and self._qt_player is not None:
             from PySide6.QtMultimedia import QMediaPlayer
 
@@ -731,10 +814,159 @@ class SideViewMediaPlayer(QFrame):
             else:
                 self._qt_player.play()
 
+    def _current_speed(self) -> float:
+        try:
+            return float(self._speed_combo.currentText().rstrip("x"))
+        except ValueError:
+            return self._pref_speed or 1.0
+
+    def _ensure_mpv(self, with_video: bool) -> Optional[MpvPlayback]:
+        """One mpv engine per player, rebuilt when it has to switch to a video surface."""
+        if self._mpv is not None:
+            if self._mpv.video_mode == bool(with_video) or not with_video:
+                return self._mpv
+            self._mpv.release()
+            self._mpv = None
+        win_id: Optional[int] = None
+        if with_video:
+            widget = self._ensure_video_widget()
+            if widget is not None:
+                try:
+                    win_id = int(widget.winId())
+                except Exception:
+                    win_id = None
+        self._mpv = MpvPlayback(
+            win_id=win_id,
+            on_position=lambda pos, dur: safe_emit(self, self._mpv_pos_sig, float(pos), float(dur)),
+            on_state=lambda playing: safe_emit(self, self._mpv_state_sig, bool(playing)),
+            on_error=lambda msg: safe_emit(self, self._err_sig, str(msg)),
+        )
+        return self._mpv
+
+    def _start_mpv(self, with_video: bool) -> bool:
+        """Play through mpv; False means the caller should fall back to QtMultimedia."""
+        if self._current_path is None:
+            return False
+        engine = self._ensure_mpv(with_video)
+        if engine is None or not engine.available:
+            return False
+        subs = self._subtitles if self._pref_subtitles else []
+        ok = engine.load(
+            self._current_path,
+            is_video=with_video,
+            start_paused=True,
+            subtitles=subs,
+            loop=self._pref_loop,
+            volume=self._vol_slider.value(),
+            muted=self._muted,
+            speed=self._current_speed(),
+        )
+        if not ok:
+            return False
+        self._backend_lbl.setText(f"in-app player · {engine.kind}")
+        self._label_locked = True
+        if with_video and self._video_widget is not None:
+            self._video_widget.show()
+            self._frame_lbl.hide()
+            self._strip_host.hide()
+        engine.set_paused(False)
+        self._playing = True
+        self._set_play_label(True)
+        if subs:
+            self._status_lbl.setText(f"Playing with {engine.kind} · {len(subs)} subtitle file(s) loaded")
+            self._status_lbl.show()
+        return True
+
+    def play_sibling(self, delta: int) -> None:
+        """Step to the previous (-1) or next (+1) playable file in this folder."""
+        if self._current_path is None or len(self._siblings) < 2:
+            return
+        try:
+            idx = self._siblings.index(self._current_path)
+        except ValueError:
+            idx = 0
+        self.open_sibling(self._siblings[(idx + delta) % len(self._siblings)])
+
+    def open_sibling(self, path: Path) -> None:
+        """Load another file into this same player and keep playing if it was playing."""
+        was_playing = bool(self._playing)
+        duration = 0.0
+        try:
+            info = inspect_media(path)
+            duration = float(info.get("duration_seconds", 0.0) or 0.0)
+        except Exception:
+            duration = 0.0
+        self.load_media(
+            path,
+            is_video=is_video_path(path),
+            duration_sec=duration,
+            thumbnails=self._thumbnails,
+        )
+        if was_playing or self._pref_autoplay:
+            self.toggle_play()
+
+    def cycle_subtitles(self) -> None:
+        """Off, then each subtitle file found beside the media, then off again."""
+        if not self._subtitles:
+            self._status_lbl.setText("No subtitles next to this file (.srt, .vtt, .ass).")
+            self._status_lbl.show()
+            return
+        if self._mpv is None:
+            self._status_lbl.setText("Subtitles need mpv. Choose mpv under Media playback in Settings.")
+            self._status_lbl.show()
+            return
+        self._sub_idx = (self._sub_idx + 1) % (len(self._subtitles) + 1)
+        self._mpv.clear_subtitles()
+        if self._sub_idx == 0:
+            self._status_lbl.setText("Subtitles off")
+        else:
+            sub_path = self._subtitles[self._sub_idx - 1]
+            self._mpv.add_subtitles([sub_path])
+            self._status_lbl.setText(f"Subtitles: {sub_path.name}")
+        self._status_lbl.show()
+        self._update_subtitle_button()
+
+    def _update_sibling_buttons(self) -> None:
+        can_step = self._pref_play_siblings and len(self._siblings) > 1
+        for btn in (getattr(self, "_btn_prev", None), getattr(self, "_btn_next", None)):
+            if btn is not None:
+                btn.setEnabled(bool(can_step))
+
+    def _update_subtitle_button(self) -> None:
+        btn = getattr(self, "_btn_subs", None)
+        if btn is None:
+            return
+        count = len(self._subtitles)
+        btn.setText("CC" if not count else f"CC {count}")
+        btn.setEnabled(count > 0)
+        btn.setToolTip(
+            f"{count} subtitle file(s) beside this media" if count
+            else "No subtitle file beside this media"
+        )
+
+    def _on_mpv_position(self, pos_sec: float, dur_sec: float) -> None:
+        if dur_sec > 0:
+            dur_ms = int(dur_sec * 1000)
+            if dur_ms != self._duration_ms:
+                self._duration_ms = dur_ms
+                self._duration_sec = dur_sec
+                self._seek_slider.setRange(0, dur_ms)
+        if not self._seeking:
+            pos_ms = int(max(0.0, pos_sec) * 1000)
+            self._current_pos_ms = pos_ms
+            self._seek_slider.setValue(min(pos_ms, self._seek_slider.maximum()))
+            self._time_lbl.setText(f"{_format_ms(pos_ms)} / {_format_ms(self._duration_ms)}")
+
+    def _on_mpv_state(self, playing: bool) -> None:
+        self._playing = bool(playing)
+        self._set_play_label(self._playing)
+
     def stop_playback(self) -> None:
         self._playing = False
         self._cycle_timer.stop()
         self._set_play_label(False)
+        if self._mpv is not None:
+            self._mpv.stop()
         if self._qt_player is not None:
             try:
                 self._qt_player.stop()
@@ -785,6 +1017,14 @@ class SideViewMediaPlayer(QFrame):
         except Exception:
             pass
         self._playing = False
+        if self._mpv is not None:
+            try:
+                self._mpv.stop()
+            except Exception:
+                pass
+            if release_audio:
+                self._mpv.release()
+                self._mpv = None
         if release_audio:
             self._release_qt_audio()
         elif self._qt_player is not None:
@@ -807,12 +1047,16 @@ class SideViewMediaPlayer(QFrame):
 
     def _toggle_mute(self) -> None:
         self._muted = not self._muted
+        if self._mpv is not None:
+            self._mpv.set_muted(self._muted)
         if self._qt_audio is not None:
             self._qt_audio.setMuted(self._muted)
         self._btn_mute.setText(glyph("mute", "Mute") if self._muted else glyph("volume", "Vol"))
         self._fit_button(self._btn_mute)
 
     def _on_volume_changed(self, value: int) -> None:
+        if self._mpv is not None:
+            self._mpv.set_volume(value)
         if self._qt_audio is not None:
             self._qt_audio.setVolume(max(0.0, min(1.0, value / 100.0)))
         if value == 0 and not self._muted:
@@ -835,6 +1079,8 @@ class SideViewMediaPlayer(QFrame):
         except ValueError:
             speed = 1.0
         self._update_cycle_interval()
+        if self._mpv is not None:
+            self._mpv.set_speed(speed)
         if self._qt_player is not None:
             self._qt_player.setPlaybackRate(speed)
 
@@ -850,7 +1096,10 @@ class SideViewMediaPlayer(QFrame):
         self._seeking = False
         pos_ms = self._seek_slider.value()
         self._current_pos_ms = pos_ms
-        if self._qt_player is not None:
+        if self._mpv is not None:
+            self._seek_debounce.stop()
+            self._mpv.seek(pos_ms / 1000.0)
+        elif self._qt_player is not None:
             self._seek_debounce.stop()
             self._qt_player.setPosition(pos_ms)
         elif self._is_video:

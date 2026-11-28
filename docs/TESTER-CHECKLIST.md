@@ -153,6 +153,18 @@ This file is updated as each feature lands, so it is incomplete until the queue 
 - [ ] Press Ctrl+` again, or the × on the panel. Expected: it hides and the shell is closed.
 - [ ] Settings > Files & Folders > Embedded Terminal: switch the panel off, then press Ctrl+`. Expected: a toast says it is switched off instead of opening.
 
+## Media player
+
+- [ ] Open a folder with videos, click one, and press Play. Expected: the header line under the title names the player in use ("in-app player · mpv" on a machine with mpv, "QtMultimedia" without), and the video plays inside the preview.
+- [ ] Press Next, then Prev. Expected: the player moves to the next and previous video or song in the same folder, wrapping around at the ends, and keeps playing.
+- [ ] Drop two subtitle files beside a video (movie.srt, movie.en.srt) and play it with mpv. Expected: the CC button reads "CC 2", and pressing it cycles off, first file, second file, off, with the name shown under the frame.
+- [ ] Change the speed box to 1.5x, then press Loop. Expected: playback speeds up, and at the end it starts again instead of stopping.
+- [ ] Press Stop, then drag the seek bar. Expected: playback stops, and dragging seeks (mpv seeks live, QtMultimedia seeks on release).
+- [ ] Settings > Media playback: set Video playback to "System player", play a video. Expected: the ↗ Open Player path is used instead of the in-app player.
+- [ ] Settings > Media playback: switch "Load a subtitle file found beside the video" off and play a video with a subtitle. Expected: CC shows no count and nothing is loaded.
+- [ ] Settings > Media playback: switch "Previous / Next buttons walk the other media in the folder" off. Expected: Prev and Next are greyed out.
+- [ ] Read the grey line under the backend box. Expected: it says what this machine will actually do ("Playing inside NookFM with mpv" or "no mpv found on this machine").
+
 ## Known gaps at this stage
 
-Group-by, the Open With redesign, sidebar customization, the media player upgrade, the Git manager, document conversion, network browsing and packaging are still to come. The keyboard shortcuts manager, the Git manager, link-file previews, the upgraded media player, Open With redesign, sidebar customization, the music bar, the bulk toolkit, document conversion and the UX polish pass are not built yet. They get their own checklist lines as they land.
+Still to come: the Git/GitHub manager, document conversion, network browsing and the paru PKGBUILD with a local AUR-style repo. Everything above this line has landed on the branch and gets tested in one pass.

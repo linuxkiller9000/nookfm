@@ -6,6 +6,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
+    QDoubleSpinBox,
     QFileDialog,
     QFormLayout,
     QHBoxLayout,
@@ -20,6 +21,7 @@ from PySide6.QtWidgets import (
 )
 
 from nookfm.core.application import NookCoreApp
+from nookfm.previews.media_engine import backend_note
 
 
 def build_search_page(core: NookCoreApp, parent: QWidget) -> QWidget:
@@ -355,19 +357,40 @@ def build_media_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     form.addRow("Volume:", vol)
 
     backend = QComboBox()
-    backend.addItem("In-app player (QtMultimedia)", "auto")
+    backend.addItem("Automatic (mpv when installed)", "auto")
+    backend.addItem("mpv (more formats, subtitles)", "mpv")
+    backend.addItem("QtMultimedia (built into the app)", "qt")
     backend.addItem("System player (external window)", "external")
     current = str(core.config.get("media.video_backend", "auto") or "auto")
     backend.setCurrentIndex(max(0, backend.findData(current)))
-    backend.currentIndexChanged.connect(
-        lambda _i, b=backend: core.config.set("media.video_backend", str(b.currentData()))
-    )
     form.addRow("Video playback:", backend)
 
-    note = QLabel(
-        "Playback uses QtMultimedia, which is part of the Qt build NookFM already ships with. "
-        "If a codec is missing, the preview says so and the ↗ Open Player button hands the file to the system player."
-    )
+    add_check("media.subtitles_auto", "Load a subtitle file found beside the video", True)
+    add_check("media.play_siblings", "Previous / Next buttons walk the other media in the folder", True)
+
+    speed = QDoubleSpinBox()
+    speed.setRange(0.25, 4.0)
+    speed.setSingleStep(0.25)
+    speed.setDecimals(2)
+    speed.setSuffix(" x")
+    speed.setValue(float(core.config.get("media.default_speed", 1.0) or 1.0))
+    speed.valueChanged.connect(lambda v: core.config.set("media.default_speed", float(v)))
+    form.addRow("Playback speed:", speed)
+
+    note = QLabel("")
+    note.setObjectName("MutedLabel")
+    note.setWordWrap(True)
+
+    def _refresh_note() -> None:
+        pref = str(core.config.get("media.video_backend", "auto") or "auto")
+        note.setText(backend_note(pref) + " If a codec is missing, the preview says so and the ↗ Open Player button hands the file to the system player.")
+
+    def _on_backend(_index: int, combo: QComboBox = backend) -> None:
+        core.config.set("media.video_backend", str(combo.currentData()))
+        _refresh_note()
+
+    backend.currentIndexChanged.connect(_on_backend)
+    _refresh_note()
     note.setObjectName("MutedLabel")
     note.setWordWrap(True)
 
