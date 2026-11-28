@@ -459,6 +459,7 @@ class MainWindow(QMainWindow):
             "shortcut_overlay": self.show_shortcuts_overlay,
             "command_palette": self.show_command_palette,
             "toggle_terminal": self.toggle_terminal_panel,
+            "git_manager": self.open_git_manager,
         }
         if self._shortcut_manager is None:
             GlobalShortcutManager, _ = create_global_shortcut_manager_qt()
@@ -476,6 +477,19 @@ class MainWindow(QMainWindow):
         self.terminal_panel.apply_settings()
         self.terminal_panel.show()
         self.terminal_panel.open_in(self.current_dir())
+
+    def open_git_manager(self) -> None:
+        """Ctrl+Shift+G: changes, history and branches for the repository here."""
+        from nookfm.git.status import git_available
+        from nookfm.ui.dialogs.git_manager import GitManagerDialog
+
+        if not git_available():
+            self.toast.show_message("git is not installed, so there is nothing to manage", "warning")
+            return
+        dialog = GitManagerDialog(self._core, self.current_dir(), self)
+        dialog.repository_changed.connect(lambda path: self._refresh_git(path))
+        dialog.exec()
+        self._refresh_git(self.current_dir())
 
     def run_shortcut_action(self, action_id: str) -> bool:
         """Run a bound action by id, for the command palette and tests."""

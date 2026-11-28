@@ -213,7 +213,15 @@ class TestGitSettings(unittest.TestCase):
         defaults = default_config()["git"]
         self.assertEqual(
             defaults,
-            {"show_badges": True, "show_branch": True, "diff_in_panel": True, "diff_context": 3},
+            {
+                "show_badges": True,
+                "show_branch": True,
+                "diff_in_panel": True,
+                "diff_context": 3,
+                "log_limit": 50,
+                "confirm_discard": True,
+                "push_after_commit": False,
+            },
         )
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

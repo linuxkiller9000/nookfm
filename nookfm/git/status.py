@@ -46,6 +46,18 @@ class RepoStatus:
     branch: str = ""
     files: dict[Path, FileStatus] = field(default_factory=dict)
     error: str = ""
+    ahead: int = 0
+    behind: int = 0
+
+    @property
+    def tracking_note(self) -> str:
+        """How far the branch is from its upstream, in words."""
+        parts: list[str] = []
+        if self.ahead:
+            parts.append(f"{self.ahead} to push")
+        if self.behind:
+            parts.append(f"{self.behind} to pull")
+        return ", ".join(parts)
 
     @property
     def is_repo(self) -> bool:
@@ -114,6 +126,17 @@ def read_status(root: Optional[Path]) -> RepoStatus:
 
     status = RepoStatus(root=repo)
     for line in proc.stdout.splitlines():
+        if line.startswith("# branch.ab "):
+            parts = line.split()
+            try:
+                for part in parts[1:]:
+                    if part.startswith("+"):
+                        status.ahead = int(part[1:])
+                    elif part.startswith("-"):
+                        status.behind = int(part[1:])
+            except ValueError:
+                pass
+            continue
         if line.startswith("# branch.head "):
             head = line[len("# branch.head "):].strip()
             status.branch = "" if head == "(detached)" else head

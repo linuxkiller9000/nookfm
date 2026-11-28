@@ -54,6 +54,7 @@ DEFAULT_SHORTCUTS: dict[str, str] = {
     "shortcut_overlay": "Ctrl+/",
     "command_palette": "Ctrl+K",
     "toggle_terminal": "Ctrl+`",
+    "git_manager": "Ctrl+Shift+G",
 }
 
 
@@ -143,6 +144,9 @@ def default_config() -> dict[str, Any]:
             "show_branch": True,
             "diff_in_panel": True,
             "diff_context": 3,
+            "log_limit": 50,  # commits shown in the Git manager history
+            "confirm_discard": True,  # ask before throwing away working-tree changes
+            "push_after_commit": False,  # the Git manager pushes right after a commit
         },
         "sidebars": {
             "left_visible": True,

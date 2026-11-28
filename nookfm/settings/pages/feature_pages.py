@@ -472,8 +472,18 @@ def build_git_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     spin_ctx.valueChanged.connect(lambda v: core.config.set("git.diff_context", int(v)))
     form.addRow("Diff context lines:", spin_ctx)
 
+    add_check("git.confirm_discard", "Ask before discarding changes in the Git manager", True)
+    add_check("git.push_after_commit", "Push right after a commit from the Git manager", False)
+
+    spin_log = QSpinBox()
+    spin_log.setRange(5, 500)
+    spin_log.setValue(int(core.config.get("git.log_limit", 50) or 50))
+    spin_log.valueChanged.connect(lambda v: core.config.set("git.log_limit", int(v)))
+    form.addRow("Commits shown in history:", spin_log)
+
     note = QLabel(
-        "NookFM reads git through the git command itself, so it works with any repository and needs nothing extra installed."
+        "NookFM reads git through the git command itself, so it works with any repository and needs nothing extra installed. "
+        "Ctrl+Shift+G opens the Git manager for the folder you are in."
     )
     note.setObjectName("MutedLabel")
     note.setWordWrap(True)

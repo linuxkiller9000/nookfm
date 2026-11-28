@@ -165,6 +165,18 @@ This file is updated as each feature lands, so it is incomplete until the queue 
 - [ ] Settings > Media playback: switch "Previous / Next buttons walk the other media in the folder" off. Expected: Prev and Next are greyed out.
 - [ ] Read the grey line under the backend box. Expected: it says what this machine will actually do ("Playing inside NookFM with mpv" or "no mpv found on this machine").
 
+## Git manager
+
+- [ ] Open a folder inside a git repository and press Ctrl+Shift+G (or run "Git Manager" from Ctrl+K). Expected: a window opens titled with the repo name and branch, with a line under it counting the changes and saying whether you are ahead or behind.
+- [ ] On the Changes tab, untick one file and press Commit with a message typed. Expected: the ticked files are staged and committed, the unticked one stays behind, and the header count drops.
+- [ ] Press Stage selected, then Unstage selected. Expected: the "(staged)" / "(working tree)" note moves with the button.
+- [ ] Select a file and press Show diff. Expected: the diff window for that file opens.
+- [ ] Select a file and press Discard selected. Expected: it asks first (Settings > Git can turn that off), then the file returns to its committed state, and an untracked file is deleted.
+- [ ] History tab: click a commit. Expected: the commit message, author, date and the patch appear on the right.
+- [ ] Branches tab: type a name and press Create and switch. Expected: the header shows the new branch and the list marks it "(current)".
+- [ ] Press Pull on a branch with no upstream. Expected: it reports the problem in the status line instead of hanging on a password prompt.
+- [ ] Settings > Git: change "Commits shown in history" to 10 and reopen the manager. Expected: the history list is shorter.
+
 ## Known gaps at this stage
 
-Still to come: the Git/GitHub manager, document conversion, network browsing and the paru PKGBUILD with a local AUR-style repo. Everything above this line has landed on the branch and gets tested in one pass.
+Still to come: document conversion, network browsing and the paru PKGBUILD with a local AUR-style repo. Everything above this line has landed on the branch and gets tested in one pass.
