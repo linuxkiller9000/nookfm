@@ -270,6 +270,39 @@ def build_icons_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     font_lbl.setWordWrap(True)
     form.addRow("", font_lbl)
 
+    add_check(
+        "icons.app_icons",
+        "Show real program icons for AppImages, .desktop launchers and Windows programs",
+        True,
+    )
+    add_check("icons.use_custom_icons", "Use per-file and per-folder icons set from the context menu", True)
+
+    from nookfm.filesystem import app_icons as app_icon_tools
+
+    cache_lbl = QLabel("")
+    cache_lbl.setObjectName("MutedLabel")
+    cache_lbl.setWordWrap(True)
+
+    def _describe_cache() -> str:
+        try:
+            folder = app_icon_tools.cache_dir()
+            count = len([p for p in folder.iterdir() if p.is_file()])
+            size = sum(p.stat().st_size for p in folder.iterdir() if p.is_file())
+            return f"Extracted program icons: {count} file(s), {size / 1024:.0f} KiB in {folder}"
+        except Exception:
+            return "Extracted program icons: none"
+
+    cache_lbl.setText(_describe_cache())
+
+    def _clear_cache() -> None:
+        removed = app_icon_tools.clear_cache()
+        cache_lbl.setText(f"Removed {removed} cached icon(s). " + _describe_cache())
+
+    clear_btn = QPushButton("Clear extracted icon cache")
+    clear_btn.clicked.connect(_clear_cache)
+    form.addRow("", clear_btn)
+    form.addRow("", cache_lbl)
+
     rescan = QPushButton("Rescan pack folder")
     rescan.clicked.connect(lambda: (reload_packs(), describe()))
     form.addRow("", rescan)

@@ -80,6 +80,8 @@ ROLE_PATH = Qt.ItemDataRole.UserRole + 2
 class FileTableModel(QAbstractTableModel):
     """Lightweight model backing Grid, Detailed, Compact, and Gallery views."""
 
+    app_icon_ready = Signal(str)  # a background icon extraction finished
+
     COLUMNS = ["Name", "Size", "Type", "Modified", "Permissions", "Git"]
     GIT_COLUMN = 5
     GIT_COLORS = {
@@ -207,8 +209,57 @@ class FileTableModel(QAbstractTableModel):
         while len(self._thumb_cache) > self.MAX_MODEL_THUMBS:
             self._thumb_cache.popitem(last=False)
 
+    def _wants_app_icon(self, path: Path) -> bool:
+        if not bool(self._core.config.get("icons.app_icons", True)):
+            return False
+        name = path.name.lower()
+        suffix = path.suffix.lower()
+        return (
+            suffix == ".desktop"
+            or name.endswith(".appimage")
+            or suffix in (".exe", ".dll", ".msi", ".lnk", ".ico")
+        )
+
+    def _schedule_app_icon(self, path: Path) -> None:
+        """Extract a program icon off the UI thread, then tell the view."""
+        key = str(path)
+        pending = getattr(self, "_app_icon_pending", None)
+        if pending is None:
+            pending = self._app_icon_pending = set()
+        if key in pending:
+            return
+        pending.add(key)
+
+        def _work() -> None:
+            from nookfm.filesystem import app_icons
+
+            try:
+                app_icons.icon_for_path(path)
+            finally:
+                pending.discard(key)
+                self.app_icon_ready.emit(key)
+
+        try:
+            from nookfm.ui.qt_safety import is_qt_valid
+
+            if is_qt_valid(self):
+                from PySide6.QtCore import QThreadPool
+
+                QThreadPool.globalInstance().start(_work)
+        except Exception:
+            _work()
+
     def _icon_for(self, entry: FileEntry) -> QIcon:
         key = str(entry.path)
+        if self._wants_app_icon(entry.path):
+            from nookfm.filesystem import app_icons
+
+            cached = app_icons._existing_cached(entry.path)
+            if cached is not None:
+                program_icon = QIcon(str(cached))
+                if not program_icon.isNull():
+                    return program_icon
+            self._schedule_app_icon(entry.path)
         if bool(self._core.config.get("icons.use_custom_icons", True)):
             from nookfm.filesystem.custom_icons import get_custom_icon
 
@@ -518,6 +569,7 @@ class FileAreaWidget(QWidget):
         layout.addWidget(self._trash_banner)
 
         self.model = FileTableModel(core, self)
+        self.model.app_icon_ready.connect(self._on_app_icon_ready)
         self.model.rename_committed.connect(self.rename_committed.emit)
         self.model.rename_failed.connect(self.rename_failed.emit)
         self._stack = QStackedWidget()
@@ -1201,6 +1253,17 @@ class FileAreaWidget(QWidget):
             if not sel.isRowSelected(r, QModelIndex()):
                 new_sel.select(idx, self.model.index(r, self.model.columnCount() - 1))
         sel.select(new_sel, QItemSelectionModel.SelectionFlag.ClearAndSelect)
+
+    def _on_app_icon_ready(self, _path: str) -> None:
+        """Repaint icons once an extracted program icon lands on disk."""
+        try:
+            rows = self.model.rowCount()
+            if rows:
+                self.model.dataChanged.emit(
+                    self.model.index(0, 0), self.model.index(rows - 1, self.model.columnCount() - 1)
+                )
+        except Exception:
+            pass
 
     def _on_model_selection_changed(self) -> None:
         entries = self.selected_entries()
