@@ -285,13 +285,14 @@ class NookToolbar(QFrame):
 
         # View mode buttons (compact clear icons)
         self._view_buttons: dict[str, QToolButton] = {}
+        # Text style shows words, Nerd Font style shows matching glyphs.
         modes = [
-            ("grid", "⊞", "Grid View"),
+            ("grid", glyph("grid", "Grid"), "Grid View"),
             ("detailed", glyph("list", "List"), "Detailed List"),
-            ("compact", "≡", "Compact List"),
-            ("gallery", "▣", "Gallery View"),
-            ("column", "▥", "Column View"),
-            ("tree", "⑂", "Tree View"),
+            ("compact", glyph("menu", "Compact"), "Compact List"),
+            ("gallery", glyph("image", "Gallery"), "Gallery View"),
+            ("column", glyph("columns", "Columns"), "Column View"),
+            ("tree", glyph("tree", "Tree"), "Tree View"),
         ]
         for mode_id, glyph_text, tip in modes:
             btn = QToolButton()
