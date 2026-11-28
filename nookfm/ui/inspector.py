@@ -32,7 +32,7 @@ from PySide6.QtWidgets import (
 )
 
 from nookfm.core.application import NookCoreApp
-from nookfm.filesystem.browser import FileEntry, format_size
+from nookfm.filesystem.browser import FileEntry, format_size, human_file_type
 from nookfm.previews.manager import PreviewData
 from nookfm.tasks.manager import TaskContext
 from nookfm.ui.activity_panel import ActivityPanel
@@ -499,7 +499,7 @@ class InspectorSidebar(QFrame):
         self._btn_hash.setEnabled(not entry.is_dir)
         self._sync_custom_button_states()
         self._title_lbl.setText(self._wrap_title_text(entry.name))
-        self._sub_lbl.setText("Folder" if entry.is_dir else f"{entry.mime_type} · {format_size(entry.size)}")
+        self._sub_lbl.setText(f"{human_file_type(entry)}" if entry.is_dir else f"{human_file_type(entry)} · {format_size(entry.size)}")
 
         self._pending_inspect_entry = entry
         self._inspect_uncapped = uncapped_folder

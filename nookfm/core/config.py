@@ -101,8 +101,8 @@ def default_config() -> dict[str, Any]:
             "sort_by": "name",  # "name", "size", "type", "modified"
             "sort_ascending": True,
             "folders_first": True,
-            "default_view": "grid",  # "grid", "detailed", "compact", "gallery", "column", "tree"
-            "visible_columns": ["name", "size", "type", "modified", "permissions"],
+            "default_view": "detailed",  # "grid", "detailed", "compact", "gallery", "column", "tree"
+            "visible_columns": ["name", "size", "type", "modified"],
             "per_folder": {},
             "calculate_folder_sizes": True,
             "follow_symlinks": False,
@@ -116,17 +116,15 @@ def default_config() -> dict[str, Any]:
         },
         "sidebars": {
             "left_visible": True,
-            "left_width": 220,
-            "right_visible": True,
+            "left_width": 190,
+            "right_visible": False,
             "right_width": 290,
             "default_right_tab": "overview",  # "overview" or "activity"
             "visible_sections": [
                 "places",
                 "library",
-                "favorites",
                 "bookmarks",
                 "devices",
-                "custom",
             ],
             "collapsed_sections": [],
             "custom_shortcuts": [],

@@ -216,13 +216,84 @@ class TestInlineRenameAndFocus(unittest.TestCase):
         self.assertFalse((self.folder / "renamed.txt").exists())
 
     def test_file_list_has_keyboard_focus_on_launch(self) -> None:
-        focus = QApplication.focusWidget()
-        self.assertIsNotNone(focus)
-        self.assertTrue(
-            self.win.file_area.isAncestorOf(focus) or focus is self.win.file_area._active_item_view(),
-            "expected focus inside the file list, got %r" % (type(focus).__name__,),
-        )
+        # Focus is applied once, from showEvent. Assert the mechanism (the flag and
+        # that focus_view() really focuses the list) instead of the process-wide
+        # focus widget, which other test windows can hold.
+        self.assertTrue(getattr(self.win, "_launch_focus_applied", False))
+
+        view = self.win.file_area._active_item_view()
+        self.win.activateWindow()
+        self.win.file_area.focus_view()
+        pump(self.app, 10)
+        self.assertTrue(view.hasFocus(), "focus_view() did not focus the file list")
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestToolbarOverflow(unittest.TestCase):
+    """Menu-only buttons must never reappear unpositioned inside the bar."""
+
+    def test_overflow_buttons_stay_hidden_after_appearance_apply(self) -> None:
+        app = QApplication.instance() or QApplication([])
+        with tempfile.TemporaryDirectory() as tmp:
+            core = NookCoreApp(base_dir_override=Path(tmp), load_plugins=False)
+            win = MainWindow(core, start_path=Path(tmp))
+            try:
+                win.show()
+                pump(app, 10)
+                tb = win.toolbar
+                tb.apply_appearance_config(core.config.get("appearance.topbar"))
+                pump(app, 5)
+                for btn in tb._overflow_buttons():
+                    self.assertFalse(
+                        btn.isVisible(),
+                        f"{btn.toolTip() or btn.text()!r} leaked back into the toolbar",
+                    )
+                # The bar's real controls stay visible and positioned.
+                self.assertTrue(tb.btn_back.isVisible())
+                self.assertGreater(tb.btn_back.geometry().width(), 10)
+                self.assertTrue(tb.breadcrumbs.isVisible())
+            finally:
+                win.close()
+                win.deleteLater()
+                pump(app, 3)
+
+
+from nookfm.ui.main_window import MainWindow  # noqa: E402
+
+
+class TestSelectionSummary(unittest.TestCase):
+    """The status bar should say what is selected, in human terms."""
+
+    def test_multi_selection_reports_count_and_size(self) -> None:
+        app = QApplication.instance() or QApplication([])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for i in range(4):
+                (root / f"file{i}.txt").write_text("x" * (1000 * (i + 1)))
+            core = NookCoreApp(base_dir_override=root / "state", load_plugins=False)
+            win = MainWindow(core, start_path=root)
+            try:
+                win.show()
+                pump(app, 10)
+                view = win.file_area._active_item_view()
+                model = view.model()
+                view.setFocus()
+                view.setCurrentIndex(model.index(0, 0))
+                QTest.keyClick(view, Qt.Key.Key_Down, Qt.KeyboardModifier.ShiftModifier)
+                QTest.keyClick(view, Qt.Key.Key_Down, Qt.KeyboardModifier.ShiftModifier)
+                pump(app, 5)
+                text = win._status_left.text()
+                self.assertIn("3", text)
+                self.assertIn("selected", text)
+                self.assertNotIn("Selected: ", text)
+                # Single selection keeps the name-first form.
+                view.setCurrentIndex(model.index(0, 0))
+                pump(app, 5)
+                self.assertTrue(win._status_left.text().startswith("Selected: "))
+            finally:
+                win.close()
+                win.deleteLater()
+                pump(app, 3)

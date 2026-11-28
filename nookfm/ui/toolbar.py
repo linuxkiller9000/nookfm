@@ -6,12 +6,14 @@ from pathlib import Path
 from typing import Optional
 
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QMenu,
     QPushButton,
     QStackedWidget,
     QToolButton,
@@ -253,7 +255,12 @@ class NookToolbar(QFrame):
             btn.setCheckable(True)
             btn.clicked.connect(lambda _=False, m=mode_id: self.view_mode_changed.emit(m))
             self._view_buttons[mode_id] = btn
-            layout.addWidget(btn)
+            if mode_id in ("grid", "detailed", "compact"):
+                layout.addWidget(btn)
+            else:
+                # Gallery / column / tree stay available from the more menu.
+                btn.setParent(self)
+                btn.hide()
 
         self.btn_split = QToolButton()
         self.btn_split.setText("◫")
@@ -261,20 +268,17 @@ class NookToolbar(QFrame):
         self.btn_split.setChecked(False)
         self.btn_split.setToolTip("Toggle Split View (F3 / Ctrl+\\)")
         self.btn_split.clicked.connect(self.split_view_toggled.emit)
-        layout.addWidget(self.btn_split)
 
         self.btn_hidden = QToolButton()
         self.btn_hidden.setText(".*")
         self.btn_hidden.setCheckable(True)
         self.btn_hidden.setToolTip("Show Hidden Files (Ctrl+H)")
         self.btn_hidden.toggled.connect(self.toggle_hidden_requested.emit)
-        layout.addWidget(self.btn_hidden)
 
         self.btn_zoxide = QToolButton()
         self.btn_zoxide.setText("z")
         self.btn_zoxide.setToolTip("Zoxide Quick Jump (Ctrl+J)")
         self.btn_zoxide.clicked.connect(self.zoxide_requested.emit)
-        layout.addWidget(self.btn_zoxide)
 
         self.btn_search = QToolButton()
         self.btn_search.setText("⌕")
@@ -287,20 +291,17 @@ class NookToolbar(QFrame):
         self.btn_convert.setToolTip("Open ffc Conversion Center (Ctrl+Shift+C) — or drop files here to convert")
         self.btn_convert.clicked.connect(self.convert_requested.emit)
         self.btn_convert.dropped_urls.connect(lambda srcs, _mods: self.files_dropped_for_convert.emit(srcs))
-        layout.addWidget(self.btn_convert)
 
         self.btn_batch = _DropButton("Batch")
         self.btn_batch.setObjectName("GhostButton")
         self.btn_batch.setToolTip("Batch Actions: Bulk Rename, Move & Copy (Ctrl+B) — or drop files here")
         self.btn_batch.clicked.connect(self.batch_requested.emit)
         self.btn_batch.dropped_urls.connect(lambda srcs, _mods: self.files_dropped_for_batch.emit(srcs))
-        layout.addWidget(self.btn_batch)
 
         self.btn_hotkeys = QToolButton()
         self.btn_hotkeys.setText("⌨")
         self.btn_hotkeys.setToolTip("Keyboard Shortcuts Overlay (?, F1, Ctrl+/)")
         self.btn_hotkeys.clicked.connect(self.hotkeys_requested.emit)
-        layout.addWidget(self.btn_hotkeys)
 
         self.btn_inspector = QToolButton()
         self.btn_inspector.setText("◨")
@@ -308,13 +309,36 @@ class NookToolbar(QFrame):
         self.btn_inspector.setChecked(True)
         self.btn_inspector.setToolTip("Toggle Inspector Sidebar")
         self.btn_inspector.clicked.connect(self.toggle_inspector_requested.emit)
-        layout.addWidget(self.btn_inspector)
 
         self.btn_settings = QToolButton()
         self.btn_settings.setText("⚙")
         self.btn_settings.setToolTip("Settings Center (Ctrl+,)")
         self.btn_settings.clicked.connect(self.settings_requested.emit)
-        layout.addWidget(self.btn_settings)
+
+        # Daily navigation stays in the bar; everything else lives behind one menu.
+        for _btn in (
+            self.btn_split,
+            self.btn_hidden,
+            self.btn_zoxide,
+            self.btn_convert,
+            self.btn_batch,
+            self.btn_hotkeys,
+            self.btn_inspector,
+            self.btn_settings,
+        ):
+            _btn.setParent(self)
+            _btn.hide()
+
+        self.btn_more = QToolButton()
+        self.btn_more.setText("⋯")
+        self.btn_more.setToolTip("More actions")
+        self.btn_more.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self._overflow_menu = QMenu(self.btn_more)
+        self._overflow_conns: list[tuple[object, object]] = []
+        self._elements_cfg: dict[str, bool] = {}
+        self.btn_more.setMenu(self._overflow_menu)
+        layout.addWidget(self.btn_more)
+        self._rebuild_overflow_menu()
 
         self._plugin_buttons_layout = QHBoxLayout()
         self._plugin_buttons_layout.setContentsMargins(0, 0, 0, 0)
@@ -336,6 +360,78 @@ class NookToolbar(QFrame):
             "settings": [self.btn_settings],
         }
 
+    def _overflow_buttons(self) -> list[QToolButton]:
+        """Buttons that live in the more menu instead of the bar."""
+        return [
+            self.btn_split,
+            self.btn_hidden,
+            self.btn_zoxide,
+            self.btn_convert,
+            self.btn_batch,
+            self.btn_hotkeys,
+            self.btn_inspector,
+            self.btn_settings,
+            self._view_buttons["gallery"],
+            self._view_buttons["column"],
+            self._view_buttons["tree"],
+        ]
+
+    def _menu_toggle(self, menu: QMenu, label: str, btn: QToolButton) -> QAction:
+        act = menu.addAction(label)
+        act.setCheckable(True)
+        act.setChecked(btn.isChecked())
+        act.toggled.connect(lambda checked, b=btn: b.setChecked(checked))
+        slot = lambda checked, a=act: a.setChecked(checked)
+        btn.toggled.connect(slot)
+        self._overflow_conns.append((btn.toggled, slot))
+        return act
+
+    def _menu_click(self, menu: QMenu, label: str, btn: QToolButton) -> QAction:
+        act = menu.addAction(label)
+        act.triggered.connect(lambda _=False, b=btn: b.click())
+        return act
+
+    def _rebuild_overflow_menu(self) -> None:
+        """Keep the overflow menu in step with the configured toolbar elements."""
+        menu = getattr(self, "_overflow_menu", None)
+        if menu is None:
+            return
+        # Rebuilding deletes the old actions; drop their connections first so a
+        # button toggle cannot reach a deleted QAction.
+        for signal, slot in getattr(self, "_overflow_conns", []):
+            try:
+                signal.disconnect(slot)
+            except (RuntimeError, TypeError):
+                pass
+        self._overflow_conns = []
+        menu.clear()
+        enabled = getattr(self, "_elements_cfg", {}) or {}
+        if enabled.get("split_view", True):
+            self._menu_toggle(menu, "Split view", self.btn_split)
+        if enabled.get("hidden_toggle", True):
+            self._menu_toggle(menu, "Show hidden files", self.btn_hidden)
+        if enabled.get("inspector", True):
+            self._menu_toggle(menu, "Inspector sidebar", self.btn_inspector)
+        menu.addSeparator()
+        for mode_id, label in (
+            ("gallery", "Gallery view"),
+            ("column", "Column view"),
+            ("tree", "Tree view"),
+        ):
+            self._menu_click(menu, label, self._view_buttons[mode_id])
+        menu.addSeparator()
+        if enabled.get("zoxide", True):
+            self._menu_click(menu, "Zoxide jump", self.btn_zoxide)
+        if enabled.get("convert", True):
+            self._menu_click(menu, "Convert files (ffc)", self.btn_convert)
+        if enabled.get("batch", True):
+            self._menu_click(menu, "Batch actions", self.btn_batch)
+        menu.addSeparator()
+        if enabled.get("hotkeys", True):
+            self._menu_click(menu, "Keyboard shortcuts", self.btn_hotkeys)
+        if enabled.get("settings", True):
+            self._menu_click(menu, "Settings", self.btn_settings)
+
     def apply_appearance_config(
         self,
         elements: dict[str, bool] | None = None,
@@ -344,10 +440,15 @@ class NookToolbar(QFrame):
         compact: bool = False,
     ) -> None:
         cfg = elements or {}
+        self._elements_cfg = dict(cfg)
         for key, widgets in self._element_map.items():
             vis = bool(cfg.get(key, True))
             for w in widgets:
                 w.setVisible(vis)
+        # Anything that moved into the more menu must stay out of the bar even
+        # when its element is enabled.
+        for w in self._overflow_buttons():
+            w.hide()
 
         self._show_breadcrumbs = bool(show_breadcrumbs)
         if not self._show_breadcrumbs:
@@ -362,6 +463,8 @@ class NookToolbar(QFrame):
         else:
             self._toolbar_layout.setContentsMargins(8, 5, 8, 5)
             self._toolbar_layout.setSpacing(4)
+
+        self._rebuild_overflow_menu()
 
     def set_path(self, path: Path, special_label: Optional[str] = None) -> None:
         self.location_edit.setText(str(path))

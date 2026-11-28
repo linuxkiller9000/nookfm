@@ -610,9 +610,14 @@ class NavigationSidebar(QFrame):
             row = QHBoxLayout(row_widget)
             row.setContentsMargins(0, 0, 0, 0)
             row.setSpacing(2)
-            tag = "NET" if dev.is_network else ("USB" if dev.is_removable else "DSK")
+            tag = "NET" if dev.is_network else ("USB" if dev.is_removable else "")
             free_info = f" ({format_size(dev.free_bytes)} free)" if dev.total_bytes > 0 else ""
-            label = f"[{tag}] {dev.name}"
+            if str(dev.mount_point or "") == "/":
+                label = "Filesystem"
+            elif tag:
+                label = f"[{tag}] {dev.name}"
+            else:
+                label = dev.name
             btn = self._nav_btn(
                 label,
                 f"{dev.device} · {dev.fs_type}{free_info}\nMounted: {'Yes' if dev.is_mounted else 'No'}",

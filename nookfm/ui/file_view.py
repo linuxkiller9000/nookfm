@@ -504,6 +504,8 @@ class FileAreaWidget(QWidget):
         self._detail_view.setModel(self.model)
         self._detail_view.header().setStretchLastSection(False)
         self._detail_view.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        for _col in range(1, 5):
+            self._detail_view.header().setSectionResizeMode(_col, QHeaderView.ResizeMode.ResizeToContents)
         self._detail_view.header().sortIndicatorChanged.connect(self._on_header_sort)
         self._configure_dnd(self._detail_view)
 
