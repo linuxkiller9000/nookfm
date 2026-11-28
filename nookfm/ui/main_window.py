@@ -1150,10 +1150,118 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(250, lambda: self._select_path(path))
 
     def _open_path(self, path: Path) -> None:
+        """Open a path the way a file manager should: ask about programs and scripts."""
+        from nookfm.filesystem import opening
+
         if path.is_dir():
             self.navigate_to(path)
-        elif not self._core.mime.open_file(path):
-            self.toast.show_message(f"No default desktop application found to open {path.name}", "warning")
+            return
+
+        plan = opening.classify(path)
+        policy = str(self._core.config.get("opening.executables", "ask") or "ask")
+        action = opening.resolve_action(plan, policy)
+
+        if action == "error":
+            self.toast.show_message(f"{path.name} is no longer there", "warning")
+            return
+        if action == "open":
+            if not self._core.mime.open_file(path):
+                self.choose_open_with_paths([path])
+            return
+
+        if action == "ask":
+            action = self._ask_how_to_open(path, plan)
+            if action in ("cancel", ""):
+                return
+
+        if action in ("run", "run_in_terminal"):
+            if plan.needs_exec_bit:
+                if not self._offer_exec_bit(path):
+                    return
+                plan.needs_exec_bit = False
+                plan = opening.classify(path)
+            if plan.kind == "desktop_entry":
+                if not opening.launch_desktop_entry(path):
+                    self.toast.show_message(f"Could not launch {path.name}", "error")
+                return
+            in_term = action == "run_in_terminal" or (action == "run" and plan.wants_terminal and not plan.kind == "executable")
+            pref = str(self._core.config.get("general.preferred_terminal", "auto"))
+            if not opening.run_program(path, in_terminal=in_term, preferred_terminal=pref):
+                self.toast.show_message(f"Could not run {path.name}", "error")
+            return
+
+        # action == "display": hand it to whatever edits this type
+        if not self._core.mime.open_file(path):
+            self.choose_open_with_paths([path])
+
+    def _ask_how_to_open(self, path: Path, plan) -> str:
+        """Run / Run in Terminal / Display / Cancel, defaulting to the sensible one."""
+        from PySide6.QtWidgets import QMessageBox
+
+        from nookfm.filesystem import opening
+
+        box = QMessageBox(self)
+        box.setWindowTitle("Open Program")
+        box.setIcon(QMessageBox.Icon.Question)
+        if plan.needs_exec_bit:
+            box.setText(f"{path.name} is not marked as executable.")
+            box.setInformativeText(
+                "Run it anyway? NookFM can mark it executable first. "
+                + (plan.reason or "")
+            )
+        else:
+            box.setText(f"{path.name} is a program.")
+            box.setInformativeText((plan.reason or "Running it executes code.") + " What should NookFM do?")
+        run_btn = box.addButton("Run", QMessageBox.ButtonRole.AcceptRole)
+        term_btn = box.addButton("Run in Terminal", QMessageBox.ButtonRole.AcceptRole)
+        display_btn = box.addButton("Display", QMessageBox.ButtonRole.ActionRole)
+        box.addButton("Cancel", QMessageBox.ButtonRole.RejectRole)
+        if plan.needs_exec_bit:
+            term_btn.setEnabled(False)
+        default = opening.default_terminal_action(plan) if not plan.needs_exec_bit else "run"
+        box.setDefaultButton(term_btn if default == "run_in_terminal" else run_btn)
+        box.exec()
+        clicked = box.clickedButton()
+        if clicked is run_btn:
+            return "run"
+        if clicked is term_btn:
+            return "run_in_terminal"
+        if clicked is display_btn:
+            return "display"
+        return "cancel"
+
+    def _offer_exec_bit(self, path: Path) -> bool:
+        """Mark a file executable, when the setting allows asking."""
+        from PySide6.QtWidgets import QMessageBox
+
+        if not bool(self._core.config.get("opening.offer_exec_bit", True)):
+            self.toast.show_message(f"{path.name} is not executable", "warning")
+            return False
+        answer = QMessageBox.question(
+            self,
+            "Make Executable",
+            f"{path.name} is not marked as executable.\n\nMark it executable so it can run?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.Yes,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return False
+        from nookfm.filesystem import opening
+
+        if not opening.make_executable(path):
+            self.toast.show_message(f"Could not change permissions on {path.name}", "error")
+            return False
+        self.refresh()
+        self.toast.show_message(f"Marked {path.name} executable", "info")
+        return True
+
+    def choose_open_with_paths(self, paths: list[Path]) -> None:
+        """Open With for bare paths (used when nothing is registered for a type)."""
+        entries = [e for p in paths if (e := self._core.browser.stat_entry(p)) is not None]
+        if entries:
+            self.choose_open_with(entries)
+        else:
+            self.toast.show_message("No application found for this file", "warning")
 
     def choose_open_with(self, entries: list[FileEntry]) -> None:
         apps = self._core.mime.list_applications()

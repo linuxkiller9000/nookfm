@@ -153,6 +153,12 @@ def default_config() -> dict[str, Any]:
             "save_history": True,
             "history": [],
         },
+        "opening": {
+            "executables": "ask",  # "ask", "run", "run_in_terminal", "display"
+            "offer_exec_bit": True,  # offer to chmod +x when a script or AppImage is not executable
+            "remember_open_with": True,  # keep the app chosen in Open With for this file type
+            "unknown_types": "ask",  # "ask" (Open With dialog) or "desktop" (let xdg-open try)
+        },
         "icons": {
             "pack": "builtin",  # "builtin" or a folder name inside icons.pack_dir
             "pack_dir": "",  # empty = ~/.local/share/nookfm/icons

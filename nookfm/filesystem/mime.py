@@ -313,17 +313,19 @@ class MimeService:
                 return exe, flags
         return None
 
-    def open_terminal(self, directory: Path, preferred: str = "auto") -> bool:
+    def open_terminal(self, directory: Path, preferred: str = "auto", run_command: str | None = None) -> bool:
+        """Open a terminal in ``directory``, optionally running a command in it."""
         term = self.detect_terminal(preferred)
         if not term:
             return False
         exe, flags = term
         args = [exe]
         if flags:
-            if flags[-1] == "--cwd":
-                args.extend(flags + [str(directory)])
-            else:
-                args.extend(flags + [str(directory)])
+            args.extend(flags + [str(directory)])
+        if run_command:
+            # Keep the window open after the command so the output can be read.
+            shell_cmd = f"cd {shlex.quote(str(directory))} && {run_command}; echo; echo '[nookfm] finished - press Enter to close'; read"
+            args.extend(["-e", "bash", "-lc", shell_cmd])
         try:
             subprocess.Popen(
                 args,
