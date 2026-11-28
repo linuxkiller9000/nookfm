@@ -460,6 +460,56 @@ def build_git_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     lay.addStretch(1)
     return page
 
+def build_shortcuts_page(core: NookCoreApp, parent: QWidget) -> QWidget:
+    """Entry point to the shortcuts manager, with a live conflict count."""
+    page = QWidget(parent)
+    lay = QVBoxLayout(page)
+    form = QFormLayout()
+
+    from nookfm.core.config import DEFAULT_SHORTCUTS
+    from nookfm.ui.keyboard_map import find_conflicts
+    from nookfm.ui.shortcuts import resolve_shortcuts
+
+    saved = dict(core.config.get("shortcuts", {}) or {})
+    bindings = {entry.action_id: entry.sequence for entry in resolve_shortcuts(saved)}
+    conflicts = find_conflicts(bindings)
+    custom = {k: v for k, v in saved.items() if str(DEFAULT_SHORTCUTS.get(k, "")) != str(v)}
+
+    summary = QLabel(
+        f"{len(bindings)} actions · {len(custom)} changed from the defaults · "
+        f"{len(conflicts)} shared key combination(s)"
+    )
+    summary.setObjectName("MutedLabel")
+    summary.setWordWrap(True)
+
+    def _open_manager() -> None:
+        win = parent.window()
+        opener = getattr(win, "open_shortcut_manager", None)
+        if callable(opener):
+            opener()
+
+    btn_open = QPushButton("Open the Shortcuts Manager")
+    btn_open.clicked.connect(_open_manager)
+
+    btn_reset = QPushButton("Reset Every Shortcut to Default")
+    btn_reset.clicked.connect(lambda: core.config.set("shortcuts", {}))
+
+    hint = QLabel(
+        "The manager lists every action, records new keys, warns when two actions share a "
+        "combination, and shows the binding on a physical keyboard."
+    )
+    hint.setObjectName("MutedLabel")
+    hint.setWordWrap(True)
+
+    form.addRow("Bindings:", summary)
+    form.addRow("", btn_open)
+    form.addRow("", btn_reset)
+    form.addRow("", hint)
+    lay.addLayout(form)
+    lay.addStretch(1)
+    return page
+
+
 def build_custom_actions_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     """A page that opens the full custom actions editor and shows what exists."""
     from nookfm.core.custom_actions import load_actions

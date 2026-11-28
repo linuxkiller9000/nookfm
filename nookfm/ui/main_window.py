@@ -456,6 +456,20 @@ class MainWindow(QMainWindow):
             self._shortcut_manager = GlobalShortcutManager(self, self._core, bindings)
         self._shortcut_manager.update_actions(bindings)
 
+    def open_shortcut_manager(self) -> None:
+        """Edit key bindings, then rebind the window straight away."""
+        from nookfm.ui.dialogs.shortcut_manager import ShortcutManagerDialog
+
+        dialog = ShortcutManagerDialog(self._core, self)
+        if dialog.exec() == dialog.DialogCode.Accepted:
+            manager = self._shortcut_manager
+            if manager is not None:
+                try:
+                    manager.rebind()
+                except Exception:
+                    pass
+            self.toast.show_message("Keyboard shortcuts updated")
+
     def show_shortcuts_overlay(self) -> None:
         if self._shortcut_manager is not None:
             self._shortcut_manager.toggle_overlay()

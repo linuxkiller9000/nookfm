@@ -114,6 +114,16 @@ This file is updated as each feature lands, so it is incomplete until the queue 
 - [ ] Settings > Files > Music Bar: untick "Show the persistent music bar". Expected: double-clicking a song opens it the old way instead.
 - [ ] Restart the app after playing something. Expected: the bar comes back with the last queue, paused, at the same track.
 
+## Keyboard shortcuts
+
+- [ ] Settings > Shortcuts > Open the Shortcuts Manager. Expected: every action listed with its current binding, a search box, a category filter, and a keyboard drawing on the right.
+- [ ] Click an action. Expected: its binding lights up on the physical keyboard (for example F3 on Toggle Split View) and the line underneath says whether it conflicts.
+- [ ] Press a new combination in the key box. Expected: the list row and the keyboard update at once.
+- [ ] Assign a combination another action already uses. Expected: the warning names that action instead of silently taking the key.
+- [ ] Use Clear, then Reset This Action, then Reset All to Defaults. Expected: the binding empties, comes back, and every action returns to its shipped key.
+- [ ] Save, then press the new key in the window. Expected: the action fires with the new key and the old key stops working.
+- [ ] Press "Show Every Binding". Expected: every key in use lights up at once.
+
 ## Known gaps at this stage
 
-Group-by, the Open With redesign, sidebar customization, the shortcuts manager, the command palette, the bulk toolkit, the terminal panel, the media player upgrade, the Git manager, document conversion, network browsing and packaging are still to come. The keyboard shortcuts manager, the Git manager, link-file previews, the upgraded media player, Open With redesign, sidebar customization, the music bar, the bulk toolkit, document conversion and the UX polish pass are not built yet. They get their own checklist lines as they land.
+Group-by, the Open With redesign, sidebar customization, the command palette, the bulk toolkit, the terminal panel, the media player upgrade, the Git manager, document conversion, network browsing and packaging are still to come. The keyboard shortcuts manager, the Git manager, link-file previews, the upgraded media player, Open With redesign, sidebar customization, the music bar, the bulk toolkit, document conversion and the UX polish pass are not built yet. They get their own checklist lines as they land.
