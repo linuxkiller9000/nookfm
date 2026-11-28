@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 from nookfm.core.application import NookCoreApp
+from nookfm.core.async_scan import DirectoryScanner
 from nookfm.core.undo import CopyAction, CreateAction, MoveAction, RenameAction, TrashAction
 from nookfm.design.components import NiceToast
 from nookfm.filesystem.archives import create_archive, extract_archive, resolve_extract_here_dir
@@ -99,6 +100,9 @@ class MainWindow(QMainWindow):
         self._framed_canvas_active: Optional[bool] = None
         self._event_unsubs: list = []
         self._cleaned_up = False
+        self._scanner = DirectoryScanner(core.browser, self)
+        self._scanner.finished.connect(self._on_directory_ready)
+        self._scanner.failed.connect(self._on_directory_failed)
 
         self._split_enabled: bool = False
         self._active_pane_id: str = "primary"
@@ -935,28 +939,42 @@ class MainWindow(QMainWindow):
         folders_first = bool(self._core.config.get("files.folders_first", True))
         follow = bool(self._core.config.get("files.follow_symlinks", False))
 
-        try:
-            entries = self._core.browser.list_directory(
-                path,
-                show_hidden=show_hidden,
-                sort_by=sort_by,
-                ascending=asc,
-                folders_first=folders_first,
-                follow_symlinks=follow,
-            )
-        except OSError as exc:
-            self.toast.show_message(f"Cannot read {path}: {exc}", "error")
-            entries = []
-
-        fa.set_directory_entries(path, entries)
+        # Listing runs off the UI thread, so a big folder on a slow disk shows a
+        # loading state instead of freezing the whole window.
+        if fa.directory != path or fa.model.rowCount() == 0:
+            fa.show_loading(path)
+        self._scanner.submit(
+            pane_id,
+            path,
+            show_hidden=show_hidden,
+            sort_by=sort_by,
+            ascending=asc,
+            folders_first=folders_first,
+            follow_symlinks=follow,
+        )
         if is_active:
             try:
                 _, _, free_b = self._core.browser.disk_usage(path)
                 self._status_right.setText(f"Free space: {format_size(free_b)}")
             except OSError:
                 self._status_right.setText("")
+
+    def _on_directory_ready(self, pane_id: str, path_str: str, entries: list) -> None:
+        pane = self._pane_by_id(pane_id)
+        fa = pane.file_area
+        if str(fa.directory) != path_str:
+            return  # the user moved on before this scan finished
+        fa.set_directory_entries(Path(path_str), entries)
+        is_active = (not self._split_enabled and pane_id == "primary") or pane_id == self._active_pane_id
+        if is_active:
             self._status_left.setText(f"{len(entries)} items")
             self.inspector.inspect_entry(None)
+
+    def _on_directory_failed(self, pane_id: str, path_str: str, message: str) -> None:
+        self.toast.show_message(f"Cannot read {path_str}: {message}", "error")
+        pane = self._pane_by_id(pane_id)
+        if str(pane.file_area.directory) == path_str:
+            pane.file_area.set_directory_entries(Path(path_str), [])
 
     def refresh(self) -> None:
         tab = self.current_tab()

@@ -650,6 +650,22 @@ class FileAreaWidget(QWidget):
     def special_mode(self) -> str:
         return self._special_mode
 
+    @property
+    def directory(self) -> Path:
+        return self._current_dir
+
+    def show_loading(self, directory: Path) -> None:
+        """Show a loading state while a folder is read off the UI thread."""
+        self._reset_hover_state()
+        self._special_mode = ""
+        self._trash_banner.hide()
+        self._current_dir = directory
+        self.model.set_entries([])
+        self._empty_state.icon_label.setText("⏳")
+        self._empty_state.title_label.setText("Loading…")
+        self._empty_state.subtitle_label.setText(str(directory))
+        self._stack.setCurrentWidget(self._empty_state)
+
     def active_context_dir(self) -> Path:
         return self._context_dir_override or self._current_dir
 
@@ -1043,6 +1059,7 @@ class FileAreaWidget(QWidget):
         self._current_dir = directory
         self.model.set_entries(entries)
         if not entries and self._view_mode not in ("column", "tree"):
+            self._empty_state.icon_label.setText("📂")
             self._empty_state.title_label.setText("This folder is empty")
             self._empty_state.subtitle_label.setText("Right-click to create a folder or file.")
             self._stack.setCurrentWidget(self._empty_state)
