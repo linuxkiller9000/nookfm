@@ -1041,6 +1041,14 @@ class MainWindow(QMainWindow):
         if cur.parent != cur:
             self.navigate_to(cur.parent)
 
+    def set_group_by(self, key: str) -> None:
+        """Group the detailed list by type, date, size or first letter."""
+        pane_id = self._active_pane_id if self._split_enabled else "primary"
+        pane = self._pane_by_id(pane_id)
+        pane.file_area.set_group_by(key)
+        if pane.file_area._view_mode != "detailed":
+            self.set_view_mode("detailed")
+
     def set_view_mode(self, mode: str) -> None:
         pane_id = self._active_pane_id if self._split_enabled else "primary"
         sess = self._session_for_pane(pane_id)

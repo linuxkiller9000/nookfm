@@ -107,6 +107,7 @@ def default_config() -> dict[str, Any]:
             "default_view": "detailed",  # "grid", "detailed", "compact", "gallery", "column", "tree"
             "visible_columns": ["name", "size", "type", "modified", "git", "tags"],
             "tags_enabled": True,
+            "group_by": "none",  # none, type, date, size, name
             "per_folder": {},
             "calculate_folder_sizes": True,
             "follow_symlinks": False,

@@ -235,6 +235,14 @@ class ContextMenuBuilder:
         if split_active:
             menu.addAction("Swap Split Panes", self._h.swap_panes)
 
+        group_menu = menu.addMenu("Group By")
+        current_group = str(self._core.config.get("files.group_by", "none"))
+        for gid, glabel in (("none", "Nothing (one flat list)"), ("type", "Type"), ("date", "Date modified"),
+                            ("size", "Size"), ("name", "First letter")):
+            act = group_menu.addAction(glabel, lambda _=False, g=gid: self._h.set_group_by(g))
+            act.setCheckable(True)
+            act.setChecked(current_group == gid)
+
         view_menu = menu.addMenu("View Mode")
         for mid, label in (
             ("grid", "Grid / Icons"),

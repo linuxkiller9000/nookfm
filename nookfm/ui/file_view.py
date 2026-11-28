@@ -23,6 +23,7 @@ from PySide6.QtCore import (
     Signal,
 )
 from PySide6.QtGui import (
+    QFont,
     QColor,
     QDrag,
     QIcon,
@@ -107,6 +108,8 @@ class FileTableModel(QAbstractTableModel):
         mark_alive(self)
         self._core = core
         self._entries: list[FileEntry] = []
+        self._rows: list[object] = []
+        self._group_by: str = ""
         self._entry_path_set: set[str] = set()
         self._thumb_cache: OrderedDict[str, QIcon] = OrderedDict()
         self._pending_thumbs: set[str] = set()
@@ -137,6 +140,7 @@ class FileTableModel(QAbstractTableModel):
     def set_entries(self, entries: list[FileEntry]) -> None:
         self.beginResetModel()
         self._entries = entries
+        self._rebuild_rows()
         self._entry_path_set = {str(e.path) for e in entries}
         self._thumb_cache.clear()
         self._pending_thumbs.clear()
@@ -150,9 +154,9 @@ class FileTableModel(QAbstractTableModel):
     def set_git_status(self, files: dict[str, object]) -> None:
         """Attach per-file git codes; empty mapping clears every badge."""
         self._git_files = dict(files or {})
-        if self._entries:
+        if self._rows:
             top = self.index(0, self.GIT_COLUMN)
-            bottom = self.index(len(self._entries) - 1, self.GIT_COLUMN)
+            bottom = self.index(len(self._rows) - 1, self.GIT_COLUMN)
             self.dataChanged.emit(top, bottom, [Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ForegroundRole, Qt.ItemDataRole.ToolTipRole])
 
     def git_status_for(self, entry: FileEntry):
@@ -161,9 +165,101 @@ class FileTableModel(QAbstractTableModel):
     def entries(self) -> list[FileEntry]:
         return self._entries
 
+    def group_by(self) -> str:
+        return self._group_by
+
+    def set_group_by(self, key: str) -> None:
+        """Group the detailed list under headers: none, type, date, size or name."""
+        key = key if key in ("type", "date", "size", "name") else ""
+        if key == self._group_by:
+            return
+        self.beginResetModel()
+        self._group_by = key
+        self._rebuild_rows()
+        self.endResetModel()
+
+    def _group_key_for(self, entry: FileEntry) -> str:
+        import time as _time
+
+        if self._group_by == "type":
+            if entry.is_dir:
+                return "Folders"
+            return {
+                "image": "Images",
+                "video": "Videos",
+                "audio": "Audio",
+                "pdf": "Documents",
+                "document": "Documents",
+                "archive": "Archives",
+                "code": "Code",
+            }.get(entry.category, "Other")
+        if self._group_by == "size":
+            if entry.is_dir:
+                return "Folders"
+            if entry.size == 0:
+                return "Empty"
+            mb = entry.size / (1024 * 1024)
+            if mb < 1:
+                return "Under 1 MB"
+            if mb < 10:
+                return "1 to 10 MB"
+            if mb < 100:
+                return "10 to 100 MB"
+            return "Over 100 MB"
+        if self._group_by == "date":
+            age_days = (_time.time() - entry.modified) / 86400
+            if age_days < 1:
+                return "Today"
+            if age_days < 2:
+                return "Yesterday"
+            if age_days < 7:
+                return "This week"
+            if age_days < 31:
+                return "This month"
+            if age_days < 365:
+                return "This year"
+            return "Older"
+        if self._group_by == "name":
+            first = entry.name[:1].upper()
+            return first if first.isalpha() else "#"
+        return ""
+
+    def _rebuild_rows(self) -> None:
+        if not self._group_by:
+            self._rows = list(self._entries)
+            return
+        buckets: dict[str, list[FileEntry]] = {}
+        for entry in self._entries:
+            buckets.setdefault(self._group_key_for(entry), []).append(entry)
+        orders = {
+            "date": ["Today", "Yesterday", "This week", "This month", "This year", "Older"],
+            "size": ["Folders", "Empty", "Under 1 MB", "1 to 10 MB", "10 to 100 MB", "Over 100 MB"],
+            "type": ["Folders", "Images", "Videos", "Audio", "Documents", "Archives", "Code", "Other"],
+        }
+        order = orders.get(self._group_by, sorted(buckets.keys()))
+        rows: list[object] = []
+        for label in order:
+            items = buckets.get(label)
+            if not items:
+                continue
+            rows.append(label)
+            rows.extend(items)
+        self._rows = rows
+
+    def row_for_path(self, path_str: str) -> int:
+        for row, item in enumerate(self._rows):
+            if isinstance(item, FileEntry) and str(item.path) == path_str:
+                return row
+        return -1
+
+    def is_group_header(self, row: int) -> bool:
+        return 0 <= row < len(self._rows) and isinstance(self._rows[row], str)
+
     def entry_at(self, row: int) -> Optional[FileEntry]:
-        if 0 <= row < len(self._entries):
-            return self._entries[row]
+        if 0 <= row < len(self._rows):
+            item = self._rows[row]
+            if isinstance(item, FileEntry):
+                return item
         return None
 
     def setData(self, index: QModelIndex, value, role: int = Qt.ItemDataRole.EditRole) -> bool:  # noqa: N802
@@ -190,7 +286,7 @@ class FileTableModel(QAbstractTableModel):
         self.rename_committed.emit(str(entry.path), str(new_path))
 
     def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:
-        return 0 if parent.isValid() else len(self._entries)
+        return 0 if parent.isValid() else len(self._rows)
 
     def columnCount(self, parent: QModelIndex = QModelIndex()) -> int:
         return 0 if parent.isValid() else len(self.COLUMNS)
@@ -348,18 +444,29 @@ class FileTableModel(QAbstractTableModel):
             return
         self._pending_thumbs.discard(path_str)
         self._no_thumb_known.discard(path_str)
-        for row, e in enumerate(self._entries):
-            if str(e.path) == path_str:
-                idx = self.index(row, 0)
-                self.dataChanged.emit(idx, idx, [Qt.ItemDataRole.DecorationRole])
-                break
+        row = self.row_for_path(path_str)
+        if row >= 0:
+            idx = self.index(row, 0)
+            self.dataChanged.emit(idx, idx, [Qt.ItemDataRole.DecorationRole])
         self._drain_thumb_queue()
 
     def data(self, index: QModelIndex, role: int = Qt.ItemDataRole.DisplayRole):
         if not index.isValid():
             return None
-        entry = self._entries[index.row()]
+        row = index.row()
+        if not (0 <= row < len(self._rows)):
+            return None
+        entry = self._rows[row]
         col = index.column()
+
+        if isinstance(entry, str):
+            if role == Qt.ItemDataRole.DisplayRole and col == 0:
+                return entry
+            if role == Qt.ItemDataRole.FontRole:
+                font = QFont()
+                font.setBold(True)
+                return font
+            return None
 
         if role == ROLE_ENTRY:
             return entry
@@ -412,6 +519,8 @@ class FileTableModel(QAbstractTableModel):
 
     def flags(self, index: QModelIndex) -> Qt.ItemFlag:
         base = super().flags(index)
+        if index.isValid() and self.is_group_header(index.row()):
+            return Qt.ItemFlag.ItemIsEnabled
         if index.isValid():
             out = base | Qt.ItemFlag.ItemIsDragEnabled | Qt.ItemFlag.ItemIsDropEnabled
             if index.column() == 0:
@@ -736,6 +845,7 @@ class FileAreaWidget(QWidget):
         self._media_view.context_requested.connect(self.context_menu_requested.emit)
         self._media_view.empty_context_requested.connect(self._emit_empty_context)
         self.model.modelReset.connect(lambda: self._media_view.set_entries(self.model.entries()))
+        self.model.modelReset.connect(self._apply_group_spans)
         self._stack.addWidget(self._media_view)
         self._stack.addWidget(self._column_scroll)
         self._stack.addWidget(self._tree_nav)
@@ -1196,6 +1306,8 @@ class FileAreaWidget(QWidget):
         }
         target = mapping.get(mode, self._grid_view)
         self._stack.setCurrentWidget(target)
+        self.model.set_group_by(str(self._core.config.get("files.group_by", "none")) if mode == "detailed" else "")
+        self._apply_group_spans()
         if mode == "column" and not self._special_mode:
             self._rebuild_columns(self._current_dir)
         elif mode == "tree" and not self._special_mode:
@@ -1271,6 +1383,20 @@ class FileAreaWidget(QWidget):
         view = self._active_item_view()
         if view is not None:
             view.setFocus()
+
+    def set_group_by(self, key: str) -> None:
+        """Group the detailed list; the choice is remembered in settings."""
+        value = key if key in ("type", "date", "size", "name") else "none"
+        self._core.config.set("files.group_by", value)
+        if self._view_mode == "detailed":
+            self.model.set_group_by(value)
+            self._apply_group_spans()
+
+    def _apply_group_spans(self) -> None:
+        """A group header spans the whole row so its label is not cut at the Name column."""
+        view = self._detail_view
+        for row in range(self.model.rowCount()):
+            view.setFirstColumnSpanned(row, QModelIndex(), self.model.is_group_header(row))
 
     def refresh_tags(self) -> None:
         """Repaint the Tags column after a star or tag change."""

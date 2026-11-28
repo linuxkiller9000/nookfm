@@ -34,6 +34,14 @@ This file is updated as each feature lands, so it is incomplete until the queue 
 - [ ] Move a tagged file to another folder with NookFM, then open its Tags. Expected: the tag survives the move (it is stored in the file's own metadata; on a filesystem without metadata support it is remembered by path instead).
 - [ ] Settings > Files > turn off "Tags and stars". Expected: the Tags column empties and the sidebar Tags section disappears.
 
+## Group by
+
+- [ ] Right-click empty space > Group By > Type, in the detailed list. Expected: bold section headers (Folders, Images, Videos, Audio, Documents, Archives, Code, Other) with the files under each, and each header spans the whole row.
+- [ ] Repeat with Date modified, Size and First letter. Expected: sensible buckets ("Today", "Over 100 MB", "N"), folders always first for type and size.
+- [ ] With grouping on, click a file, shift-click another, press Delete. Expected: selection works normally and headers cannot be selected.
+- [ ] Group By > Nothing. Expected: one flat list again.
+- [ ] Restart the app. Expected: the group choice is remembered, and Grid or Media view stays ungrouped.
+
 ## Playing media
 
 - [ ] Single-click a video. Expected: it plays in place with transport controls that are readable (play/pause, seek, time, volume).
