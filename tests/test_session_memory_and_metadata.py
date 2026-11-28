@@ -143,3 +143,29 @@ class TestWindowAndFolderMemory(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestFolderMemorySurvivesRestart(TestWindowAndFolderMemory):
+    def test_each_folder_reopens_how_it_was_left(self) -> None:
+        core = NookCoreApp(base_dir_override=self.state, load_plugins=False)
+        win = self._open_window(core, self.folder_a)
+        win.set_view_mode("detailed")
+        pump(self.app, 15)
+        win.navigate_to(self.folder_b)
+        pump(self.app, 20)
+        win.set_view_mode("grid")
+        pump(self.app, 15)
+        win.close()
+        pump(self.app, 25)
+
+        core2 = NookCoreApp(base_dir_override=self.state, load_plugins=False)
+        win2 = self._open_window(core2, self.folder_a)
+        first = win2.current_tab().state.view_mode
+        win2.navigate_to(self.folder_b)
+        pump(self.app, 25)
+        second = win2.current_tab().state.view_mode
+        win2.close()
+        pump(self.app, 20)
+
+        self.assertEqual(first, "detailed", "alpha did not reopen in detailed view")
+        self.assertEqual(second, "grid", "beta did not reopen in grid view")
