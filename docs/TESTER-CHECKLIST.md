@@ -177,6 +177,15 @@ This file is updated as each feature lands, so it is incomplete until the queue 
 - [ ] Press Pull on a branch with no upstream. Expected: it reports the problem in the status line instead of hanging on a password prompt.
 - [ ] Settings > Git: change "Commits shown in history" to 10 and reopen the manager. Expected: the history list is shorter.
 
+## Document conversion without extra tools
+
+- [ ] Right-click a `.md` file > Convert to. Expected: HTML, Text and PDF are offered even on a machine with no LibreOffice and no Pandoc.
+- [ ] Convert a Markdown note to PDF, then open the PDF. Expected: a real PDF, with the file name as its title and the note's text, headings flattened, no backticks or asterisks left in the text.
+- [ ] Convert the same note to HTML and open it. Expected: headings, bold, lists, quotes and code blocks are real HTML, and a `<script>` in the source shows as text rather than running.
+- [ ] Convert an HTML page to Text. Expected: readable text with paragraphs and list items, scripts and styles dropped.
+- [ ] Select several `.md` files and convert them at once. Expected: each gets its own output next to the source, and name clashes go through the usual conflict prompt.
+- [ ] With LibreOffice or Pandoc installed, convert a `.docx` to PDF. Expected: the external engine is used and the built-in one does not get in the way.
+
 ## Known gaps at this stage
 
-Still to come: document conversion, network browsing and the paru PKGBUILD with a local AUR-style repo. Everything above this line has landed on the branch and gets tested in one pass.
+Still to come: network browsing and the paru PKGBUILD with a local AUR-style repo. Everything above this line has landed on the branch and gets tested in one pass.

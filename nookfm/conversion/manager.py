@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from nookfm.conversion.archives import ArchiveConversionEngine
+from nookfm.conversion.builtin_docs import BuiltinDocumentEngine
 from nookfm.conversion.documents import DocumentConversionEngine
 from nookfm.conversion.ffmpeg import FFmpegConversionEngine
 from nookfm.conversion.images import ImageConversionEngine
@@ -48,6 +49,8 @@ class ConversionManager:
         self.registry.register(ImageConversionEngine())
         self.registry.register(FFmpegConversionEngine())
         self.registry.register(DocumentConversionEngine())
+        # Always present, so text documents convert even without LibreOffice or Pandoc.
+        self.registry.register(BuiltinDocumentEngine())
         self.registry.register(ArchiveConversionEngine())
 
     @staticmethod
