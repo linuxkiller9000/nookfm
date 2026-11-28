@@ -13,6 +13,7 @@ from nookfm.core.events import EventBus
 from nookfm.core.paths import AppPaths, parse_user_dirs
 from nookfm.core.services import ServiceRegistry
 from nookfm.core.undo import UndoStack
+from nookfm.git.status import GitStatusService
 from nookfm.design.themes import ThemeManager
 from nookfm.filesystem.browser import DirectoryBrowser
 from nookfm.filesystem.clipboard import ClipboardService
@@ -57,6 +58,7 @@ class NookCoreApp:
         self.undo = UndoStack(self.trash)
         self.clipboard = ClipboardService()
         self.mounts = MountService()
+        self.git = GitStatusService()
 
         self.bookmarks = BookmarkService(self.paths, self.events)
         self.zoxide = ZoxideService(self.config)
@@ -137,3 +139,7 @@ class NookCoreApp:
 
     def shutdown(self) -> None:
         self.tasks.shutdown()
+        try:
+            self.git.shutdown()
+        except Exception:  # noqa: BLE001 - shutdown must never raise
+            pass

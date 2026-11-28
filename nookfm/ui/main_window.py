@@ -73,6 +73,7 @@ class MainWindow(QMainWindow):
     _ev_config_sig = Signal(str)
     _ev_appearance_sig = Signal()
     _ev_notify_sig = Signal(str, str)
+    _git_ready_sig = Signal(object)
 
     def __init__(self, core: NookCoreApp, start_path: Optional[Path] = None) -> None:
         super().__init__()
@@ -211,6 +212,8 @@ class MainWindow(QMainWindow):
         sb_lay.setContentsMargins(10, 4, 10, 4)
         self._status_left = QLabel("Ready")
         self._status_right = QLabel("")
+        self._free_space_text = ""
+        self._git_status = None
         self._status_right.setObjectName("SecondaryLabel")
         sb_lay.addWidget(self._status_left, 1)
         sb_lay.addWidget(self._status_right)
@@ -273,6 +276,7 @@ class MainWindow(QMainWindow):
         self._ev_config_sig.connect(self._handle_config_key)
         self._ev_appearance_sig.connect(lambda: self._apply_appearance(refresh_dir=False))
         self._ev_notify_sig.connect(self.toast.show_message)
+        self._git_ready_sig.connect(self._on_git_status)
 
         self._event_unsubs.append(core.events.subscribe("config.changed", self._on_config_event))
         self._event_unsubs.append(core.events.subscribe("config.reset", lambda *_: safe_emit(self, self._ev_appearance_sig)))
@@ -956,9 +960,10 @@ class MainWindow(QMainWindow):
         if is_active:
             try:
                 _, _, free_b = self._core.browser.disk_usage(path)
-                self._status_right.setText(f"Free space: {format_size(free_b)}")
+                self._free_space_text = f"Free space: {format_size(free_b)}"
             except OSError:
-                self._status_right.setText("")
+                self._free_space_text = ""
+            self._refresh_git(path)
 
     def _on_directory_ready(self, pane_id: str, path_str: str, entries: list) -> None:
         pane = self._pane_by_id(pane_id)
@@ -1353,6 +1358,37 @@ class MainWindow(QMainWindow):
 
     def paste_into_current(self) -> None:
         self.paste_into_folder(self.current_dir())
+
+    def _refresh_git(self, path: Optional[Path]) -> None:
+        """Ask git for this folder's status off the UI thread; paint when it answers."""
+        if path is None:
+            return
+        future = self._core.git.status_async(path)
+        future.add_done_callback(
+            lambda fut: self._git_ready_sig.emit(None if fut.exception() else fut.result())
+        )
+
+    def _on_git_status(self, status) -> None:
+        self._git_status = status
+        files = {}
+        if status is not None and getattr(status, "is_repo", False):
+            files = {str(p): st for p, st in status.files.items()}
+        for pane in (self._primary_pane, self._secondary_pane):
+            try:
+                pane.file_area.model.set_git_status(files)
+            except Exception:  # noqa: BLE001 - badges are decoration, never fatal
+                pass
+        parts = []
+        if status is not None and getattr(status, "is_repo", False) and status.summary():
+            parts.append(status.summary())
+        if getattr(self, "_free_space_text", ""):
+            parts.append(self._free_space_text)
+        self._status_right.setText("   ·   ".join(parts))
+
+    def show_git_diff(self, entry: FileEntry) -> None:
+        from nookfm.ui.dialogs.diff import DiffDialog
+
+        DiffDialog(self._core, entry.path, self).exec()
 
     def _conflict_policy(self) -> ConflictAction:
         policy = str(self._core.config.get("operations.default_conflict_action", "ask"))

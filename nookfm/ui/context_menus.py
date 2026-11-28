@@ -89,6 +89,8 @@ class ContextMenuBuilder:
         menu.addAction("Delete Permanently...", lambda: self._h.delete_entries([entry]))
 
         menu.addSeparator()
+        if self._in_git_repo(entry.path):
+            menu.addAction("Show Git Changes", lambda: self._h.show_git_diff(entry))
         self._add_archive_submenu(menu, [entry], current_dir)
         menu.addAction("Convert in ffc...", lambda: self._h.open_converter([entry.path]))
         menu.addAction("Compute Hashes (MD5/SHA-1/SHA-256)", lambda: self._h.show_hashes(entry))
@@ -222,6 +224,11 @@ class ContextMenuBuilder:
 
         self._append_plugin_actions(menu, [], current_dir, "empty")
 
+
+    def _in_git_repo(self, path: Path) -> bool:
+        from nookfm.git.status import find_repo_root
+
+        return find_repo_root(path) is not None
 
     def _add_custom_actions_menu(self, menu: QMenu, entries: list[FileEntry], current_dir: Path) -> None:
         """Thunar-style user commands, filtered to the selection's extensions."""

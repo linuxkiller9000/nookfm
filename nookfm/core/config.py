@@ -102,7 +102,7 @@ def default_config() -> dict[str, Any]:
             "sort_ascending": True,
             "folders_first": True,
             "default_view": "detailed",  # "grid", "detailed", "compact", "gallery", "column", "tree"
-            "visible_columns": ["name", "size", "type", "modified"],
+            "visible_columns": ["name", "size", "type", "modified", "git"],
             "per_folder": {},
             "calculate_folder_sizes": True,
             "follow_symlinks": False,

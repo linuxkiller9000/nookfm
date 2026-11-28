@@ -79,7 +79,18 @@ ROLE_PATH = Qt.ItemDataRole.UserRole + 2
 class FileTableModel(QAbstractTableModel):
     """Lightweight model backing Grid, Detailed, Compact, and Gallery views."""
 
-    COLUMNS = ["Name", "Size", "Type", "Modified", "Permissions"]
+    COLUMNS = ["Name", "Size", "Type", "Modified", "Permissions", "Git"]
+    GIT_COLUMN = 5
+    GIT_COLORS = {
+        "M": "#e0b341",
+        "A": "#4ade80",
+        "D": "#f87171",
+        "R": "#c084fc",
+        "C": "#c084fc",
+        "U": "#fb7185",
+        "T": "#e0b341",
+        "?": "#7dd3fc",
+    }
     MAX_MODEL_THUMBS = 400
     MAX_INFLIGHT_THUMBS = 16
     _thumb_ready_sig = Signal(str)
@@ -103,6 +114,7 @@ class FileTableModel(QAbstractTableModel):
         self._thumb_size = 96
         self._gen_thumbs = True
         self._thumb_ready_sig.connect(self.notify_thumbnail_ready)
+        self._git_files: dict[str, object] = {}
         self.destroyed.connect(lambda *_: mark_destroyed(self))
 
     def set_theme_hints(self, accent: str, is_dark: bool, show_extensions: bool) -> None:
@@ -129,6 +141,17 @@ class FileTableModel(QAbstractTableModel):
         self._thumb_size = int(self._core.config.get("appearance.thumbnail_size", 96))
         self._gen_thumbs = bool(self._core.config.get("files.generate_thumbnails", True))
         self.endResetModel()
+
+    def set_git_status(self, files: dict[str, object]) -> None:
+        """Attach per-file git codes; empty mapping clears every badge."""
+        self._git_files = dict(files or {})
+        if self._entries:
+            top = self.index(0, self.GIT_COLUMN)
+            bottom = self.index(len(self._entries) - 1, self.GIT_COLUMN)
+            self.dataChanged.emit(top, bottom, [Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ForegroundRole, Qt.ItemDataRole.ToolTipRole])
+
+    def git_status_for(self, entry: FileEntry):
+        return self._git_files.get(str(entry.path))
 
     def entries(self) -> list[FileEntry]:
         return self._entries
@@ -282,10 +305,21 @@ class FileTableModel(QAbstractTableModel):
                 return human_modified(entry.modified)
             if col == 4:
                 return entry.permissions_str
+            if col == self.GIT_COLUMN:
+                st = self.git_status_for(entry)
+                return getattr(st, "code", "") if st is not None else ""
         elif role == Qt.ItemDataRole.DecorationRole and col == 0:
             return self._icon_for(entry)
+        elif role == Qt.ItemDataRole.ForegroundRole and col == self.GIT_COLUMN:
+            st = self.git_status_for(entry)
+            if st is not None:
+                return QColor(self.GIT_COLORS.get(getattr(st, "code", ""), "#94a3b8"))
         elif role == Qt.ItemDataRole.ToolTipRole:
-            return f"{entry.name}\n{entry.mime_type}\n{format_size(entry.size) if not entry.is_dir else 'Folder'}"
+            base = f"{entry.name}\n{entry.mime_type}\n{format_size(entry.size) if not entry.is_dir else 'Folder'}"
+            st = self.git_status_for(entry)
+            if st is not None:
+                base += f"\nGit: {getattr(st, 'label', 'changed')}"
+            return base
         elif role == Qt.ItemDataRole.TextAlignmentRole and col == 1:
             return int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         return None
@@ -1027,7 +1061,7 @@ class FileAreaWidget(QWidget):
 
         # Visible columns in detailed view
         vis_cols = set(self._core.config.get("files.visible_columns", ["name", "size", "type", "modified", "permissions"]) or [])
-        col_map = {1: "size", 2: "type", 3: "modified", 4: "permissions"}
+        col_map = {1: "size", 2: "type", 3: "modified", 4: "permissions", 5: "git"}
         for idx, key in col_map.items():
             self._detail_view.setColumnHidden(idx, key not in vis_cols)
 

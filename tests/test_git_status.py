@@ -10,6 +10,8 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from PySide6.QtWidgets import QApplication
+
 from nookfm.git.status import (
     GitStatusService,
     diff_text,
@@ -106,3 +108,94 @@ class TestRepoStatus(unittest.TestCase):
             self.assertIn("+two", diff)
         finally:
             service.shutdown()
+
+
+class TestGitBadgesInTheWindow(unittest.TestCase):
+    def setUp(self) -> None:
+        self.app = QApplication.instance() or QApplication([])
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.repo = self.root / "repo"
+        self.repo.mkdir()
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def _pump(self, predicate, timeout: float = 10.0) -> bool:
+        import time as _t
+
+        deadline = _t.time() + timeout
+        while _t.time() < deadline:
+            self.app.processEvents()
+            if predicate():
+                return True
+            _t.sleep(0.02)
+        return predicate()
+
+    def test_status_bar_and_badges(self) -> None:
+        from nookfm.core.application import NookCoreApp
+        from nookfm.ui.main_window import MainWindow
+
+        git(self.repo, "init", "-q", "-b", "main")
+        (self.repo / "tracked.py").write_text("a\n")
+        git(self.repo, "add", "tracked.py")
+        git(self.repo, "commit", "-q", "-m", "one")
+        (self.repo / "tracked.py").write_text("a\nb\n")
+        (self.repo / "fresh.py").write_text("c\n")
+
+        core = NookCoreApp(base_dir_override=self.root / "state", load_plugins=False)
+        win = MainWindow(core, start_path=self.repo)
+        try:
+            win.show()
+            ok = self._pump(lambda: "main" in win._status_right.text())
+            self.assertTrue(ok, f"status bar never showed the branch: {win._status_right.text()!r}")
+            self.assertIn("modified", win._status_right.text())
+            model = win.file_area.model
+            rows = {model.entry_at(r).name: r for r in range(model.rowCount())}
+            self.assertEqual(model.data(model.index(rows["tracked.py"], model.GIT_COLUMN)), "M")
+            self.assertEqual(model.data(model.index(rows["fresh.py"], model.GIT_COLUMN)), "?")
+            tooltip = model.data(model.index(rows["fresh.py"], model.GIT_COLUMN), 3)
+            self.assertIn("untracked", tooltip)
+        finally:
+            win.close()
+            win.deleteLater()
+            self.app.processEvents()
+
+    def test_plain_folder_shows_no_badges(self) -> None:
+        from nookfm.core.application import NookCoreApp
+        from nookfm.ui.main_window import MainWindow
+
+        plain = self.root / "plain"
+        plain.mkdir()
+        (plain / "note.txt").write_text("x")
+        core = NookCoreApp(base_dir_override=self.root / "state2", load_plugins=False)
+        win = MainWindow(core, start_path=plain)
+        try:
+            win.show()
+            self._pump(lambda: "Free space" in win._status_right.text())
+            self.assertNotIn("main", win._status_right.text())
+            model = win.file_area.model
+            self.assertEqual(model.data(model.index(0, model.GIT_COLUMN)), "")
+        finally:
+            win.close()
+            win.deleteLater()
+            self.app.processEvents()
+
+
+class TestDiffDialogHtml(unittest.TestCase):
+    def test_diff_lines_are_coloured(self) -> None:
+        from nookfm.ui.dialogs.diff import diff_to_html
+
+        html = diff_to_html("@@ -1 +1 @@\n-old line\n+new line\n context\n")
+        self.assertIn("color:#4ade80", html)
+        self.assertIn("color:#f87171", html)
+        self.assertIn("color:#7dd3fc", html)
+        self.assertIn("+new line", html)
+        self.assertIn("-old line", html)
+
+    def test_diff_escapes_markup(self) -> None:
+        from nookfm.ui.dialogs.diff import diff_to_html
+
+        html = diff_to_html("+<script>alert(1)</script>\n")
+        self.assertNotIn("<script>", html)
+        self.assertIn("&lt;script&gt;", html)

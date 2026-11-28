@@ -399,8 +399,8 @@ def build_files_page(core: NookCoreApp, parent: QWidget) -> QWidget:
 
     cols_box = QGroupBox("Detailed View Visible Columns")
     cols_lay = QHBoxLayout(cols_box)
-    vis = set(core.config.get("files.visible_columns", ["name", "size", "type", "modified", "permissions"]) or [])
-    for col_id, title in (("size", "Size"), ("type", "Type"), ("modified", "Modified"), ("permissions", "Permissions")):
+    vis = set(core.config.get("files.visible_columns", ["name", "size", "type", "modified", "git", "permissions"]) or [])
+    for col_id, title in (("size", "Size"), ("type", "Type"), ("modified", "Modified"), ("git", "Git"), ("permissions", "Permissions")):
         cb = QCheckBox(title)
         cb.setChecked(col_id in vis)
         cb.toggled.connect(lambda checked, cid=col_id: _toggle_list_item(core, "files.visible_columns", cid, checked))
