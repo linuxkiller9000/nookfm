@@ -11,7 +11,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QPoint, QRect, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QObject, QPoint, QRect, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QImageReader, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QAbstractScrollArea, QApplication, QToolTip
 
@@ -60,6 +60,7 @@ class MediaGalleryView(QAbstractScrollArea):
     context_requested = Signal(QPoint, list)
     empty_context_requested = Signal(QPoint)
     _thumb_done = Signal(str)
+    _hover_done = Signal(str)
     _meta_done = Signal(str)
 
     def __init__(self, core, parent=None) -> None:
@@ -78,11 +79,21 @@ class MediaGalleryView(QAbstractScrollArea):
         self._durations: dict[str, float] = {}
         self._content_h = 0
         self._press_pos = None
+        self._hover_key: str = ""
+        self._hover_frames: dict[str, QPixmap] = {}
+        self._hover_pending: set[str] = set()
+        self._hover_timer = QTimer(self)
+        self._hover_timer.setSingleShot(True)
+        self._hover_timer.timeout.connect(self._start_hover_preview)
+        self._layout_timer = QTimer(self)
+        self._layout_timer.setSingleShot(True)
+        self._layout_timer.timeout.connect(self._relayout_and_update)
         self.setMouseTracking(True)
         self.viewport().setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.verticalScrollBar().setSingleStep(40)
         self._thumb_done.connect(self._on_thumb_done)
+        self._hover_done.connect(self._on_hover_done)
         self._meta_done.connect(self._on_meta_done)
 
     # ---- data -----------------------------------------------------
@@ -125,7 +136,7 @@ class MediaGalleryView(QAbstractScrollArea):
             self._dims[key] = dims
         if dims and dims[0] and dims[1]:
             return max(0.4, min(3.5, dims[0] / dims[1]))
-        return 4 / 3
+        return 16 / 9 if e.category == "video" else 4 / 3
 
     def _relayout(self) -> None:
         width = max(200, self.viewport().width())
@@ -266,6 +277,49 @@ class MediaGalleryView(QAbstractScrollArea):
             category="inspect", persist=False, retryable=False, on_done=_done,
         )
 
+    def _start_hover_preview(self) -> None:
+        key = self._hover_key
+        if not key or key in self._hover_frames or key in self._hover_pending:
+            return
+        path = Path(key)
+        if not path.is_file():
+            return
+        self._hover_pending.add(key)
+        duration = self._durations.get(key) or 0.0
+        if duration <= 0:
+            probed = probe_duration(path)
+            duration = probed or 0.0
+            self._durations[key] = duration if probed else -1.0
+        at = max(0.5, duration * 0.25) if duration > 1.5 else 0.0
+
+        def _run(_ctx):
+            return self._core.thumbnails.extract_video_frame_at(path, at, size_px=640)
+
+        def _done(_rec, result):
+            if is_qt_valid(self):
+                safe_emit(self, self._hover_done, key if result is not None else f"MISS:{key}")
+
+        self._core.tasks.submit(
+            operation="Preview", title=f"Preview {path.name}", fn=_run, source=key,
+            category="inspect", persist=False, retryable=False, on_done=_done,
+        )
+
+    def _on_hover_done(self, key: str) -> None:
+        if key.startswith("MISS:"):
+            self._hover_pending.discard(key[5:])
+            self._hover_frames[key[5:]] = QPixmap()
+        else:
+            self._hover_pending.discard(key)
+            duration = self._durations.get(key) or 0.0
+            at = max(0.5, duration * 0.25) if duration > 1.5 else 0.0
+            cached = self._core.thumbnails.get_cached(Path(key), 640, extra=f"frame@{round(at, 1):.1f}")
+            self._hover_frames[key] = QPixmap(str(cached)) if cached is not None else QPixmap()
+        self.viewport().update()
+
+    def _relayout_and_update(self) -> None:
+        self._relayout()
+        self.viewport().update()
+
     def _on_thumb_done(self, key: str) -> None:
         if key.startswith("MISS:"):
             self._pending.discard(key[5:])
@@ -273,7 +327,7 @@ class MediaGalleryView(QAbstractScrollArea):
         else:
             self._pending.discard(key)
             self._pix.pop(key, None)
-        self._relayout()
+        self._layout_timer.start(40)
         self.viewport().update()
 
     def _on_meta_done(self, key: str) -> None:
@@ -323,13 +377,13 @@ class MediaGalleryView(QAbstractScrollArea):
             else:
                 p.save()
                 p.setClipPath(path)
-                pm = self._pixmap_for(e)
+                pm = self._hover_frames.get(str(e.path)) if t.row == self._hover else None
+                if pm is not None and pm.isNull():
+                    pm = None
+                if pm is None:
+                    pm = self._pixmap_for(e)
                 if pm is not None:
-                    scaled = pm.scaled(t.rect.size(), Qt.AspectRatioMode.KeepAspectRatioByExpanding,
-                                       Qt.TransformationMode.SmoothTransformation)
-                    sx = (scaled.width() - t.rect.width()) // 2
-                    sy = (scaled.height() - t.rect.height()) // 2
-                    p.drawPixmap(t.rect.topLeft(), scaled, QRect(sx, sy, t.rect.width(), t.rect.height()))
+                    self._draw_letterboxed(p, t.rect, pm)
                 else:
                     p.fillRect(t.rect, placeholder)
                 p.restore()
@@ -353,6 +407,22 @@ class MediaGalleryView(QAbstractScrollArea):
                 p.setBrush(Qt.BrushStyle.NoBrush)
                 p.drawRoundedRect(QRectF(t.rect).adjusted(1, 1, -1, -1), radius, radius)
         p.end()
+
+    def _draw_letterboxed(self, p: QPainter, rect: QRect, pm: QPixmap) -> None:
+        """Show the whole frame: soft backdrop plus the picture fitted inside."""
+        fill = pm.scaled(rect.size(), Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                         Qt.TransformationMode.FastTransformation)
+        p.save()
+        p.setOpacity(0.35)
+        p.drawPixmap(rect.topLeft(), fill,
+                     QRect((fill.width() - rect.width()) // 2, (fill.height() - rect.height()) // 2,
+                           rect.width(), rect.height()))
+        p.restore()
+        p.fillRect(rect, QColor(0, 0, 0, 70))
+        fit = pm.scaled(rect.size(), Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+        x = rect.left() + (rect.width() - fit.width()) // 2
+        y = rect.top() + (rect.height() - fit.height()) // 2
+        p.drawPixmap(x, y, fit)
 
     def _paint_photo_hover(self, p: QPainter, t: _Tile, e: FileEntry, fm: QFontMetrics) -> None:
         if not bool(self._cfg("media_show_dimensions", True)):
@@ -420,8 +490,14 @@ class MediaGalleryView(QAbstractScrollArea):
         if row != self._hover:
             self._hover = row
             self.viewport().update()
+            self._hover_key = ""
+            self._hover_timer.stop()
             if row >= 0:
                 QToolTip.showText(event.globalPosition().toPoint(), self._entries[row].name, self)
+                if (self._entries[row].category == "video"
+                        and bool(self._cfg("media_video_hover_preview", True))):
+                    self._hover_key = str(self._entries[row].path)
+                    self._hover_timer.start(int(self._cfg("media_hover_delay_ms", 450)))
 
     def leaveEvent(self, event) -> None:  # noqa: N802
         self._hover = -1

@@ -94,6 +94,42 @@ class MediaGalleryCase(unittest.TestCase):
         pump(self.app)
         self.assertEqual(len(self.mv._tiles), 1)
 
+    def test_portrait_video_uses_a_wide_card_by_default(self) -> None:
+        videos = [t for t in self.mv._tiles if t.kind == "video"]
+        self.assertEqual(len(videos), 1)
+        self.assertAlmostEqual(self.mv._aspect(self.mv._entries[videos[0].row]), 16 / 9, places=2)
+
+    def test_hover_preview_can_be_switched_off(self) -> None:
+        self.core.config.set("files.media_video_hover_preview", False, save=False)
+        from PySide6.QtCore import QPointF, Qt
+        from PySide6.QtGui import QMouseEvent
+
+        t = next(x for x in self.mv._tiles if x.kind == "video")
+        ev = QMouseEvent(QMouseEvent.Type.MouseMove, QPointF(t.rect.center()), Qt.MouseButton.NoButton,
+                         Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier)
+        self.mv.mouseMoveEvent(ev)
+        self.assertFalse(self.mv._hover_timer.isActive())
+
+    def test_view_mode_is_remembered_per_folder(self) -> None:
+        self.core.config.set("files.per_folder", {}, save=False)
+        self.win.set_view_mode("media")
+        pump(self.app)
+        self.assertEqual(((self.core.config.get("files.per_folder", {}) or {}).get(str(self.work)) or {}).get("view"), "media")
+        other = self.base / "other"
+        other.mkdir()
+        (other / "x.txt").write_text("x")
+        self.win.navigate_to(other)
+        pump(self.app)
+        # A folder with no memory keeps the mode it was opened with.
+        self.win.set_view_mode("grid")
+        pump(self.app)
+        self.win.navigate_to(self.work)
+        pump(self.app)
+        self.assertEqual(self.win.file_area._view_mode, "media")
+        self.win.navigate_to(other)
+        pump(self.app)
+        self.assertEqual(self.win.file_area._view_mode, "grid")
+
 
 if __name__ == "__main__":
     unittest.main()

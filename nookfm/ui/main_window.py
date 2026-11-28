@@ -899,7 +899,8 @@ class MainWindow(QMainWindow):
     def _load_pane(self, pane_id: str, sess: _TabSession) -> None:
         pane = self._pane_by_id(pane_id)
         fa = pane.file_area
-        folder_state = self._folder_state(sess.state.path)
+        folder_state = self._folder_state(sess.state.path) if bool(
+            self._core.config.get("files.remember_view_per_folder", True)) else {}
         if folder_state.get("view"):
             sess.state.view_mode = str(folder_state["view"])
         fa.set_view_mode(sess.state.view_mode)
@@ -1041,6 +1042,8 @@ class MainWindow(QMainWindow):
         return state if isinstance(state, dict) else {}
 
     def _remember_folder_state(self, path: Optional[Path] = None) -> None:
+        if not bool(self._core.config.get("files.remember_view_per_folder", True)):
+            return
         target = path or self.current_dir()
         if target is None or not target.is_dir():
             return
