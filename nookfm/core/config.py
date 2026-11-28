@@ -52,6 +52,7 @@ DEFAULT_SHORTCUTS: dict[str, str] = {
     "swap_panes": "Ctrl+Shift+U",
     "open_settings": "Ctrl+,",
     "shortcut_overlay": "Ctrl+/",
+    "command_palette": "Ctrl+K",
 }
 
 

@@ -83,7 +83,7 @@ PAGE_KEY_PREFIXES: dict[str, tuple[str, ...]] = {
     "Conversion (ffc)": ("conversion",),
     "Operations": ("operations",),
     "Custom Actions": ("actions",),
-    "Shortcuts": ("shortcuts", "keys", "hotkeys", "bindings"),
+    "Shortcuts": ("shortcuts", "keys", "hotkeys", "bindings", "palette", "command"),
     "Git": ("git",),
     "Media": ("media",),
     "Icons": ("icons",),
@@ -295,6 +295,19 @@ class SettingsWindow(QDialog):
 
         # Index all settings controls inside this page
         self._index_page_widgets(cat_idx, title, widget)
+
+    def select_page(self, title: str) -> bool:
+        """Jump to a page by its title, so other surfaces can deep-link into Settings."""
+        wanted = (title or "").strip().lower()
+        for index, name in enumerate(self._category_titles):
+            if name.strip().lower() == wanted:
+                self._nav.setCurrentRow(index)
+                return True
+        for index, name in enumerate(self._category_titles):
+            if wanted and wanted in name.strip().lower():
+                self._nav.setCurrentRow(index)
+                return True
+        return False
 
     def _build_search_index(self) -> None:
         # Deduplicate while preserving discovery order

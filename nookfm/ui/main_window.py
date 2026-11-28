@@ -450,11 +450,54 @@ class MainWindow(QMainWindow):
             "swap_panes": self.swap_panes,
             "open_settings": self.open_settings,
             "shortcut_overlay": self.show_shortcuts_overlay,
+            "command_palette": self.show_command_palette,
         }
         if self._shortcut_manager is None:
             GlobalShortcutManager, _ = create_global_shortcut_manager_qt()
             self._shortcut_manager = GlobalShortcutManager(self, self._core, bindings)
         self._shortcut_manager.update_actions(bindings)
+
+    def run_shortcut_action(self, action_id: str) -> bool:
+        """Run a bound action by id, for the command palette and tests."""
+        manager = self._shortcut_manager
+        if manager is None:
+            return False
+        trigger = getattr(manager, "trigger", None)
+        if callable(trigger):
+            return bool(trigger(action_id))
+        return False
+
+    def open_settings_page(self, title: str) -> None:
+        """Open Settings straight on one page."""
+        from nookfm.settings.window import SettingsWindow
+
+        dlg = SettingsWindow(self._core, self)
+        select = getattr(dlg, "select_page", None)
+        if callable(select):
+            try:
+                select(title)
+            except Exception:
+                pass
+        dlg.exec()
+        try:
+            from nookfm.ui.icons import apply_from_config
+
+            apply_from_config(self._core.config)
+            self.apply_sidebar_side()
+            self.sidebar.rebuild()
+        except Exception:
+            pass
+
+    def show_command_palette(self) -> None:
+        """Ctrl+K: every action, setting and view in one searchable box."""
+        from nookfm.ui.command_palette import CommandPalette, window_commands
+
+        palette = CommandPalette(self._core, self)
+        palette.set_commands(window_commands(self))
+        geo = self.geometry()
+        palette.move(geo.center().x() - palette.width() // 2, geo.top() + max(60, geo.height() // 6))
+        palette.input.setFocus()
+        palette.exec()
 
     def open_shortcut_manager(self) -> None:
         """Edit key bindings, then rebind the window straight away."""

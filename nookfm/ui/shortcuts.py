@@ -65,6 +65,7 @@ SHORTCUT_CATALOG: tuple[ShortcutSpec, ...] = (
     ShortcutSpec("batch_actions", "Files & Operations", "Batch Actions Dialog", "Bulk rename, move, copy, symlink & chmod multiple files", DEFAULT_SHORTCUTS["batch_actions"]),
     ShortcutSpec("open_terminal", "Tools & System", "Open Terminal", "Launch XFCE/Wayland terminal in current folder", DEFAULT_SHORTCUTS["open_terminal"]),
     ShortcutSpec("open_settings", "Tools & System", "Settings Center", "Open NookFM preferences and nice-l themes", DEFAULT_SHORTCUTS["open_settings"]),
+    ShortcutSpec("command_palette", "Tools & System", "Command Palette", "One box for every action, settings page and view", DEFAULT_SHORTCUTS["command_palette"]),
     ShortcutSpec("shortcut_overlay", "Tools & System", "Keyboard Shortcut Overlay", "Show this modal hotkey reference overlay (also ?, F1)", DEFAULT_SHORTCUTS["shortcut_overlay"]),
 )
 
@@ -400,6 +401,17 @@ def create_global_shortcut_manager_qt():
                 qsc.setContext(Qt.ShortcutContext.WindowShortcut)
                 qsc.activated.connect(cb)
                 self._qshortcuts.append(qsc)
+
+        def trigger(self, action_id: str) -> bool:
+            """Run an action by id, the way its key would."""
+            fn = self._actions.get(action_id)
+            if fn is None:
+                return False
+            try:
+                fn()
+            except Exception:
+                return False
+            return True
 
         def resolved_shortcuts(self) -> list[ResolvedShortcut]:
             return resolve_shortcuts(

@@ -124,6 +124,15 @@ This file is updated as each feature lands, so it is incomplete until the queue 
 - [ ] Save, then press the new key in the window. Expected: the action fires with the new key and the old key stops working.
 - [ ] Press "Show Every Binding". Expected: every key in use lights up at once.
 
+## Command palette
+
+- [ ] Press Ctrl+K anywhere in the window. Expected: a small frameless box appears near the top with a search line and a list of actions.
+- [ ] Type "split". Expected: the split-view actions come to the top, each showing its key, and unrelated actions drop out.
+- [ ] Press Down and Up, then Enter. Expected: the selection moves and Enter runs the highlighted action and closes the box.
+- [ ] Type "settings" and pick "Settings: Appearance". Expected: Settings opens on the Appearance page, not the first page.
+- [ ] Type part of a shortcut name and run it, then check Settings > Shortcuts. Expected: Ctrl+K is listed there and can be rebound like any other shortcut.
+- [ ] Press Esc. Expected: the box closes and nothing runs.
+
 ## Known gaps at this stage
 
-Group-by, the Open With redesign, sidebar customization, the command palette, the bulk toolkit, the terminal panel, the media player upgrade, the Git manager, document conversion, network browsing and packaging are still to come. The keyboard shortcuts manager, the Git manager, link-file previews, the upgraded media player, Open With redesign, sidebar customization, the music bar, the bulk toolkit, document conversion and the UX polish pass are not built yet. They get their own checklist lines as they land.
+Group-by, the Open With redesign, sidebar customization, the bulk toolkit, the terminal panel, the media player upgrade, the Git manager, document conversion, network browsing and packaging are still to come. The keyboard shortcuts manager, the Git manager, link-file previews, the upgraded media player, Open With redesign, sidebar customization, the music bar, the bulk toolkit, document conversion and the UX polish pass are not built yet. They get their own checklist lines as they land.
