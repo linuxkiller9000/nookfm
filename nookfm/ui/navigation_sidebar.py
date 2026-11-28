@@ -40,6 +40,7 @@ from nookfm.ui.dnd import (
     resolve_drop_operation,
 )
 from nookfm.ui.qt_safety import clear_focus_safely, is_qt_valid, mark_alive, mark_destroyed, safe_emit
+from nookfm.ui.glyphs import glyph
 
 _SpringHoverController = create_spring_hover_controller_qt()
 
@@ -425,9 +426,9 @@ class NavigationSidebar(QFrame):
                 ("⌂  Home", ud.get("HOME", Path.home())),
                 ("▤  Desktop", ud.get("DESKTOP", Path.home() / "Desktop")),
                 ("▤  Documents", ud.get("DOCUMENTS", Path.home() / "Documents")),
-                ("⬇  Downloads", ud.get("DOWNLOAD", Path.home() / "Downloads")),
+                (f"{glyph('download')}  Downloads", ud.get("DOWNLOAD", Path.home() / "Downloads")),
                 ("◪  Pictures", ud.get("PICTURES", Path.home() / "Pictures")),
-                ("♫  Music", ud.get("MUSIC", Path.home() / "Music")),
+                (f"{glyph('music')}  Music", ud.get("MUSIC", Path.home() / "Music")),
                 ("▶  Videos", ud.get("VIDEOS", Path.home() / "Videos")),
             ]
             for label, path in places:
@@ -569,9 +570,9 @@ class NavigationSidebar(QFrame):
 
     def _refresh_bookmarks(self) -> None:
         for widget, kind, prefix in (
-            (getattr(self, "_fav_list", None), "favorite", "★  "),
-            (getattr(self, "_bm_list", None), "bookmark", "⚑  "),
-            (getattr(self, "_custom_list", None), "custom", "⚡  "),
+            (getattr(self, "_fav_list", None), "favorite", f"{glyph('star')}  "),
+            (getattr(self, "_bm_list", None), "bookmark", f"{glyph('flag')}  "),
+            (getattr(self, "_custom_list", None), "custom", f"{glyph('bolt')}  "),
         ):
             if widget is None:
                 continue

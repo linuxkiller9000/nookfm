@@ -21,6 +21,7 @@ from nookfm.core.application import NookCoreApp
 from nookfm.design.components import NiceEmptyState
 from nookfm.tasks.models import TaskRecord, TaskStatus
 from nookfm.ui.qt_safety import is_qt_valid, mark_alive, mark_destroyed, safe_emit
+from nookfm.ui.glyphs import glyph
 
 
 class _TaskCard(QFrame):
@@ -193,13 +194,13 @@ class ActivityPanel(QWidget):
         self._list_layout.setSpacing(6)
         if mode == "activity":
             self._empty = NiceEmptyState(
-                "⚡",
+                glyph("bolt"),
                 "Nothing running right now",
                 "Active file moves, copies, conversions, extractions, and hashes appear here.",
             )
         else:
             self._empty = NiceEmptyState(
-                "📜",
+                glyph("history"),
                 "No task history",
                 "Completed, failed, and cancelled operations appear here.",
             )

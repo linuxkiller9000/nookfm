@@ -65,6 +65,12 @@ class NookCoreApp:
         self.search = SSearchEngine(self.paths, self.config)
 
         try:
+            from nookfm.ui.glyphs import apply_from_config as _apply_glyph_style
+
+            _apply_glyph_style(self.config)
+        except Exception:
+            pass
+        try:
             from nookfm.ui.icons import apply_from_config as _apply_icons
 
             _apply_icons(self.config)

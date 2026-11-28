@@ -243,6 +243,33 @@ def build_icons_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     add_check("icons.use_for_folders", "Let the pack replace folder icons", True)
     add_check("icons.use_for_file_types", "Let the pack replace file-type icons", True)
 
+    from nookfm.ui.glyphs import current_style, nerd_font_installed, set_style as set_glyph_style
+
+    style_combo = QComboBox()
+    style_combo.addItem("Nerd Font glyphs (auto)", "auto")
+    style_combo.addItem("Nerd Font glyphs (always)", "nerd")
+    style_combo.addItem("Plain text", "text")
+    cur_style = str(core.config.get("icons.icon_style", "auto") or "auto")
+    style_combo.setCurrentIndex(max(0, style_combo.findData(cur_style)))
+
+    def on_style_changed(_i: int) -> None:
+        core.config.set("icons.icon_style", str(style_combo.currentData() or "auto"))
+        set_glyph_style(str(style_combo.currentData() or "auto"))
+        font_lbl.setText(
+            "A Nerd Font is installed." if nerd_font_installed() else
+            "No Nerd Font found, so plain text is used until one is installed."
+        )
+
+    style_combo.currentIndexChanged.connect(on_style_changed)
+    form.addRow("Icon style:", style_combo)
+    font_lbl = QLabel(
+        "A Nerd Font is installed." if nerd_font_installed() else
+        "No Nerd Font found, so plain text is used until one is installed."
+    )
+    font_lbl.setObjectName("MutedLabel")
+    font_lbl.setWordWrap(True)
+    form.addRow("", font_lbl)
+
     rescan = QPushButton("Rescan pack folder")
     rescan.clicked.connect(lambda: (reload_packs(), describe()))
     form.addRow("", rescan)

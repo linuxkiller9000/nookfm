@@ -56,6 +56,7 @@ from nookfm.ui.shortcuts import create_global_shortcut_manager_qt
 from nookfm.ui.split_pane import SplitPaneWidget
 from nookfm.ui.tabs import CollapsibleTabHost, TabState, VerticalTabsRail
 from nookfm.ui.toolbar import NookToolbar
+from nookfm.ui.glyphs import glyph
 
 
 class _TabSession:
@@ -646,7 +647,7 @@ class MainWindow(QMainWindow):
         idx = self.tab_bar.currentIndex()
         if 0 <= idx < self.tab_bar.count():
             label = tab.state.path.name or "/"
-            self.tab_bar.setTabText(idx, f"📌 {label}" if tab.state.pinned else label)
+            self.tab_bar.setTabText(idx, f"{glyph('pin')} {label}" if tab.state.pinned else label)
             self.tab_bar.setTabToolTip(idx, str(tab.state.path))
         self._sync_tab_views()
 
@@ -846,7 +847,7 @@ class MainWindow(QMainWindow):
             st.pinned = not st.pinned
             self.tab_bar.set_tab_pinned(idx, st.pinned)
             title = st.path.name or "/"
-            self.tab_bar.setTabText(idx, f"📌 {title}" if st.pinned else title)
+            self.tab_bar.setTabText(idx, f"{glyph('pin')} {title}" if st.pinned else title)
             self._sync_tab_views()
 
     def _on_tab_moved(self, from_idx: int, to_idx: int) -> None:

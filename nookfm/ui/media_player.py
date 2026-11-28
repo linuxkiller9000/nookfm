@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
 from nookfm.previews.thumbnails import ThumbnailCache, detect_ffmpeg_hwaccel
 from nookfm.previews.video import inspect_media
 from nookfm.ui.qt_safety import is_qt_valid, mark_alive, mark_destroyed, safe_emit
+from nookfm.ui.glyphs import glyph
 
 _MEDIA_THUMB_POOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix="nookfm-media-thumb")
 
@@ -183,7 +184,7 @@ class SideViewMediaPlayer(QFrame):
         self._speed_combo.setToolTip("Preview Speed")
         self._speed_combo.currentTextChanged.connect(self._on_speed_changed)
 
-        self._btn_mute = QPushButton("🔊")
+        self._btn_mute = QPushButton(glyph("volume"))
         self._btn_mute.setObjectName("GhostButton")
         self._btn_mute.setFixedWidth(30)
         self._btn_mute.setToolTip("Mute / Unmute Audio")
@@ -203,7 +204,7 @@ class SideViewMediaPlayer(QFrame):
         self._btn_loop.setToolTip("Loop playback")
         self._btn_loop.toggled.connect(self._on_loop_toggled)
 
-        self._btn_full = QPushButton("⛶")
+        self._btn_full = QPushButton(glyph("fullscreen"))
         self._btn_full.setObjectName("GhostButton")
         self._btn_full.setFixedWidth(30)
         self._btn_full.setToolTip("Fullscreen (F, Esc to leave)")
@@ -247,7 +248,7 @@ class SideViewMediaPlayer(QFrame):
         if muted is not None:
             self._pref_muted = bool(muted)
             self._muted = self._pref_muted
-            self._btn_mute.setText("🔇" if self._muted else "🔊")
+            self._btn_mute.setText(glyph("mute") if self._muted else glyph("volume"))
             if self._qt_audio is not None:
                 self._qt_audio.setMuted(self._muted)
         if backend is not None:
@@ -759,15 +760,15 @@ class SideViewMediaPlayer(QFrame):
         self._muted = not self._muted
         if self._qt_audio is not None:
             self._qt_audio.setMuted(self._muted)
-        self._btn_mute.setText("🔇" if self._muted else "🔊")
+        self._btn_mute.setText(glyph("mute") if self._muted else glyph("volume"))
 
     def _on_volume_changed(self, value: int) -> None:
         if self._qt_audio is not None:
             self._qt_audio.setVolume(max(0.0, min(1.0, value / 100.0)))
         if value == 0 and not self._muted:
-            self._btn_mute.setText("🔇")
+            self._btn_mute.setText(glyph("mute"))
         elif value > 0 and not self._muted:
-            self._btn_mute.setText("🔊")
+            self._btn_mute.setText(glyph("volume"))
 
     def _update_cycle_interval(self) -> None:
         try:

@@ -45,6 +45,7 @@ from nookfm.filesystem.operations import ConflictAction
 from nookfm.tasks.manager import TaskContext
 from nookfm.ui.dnd import extract_local_paths_from_mime
 from nookfm.ui.qt_safety import clear_focus_safely, mark_alive, mark_destroyed
+from nookfm.ui.glyphs import glyph
 
 
 class _DroppablePathEdit(QLineEdit):
@@ -352,7 +353,7 @@ class BatchActionsDialog(QDialog):
             if p not in existing and (p.exists() or p.is_symlink()):
                 existing.add(p)
                 self._paths.append(p)
-                item = QListWidgetItem(f"{'📁 ' if p.is_dir() else ''}{p.name}")
+                item = QListWidgetItem(f"{glyph('folder') + ' ' if p.is_dir() else ''}{p.name}")
                 item.setToolTip(str(p))
                 item.setData(Qt.ItemDataRole.UserRole, p)
                 item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)

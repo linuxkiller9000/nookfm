@@ -21,6 +21,7 @@ from nookfm.core.application import NookCoreApp
 from nookfm.ui.file_view import FileAreaWidget
 from nookfm.ui.qt_safety import clear_focus_safely, is_qt_valid, mark_alive, mark_destroyed
 from nookfm.ui.toolbar import BreadcrumbBar
+from nookfm.ui.glyphs import glyph
 
 
 class SplitPaneWidget(QFrame):
@@ -81,7 +82,7 @@ class SplitPaneWidget(QFrame):
         h_lay.addWidget(self._loc_stack, 1)
 
         self.btn_edit = QToolButton(self._header)
-        self.btn_edit.setText("✎")
+        self.btn_edit.setText(glyph("edit", "Edit"))
         self.btn_edit.setToolTip("Edit pane location")
         self.btn_edit.clicked.connect(self.toggle_location_edit)
 
@@ -96,7 +97,7 @@ class SplitPaneWidget(QFrame):
         self.btn_mirror.clicked.connect(lambda: self.sync_other_requested.emit(self.pane_id))
 
         self.btn_orient = QToolButton(self._header)
-        self.btn_orient.setText("⬓")
+        self.btn_orient.setText(glyph("layout", "Layout"))
         self.btn_orient.setToolTip("Switch horizontal / vertical split orientation")
         self.btn_orient.clicked.connect(self.orientation_toggle_requested.emit)
 
@@ -154,7 +155,7 @@ class SplitPaneWidget(QFrame):
 
     def set_orientation_icon(self, orientation: str) -> None:
         # Show the icon representing what clicking toggles toward / current layout
-        self.btn_orient.setText("⬓" if orientation == "horizontal" else "◫")
+        self.btn_orient.setText(glyph("layout", "Layout"))
 
     def set_show_breadcrumbs(self, show_breadcrumbs: bool) -> None:
         self._show_breadcrumbs = bool(show_breadcrumbs)

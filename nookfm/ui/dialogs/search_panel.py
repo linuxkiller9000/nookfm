@@ -31,6 +31,7 @@ from nookfm.search.providers import SearchHit
 from nookfm.tasks.manager import TaskContext
 from nookfm.ui.dnd import make_uri_mime_data
 from nookfm.ui.qt_safety import clear_focus_safely, is_qt_valid, mark_alive, mark_destroyed, safe_emit
+from nookfm.ui.glyphs import glyph
 
 
 class _DraggableResultsList(QListWidget):
@@ -101,7 +102,7 @@ class SearchPanel(QFrame):
         self.btn_saved = QPushButton("Saved / History")
         self.btn_saved.clicked.connect(self._show_saved_menu)
 
-        self.btn_close = QPushButton("✕")
+        self.btn_close = QPushButton(glyph("close", "x"))
         self.btn_close.setObjectName("GhostButton")
         self.btn_close.setFixedWidth(28)
         self.btn_close.clicked.connect(self._close)

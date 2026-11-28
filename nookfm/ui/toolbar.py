@@ -28,6 +28,7 @@ from nookfm.ui.dnd import (
     resolve_drop_operation,
 )
 from nookfm.ui.qt_safety import clear_focus_safely, is_qt_valid
+from nookfm.ui.glyphs import glyph
 
 _SpringHoverController = create_spring_hover_controller_qt()
 
@@ -277,7 +278,7 @@ class NookToolbar(QFrame):
         layout.addWidget(self._loc_stack, 1)
 
         self.btn_edit_loc = QToolButton()
-        self.btn_edit_loc.setText("✎")
+        self.btn_edit_loc.setText(glyph("edit", "Edit"))
         self.btn_edit_loc.setToolTip("Edit Location (Ctrl+L)")
         self.btn_edit_loc.clicked.connect(self.toggle_location_edit)
         layout.addWidget(self.btn_edit_loc)
@@ -286,15 +287,15 @@ class NookToolbar(QFrame):
         self._view_buttons: dict[str, QToolButton] = {}
         modes = [
             ("grid", "⊞", "Grid View"),
-            ("detailed", "☰", "Detailed List"),
+            ("detailed", glyph("list", "List"), "Detailed List"),
             ("compact", "≡", "Compact List"),
             ("gallery", "▣", "Gallery View"),
             ("column", "▥", "Column View"),
             ("tree", "⑂", "Tree View"),
         ]
-        for mode_id, glyph, tip in modes:
+        for mode_id, glyph_text, tip in modes:
             btn = QToolButton()
-            btn.setText(glyph)
+            btn.setText(glyph_text)
             btn.setToolTip(tip)
             btn.setCheckable(True)
             btn.clicked.connect(lambda _=False, m=mode_id: self.view_mode_changed.emit(m))
@@ -355,7 +356,7 @@ class NookToolbar(QFrame):
         self.btn_hotkeys.clicked.connect(self.hotkeys_requested.emit)
 
         self.btn_settings = QToolButton()
-        self.btn_settings.setText("⚙")
+        self.btn_settings.setText(glyph("settings", "Settings"))
         self.btn_settings.setToolTip("Settings Center (Ctrl+,)")
         self.btn_settings.clicked.connect(self.settings_requested.emit)
 

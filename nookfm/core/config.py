@@ -160,6 +160,7 @@ def default_config() -> dict[str, Any]:
             "unknown_types": "ask",  # "ask" (Open With dialog) or "desktop" (let xdg-open try)
         },
         "icons": {
+            "icon_style": "auto",  # "auto" (Nerd Font when installed), "nerd", "text"
             "pack": "builtin",  # "builtin" or a folder name inside icons.pack_dir
             "pack_dir": "",  # empty = ~/.local/share/nookfm/icons
             "use_for_folders": True,

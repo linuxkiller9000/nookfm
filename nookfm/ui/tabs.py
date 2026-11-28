@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 from nookfm.ui.dnd import create_spring_hover_controller_qt, extract_local_paths_from_mime
 from nookfm.ui.layouts import should_collapse_tab_bar
 from nookfm.ui.qt_safety import clear_focus_safely
+from nookfm.ui.glyphs import glyph
 
 _SpringHoverController = create_spring_hover_controller_qt()
 
@@ -354,7 +355,7 @@ class _VerticalTabRow(QFrame):
         lay.setContentsMargins(6, 3, 4, 3)
         lay.setSpacing(4)
 
-        prefix = "📌 " if pinned else ""
+        prefix = f"{glyph('pin')} " if pinned else ""
         self._title = QLabel(f"{prefix}{label}")
         self._title.setMinimumWidth(40)
         lay.addWidget(self._title, 1)
@@ -370,7 +371,7 @@ class _VerticalTabRow(QFrame):
         self._index = index
         self._pinned = pinned
         self.setToolTip(tooltip)
-        prefix = "📌 " if pinned else ""
+        prefix = f"{glyph('pin')} " if pinned else ""
         self._title.setText(f"{prefix}{label}")
         self._btn_close.setToolTip("Close tab" if not pinned else "Unpin tab first to close")
         if self._active != active:

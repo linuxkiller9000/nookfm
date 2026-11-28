@@ -58,6 +58,7 @@ from nookfm.core.application import NookCoreApp
 from nookfm.design.components import NiceEmptyState
 from nookfm.filesystem.browser import FileEntry, format_size, format_timestamp, human_file_type, human_modified
 from nookfm.filesystem.trash import TrashedItem
+from nookfm.ui.glyphs import glyph
 from nookfm.ui.dnd import (
     can_drop_onto_directory,
     can_spring_hover_directory,
@@ -616,7 +617,7 @@ class FileAreaWidget(QWidget):
         self._tree_nav.customContextMenuRequested.connect(self._on_tree_context)
 
         # 7. Empty State
-        self._empty_state = NiceEmptyState("📂", "This folder is empty", "Create a folder or drop files here.")
+        self._empty_state = NiceEmptyState(glyph("folder_open"), "This folder is empty", "Create a folder or drop files here.")
         self._empty_state.setAcceptDrops(True)
         self._empty_state.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self._empty_state.customContextMenuRequested.connect(
@@ -1095,7 +1096,7 @@ class FileAreaWidget(QWidget):
         self._current_dir = directory
         self.model.set_entries(entries)
         if not entries and self._view_mode not in ("column", "tree"):
-            self._empty_state.icon_label.setText("📂")
+            self._empty_state.icon_label.setText(glyph("folder_open"))
             self._empty_state.title_label.setText("This folder is empty")
             self._empty_state.subtitle_label.setText("Right-click to create a folder or file.")
             self._stack.setCurrentWidget(self._empty_state)

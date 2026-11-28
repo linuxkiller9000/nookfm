@@ -8,6 +8,7 @@ from typing import Any, Callable, Optional
 
 from nookfm.core.config import DEFAULT_SHORTCUTS
 from nookfm.ui.qt_safety import clear_focus_safely, is_qt_valid, mark_alive, mark_destroyed
+from nookfm.ui.glyphs import glyph
 
 
 @dataclass(frozen=True)
@@ -204,7 +205,7 @@ def create_global_shortcut_manager_qt():
             title_box.addWidget(title)
             title_box.addWidget(sub)
 
-            btn_close = QPushButton("Esc  ✕")
+            btn_close = QPushButton(f"Esc  {glyph('close', 'x')}")
             btn_close.setObjectName("GhostButton")
             btn_close.clicked.connect(self.reject)
             head.addLayout(title_box, 1)
