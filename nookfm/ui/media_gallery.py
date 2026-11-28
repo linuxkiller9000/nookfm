@@ -77,6 +77,7 @@ class MediaGalleryView(QAbstractScrollArea):
         self._dims: dict[str, tuple[int, int]] = {}
         self._durations: dict[str, float] = {}
         self._content_h = 0
+        self._press_pos = None
         self.setMouseTracking(True)
         self.viewport().setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -336,6 +337,17 @@ class MediaGalleryView(QAbstractScrollArea):
                     self._paint_video_extras(p, t, e, fm, text_c, muted)
                 elif t.row == self._hover:
                     self._paint_photo_hover(p, t, e, fm)
+            if sel and t.kind in ("photo", "video"):
+                tint = QColor(accent)
+                tint.setAlpha(60)
+                p.fillPath(path, tint)
+                badge = QRect(t.rect.left() + 8, t.rect.top() + 8, 22, 22)
+                p.setBrush(accent)
+                p.setPen(Qt.PenStyle.NoPen)
+                p.drawEllipse(badge)
+                p.setPen(QPen(QColor("white"), 2.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+                p.drawLine(badge.left() + 6, badge.center().y() + 1, badge.left() + 10, badge.center().y() + 5)
+                p.drawLine(badge.left() + 10, badge.center().y() + 5, badge.left() + 17, badge.center().y() - 4)
             if sel or t.row == self._hover:
                 p.setPen(QPen(accent, 3 if sel else 1.5))
                 p.setBrush(Qt.BrushStyle.NoBrush)
@@ -346,12 +358,16 @@ class MediaGalleryView(QAbstractScrollArea):
         if not bool(self._cfg("media_show_dimensions", True)):
             return
         dims = self._dims.get(str(e.path))
-        label = e.name + (f"   {dims[0]} x {dims[1]}" if dims and dims[0] else "")
         bar = QRect(t.rect.left(), t.rect.bottom() - 24, t.rect.width(), 24)
         p.fillRect(bar, QColor(0, 0, 0, 150))
         p.setPen(QColor("white"))
-        p.drawText(bar.adjusted(8, 0, -8, 0), Qt.AlignmentFlag.AlignVCenter,
-                   fm.elidedText(label, Qt.TextElideMode.ElideMiddle, bar.width() - 16))
+        right = f"{dims[0]} x {dims[1]}" if dims and dims[0] else ""
+        rw = fm.horizontalAdvance(right) + 8 if right else 0
+        name_w = max(20, bar.width() - 16 - rw)
+        p.drawText(bar.adjusted(8, 0, -8, 0), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+                   fm.elidedText(e.name, Qt.TextElideMode.ElideMiddle, name_w))
+        if right and rw + 40 < bar.width():
+            p.drawText(bar.adjusted(8, 0, -8, 0), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, right)
 
     def _paint_video_extras(self, p: QPainter, t: _Tile, e: FileEntry, fm, text_c: QColor, muted: QColor) -> None:
         # Play mark on hover
@@ -383,7 +399,7 @@ class MediaGalleryView(QAbstractScrollArea):
         # Title below the card
         if t.title_rect is not None:
             p.setPen(text_c)
-            p.drawText(t.title_rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap,
+            p.drawText(t.title_rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop,
                        fm.elidedText(e.name, Qt.TextElideMode.ElideRight, t.title_rect.width() - 4))
 
     # ---- interaction ---------------------------------------------
@@ -396,6 +412,10 @@ class MediaGalleryView(QAbstractScrollArea):
         return -1
 
     def mouseMoveEvent(self, event) -> None:  # noqa: N802
+        if (event.buttons() & Qt.MouseButton.LeftButton and self._press_pos is not None and self._selected
+                and (event.position().toPoint() - self._press_pos).manhattanLength() > QApplication.startDragDistance()):
+            self._start_drag()
+            return
         row = self._tile_at(event.position().toPoint())
         if row != self._hover:
             self._hover = row
@@ -407,7 +427,25 @@ class MediaGalleryView(QAbstractScrollArea):
         self._hover = -1
         self.viewport().update()
 
+    def _start_drag(self) -> None:
+        from PySide6.QtCore import QMimeData, QUrl
+        from PySide6.QtGui import QDrag
+
+        entries = self.selected_entries()
+        if not entries:
+            return
+        mime = QMimeData()
+        mime.setUrls([QUrl.fromLocalFile(str(e.path)) for e in entries])
+        drag = QDrag(self)
+        drag.setMimeData(mime)
+        pm = self._pix.get(str(entries[0].path))
+        if pm is not None:
+            drag.setPixmap(pm.scaledToWidth(96, Qt.TransformationMode.SmoothTransformation))
+        self._press_pos = None
+        drag.exec(Qt.DropAction.CopyAction | Qt.DropAction.MoveAction, Qt.DropAction.CopyAction)
+
     def mousePressEvent(self, event) -> None:  # noqa: N802
+        self._press_pos = event.position().toPoint()
         self.setFocus()
         row = self._tile_at(event.position().toPoint())
         mods = event.modifiers()
