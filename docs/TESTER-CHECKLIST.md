@@ -133,6 +133,16 @@ This file is updated as each feature lands, so it is incomplete until the queue 
 - [ ] Type part of a shortcut name and run it, then check Settings > Shortcuts. Expected: Ctrl+K is listed there and can be rebound like any other shortcut.
 - [ ] Press Esc. Expected: the box closes and nothing runs.
 
+## Bulk toolkit
+
+- [ ] Select six files of mixed types, right-click > Batch Actions (or Ctrl+B). Expected: one window with the queue on the left, the item count and total size at the top, and seven tabs: Rename, Move, Copy, Link / Chmod, Tags, Archive, Convert.
+- [ ] Tags tab: type a tag, keep "Add", press Apply Tags. Expected: every checked item gains the tag and the file list shows it.
+- [ ] Tags tab: switch to "Unstar every selected item" and apply. Expected: stars disappear from the selection.
+- [ ] Archive tab: pick ZIP and press Create Archive. Expected: the archive name is filled in from the selection, the archive appears next to the files, and the summary names the size.
+- [ ] Archive tab: change the format to .tar.gz and create again. Expected: the format sticks for next time.
+- [ ] Convert tab: pick a format and press Convert Selection. Expected: it says how many files can become that format, converts them, and reports failures by name instead of stopping silently.
+- [ ] Rename tab: check the live preview, then Execute Batch Action. Expected: names change exactly as previewed, and the preview hides itself on the Archive and Convert tabs.
+
 ## Known gaps at this stage
 
-Group-by, the Open With redesign, sidebar customization, the bulk toolkit, the terminal panel, the media player upgrade, the Git manager, document conversion, network browsing and packaging are still to come. The keyboard shortcuts manager, the Git manager, link-file previews, the upgraded media player, Open With redesign, sidebar customization, the music bar, the bulk toolkit, document conversion and the UX polish pass are not built yet. They get their own checklist lines as they land.
+Group-by, the Open With redesign, sidebar customization, the terminal panel, the media player upgrade, the Git manager, document conversion, network browsing and packaging are still to come. The keyboard shortcuts manager, the Git manager, link-file previews, the upgraded media player, Open With redesign, sidebar customization, the music bar, the bulk toolkit, document conversion and the UX polish pass are not built yet. They get their own checklist lines as they land.

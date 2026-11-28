@@ -102,6 +102,9 @@ class BatchActionsDialog(QDialog):
     TAB_MOVE = 1
     TAB_COPY = 2
     TAB_TOOLS = 3
+    TAB_TAGS = 4
+    TAB_ARCHIVE = 5
+    TAB_CONVERT = 6
 
     def __init__(
         self,
@@ -118,8 +121,8 @@ class BatchActionsDialog(QDialog):
         self._paths: list[Path] = []
 
         self.setWindowTitle("Batch Actions — NookFM Native")
-        self.resize(840, 560)
-        self.setMinimumSize(680, 440)
+        self.resize(940, 600)
+        self.setMinimumSize(720, 460)
 
         root = QVBoxLayout(self)
         root.setContentsMargins(12, 12, 12, 12)
@@ -169,15 +172,20 @@ class BatchActionsDialog(QDialog):
         rlay.setSpacing(8)
 
         self._tabs = QTabWidget()
-        self._tabs.addTab(self._build_rename_tab(), "Bulk Rename")
-        self._tabs.addTab(self._build_move_tab(), "Bulk Move")
-        self._tabs.addTab(self._build_copy_tab(), "Bulk Copy")
-        self._tabs.addTab(self._build_tools_tab(), "Symlink / Chmod / Trash")
+        self._tabs.addTab(self._build_rename_tab(), "Rename")
+        self._tabs.addTab(self._build_move_tab(), "Move")
+        self._tabs.addTab(self._build_copy_tab(), "Copy")
+        self._tabs.addTab(self._build_tools_tab(), "Link / Chmod")
+        self._tabs.addTab(self._build_tags_tab(), "Tags")
+        self._tabs.addTab(self._build_archive_tab(), "Archive")
+        self._tabs.addTab(self._build_convert_tab(), "Convert")
+        self._tabs.currentChanged.connect(lambda _i: self._refresh_toolkit_tabs())
         self._tabs.currentChanged.connect(lambda _: self._refresh_preview())
         rlay.addWidget(self._tabs)
 
         # Live dry-run preview table
         prev_lbl = QLabel("Live Preview (Before → After)")
+        self._preview_label = prev_lbl
         prev_lbl.setObjectName("SecondaryLabel")
         self._preview_table = QTableWidget(0, 3)
         self._preview_table.setHorizontalHeaderLabels(["Current Item", "Result / Destination", "Status"])
@@ -337,6 +345,220 @@ class BatchActionsDialog(QDialog):
         self.chmod_combo.currentIndexChanged.connect(self._refresh_preview)
         return w
 
+    def _build_tags_tab(self) -> QWidget:
+        w = QWidget()
+        form = QFormLayout(w)
+        form.setSpacing(8)
+
+        self.tag_edit = QLineEdit()
+        self.tag_edit.setPlaceholderText("tag name, e.g. invoice")
+        self.tag_action_combo = QComboBox()
+        self.tag_action_combo.addItem("Add this tag to every selected item", "add")
+        self.tag_action_combo.addItem("Remove this tag from every selected item", "remove")
+        self.star_combo = QComboBox()
+        self.star_combo.addItem("Leave the star alone", "keep")
+        self.star_combo.addItem("Star every selected item", "star")
+        self.star_combo.addItem("Unstar every selected item", "unstar")
+
+        self.tag_summary_lbl = QLabel("")
+        self.tag_summary_lbl.setObjectName("MutedLabel")
+        self.tag_summary_lbl.setWordWrap(True)
+
+        btn_apply = QPushButton("Apply Tags")
+        btn_apply.clicked.connect(self._run_bulk_tags)
+
+        form.addRow("Tag:", self.tag_edit)
+        form.addRow("Action:", self.tag_action_combo)
+        form.addRow("Star:", self.star_combo)
+        form.addRow("", btn_apply)
+        form.addRow("", self.tag_summary_lbl)
+        return w
+
+    def _build_archive_tab(self) -> QWidget:
+        from nookfm.filesystem.bulk_toolkit import ARCHIVE_FORMATS, archive_name, human_extension_list, summarize_selection
+
+        w = QWidget()
+        form = QFormLayout(w)
+        form.setSpacing(8)
+
+        self.archive_format_combo = QComboBox()
+        for value, label in ARCHIVE_FORMATS:
+            self.archive_format_combo.addItem(label, value)
+        preferred = str(self._core.config.get("batch.archive_format", "zip") or "zip")
+        self.archive_format_combo.setCurrentIndex(max(0, self.archive_format_combo.findData(preferred)))
+        self.archive_format_combo.currentIndexChanged.connect(
+            lambda _i: self._core.config.set("batch.archive_format", str(self.archive_format_combo.currentData() or "zip"))
+        )
+
+        self.archive_path_edit = _DroppablePathEdit("")
+        btn_browse = QPushButton("Browse...")
+        btn_browse.clicked.connect(lambda: self._pick_archive_path())
+        path_row = QHBoxLayout()
+        path_row.addWidget(self.archive_path_edit, 1)
+        path_row.addWidget(btn_browse)
+
+        self.archive_summary_lbl = QLabel("")
+        self.archive_summary_lbl.setObjectName("MutedLabel")
+        self.archive_summary_lbl.setWordWrap(True)
+
+        btn_make = QPushButton("Create Archive")
+        btn_make.clicked.connect(self._run_bulk_archive)
+
+        form.addRow("Format:", self.archive_format_combo)
+        form.addRow("Archive file:", path_row)
+        form.addRow("", btn_make)
+        form.addRow("", self.archive_summary_lbl)
+
+        def _refresh_name(*_args) -> None:
+            selected = self.active_paths()
+            if not selected:
+                self.archive_summary_lbl.setText("Nothing selected yet.")
+                return
+            fmt = str(self.archive_format_combo.currentData() or "zip")
+            if not self.archive_path_edit.text().strip():
+                self.archive_path_edit.setText(str(archive_name(selected, fmt)))
+            summary = summarize_selection(selected)
+            self.archive_summary_lbl.setText(
+                f"{summary.count} item(s), {summary.size_label}: {human_extension_list(summary)}"
+            )
+
+        self.archive_format_combo.currentIndexChanged.connect(_refresh_name)
+        self._archive_refresh = _refresh_name
+        return w
+
+    def _pick_archive_path(self) -> None:
+        from PySide6.QtWidgets import QFileDialog
+
+        current = self.archive_path_edit.text().strip()
+        start = str(Path(current).parent if current else self._current_dir)
+        chosen, _ = QFileDialog.getSaveFileName(self, "Save archive as", start, "Archives (*.zip *.tar.gz *.7z *.tar)")
+        if chosen:
+            self.archive_path_edit.setText(chosen)
+
+    def _build_convert_tab(self) -> QWidget:
+        from nookfm.filesystem.bulk_toolkit import suggested_formats
+
+        w = QWidget()
+        form = QFormLayout(w)
+        form.setSpacing(8)
+
+        self.convert_format_combo = QComboBox()
+        for fmt in suggested_formats([]):
+            self.convert_format_combo.addItem(fmt.upper(), fmt)
+
+        self.convert_dir_edit = _DroppablePathEdit("")
+        self.convert_dir_edit.setPlaceholderText("Empty means next to each file")
+        btn_browse = QPushButton("Browse...")
+        btn_browse.clicked.connect(lambda: self._pick_dest_dir(self.convert_dir_edit))
+        dir_row = QHBoxLayout()
+        dir_row.addWidget(self.convert_dir_edit, 1)
+        dir_row.addWidget(btn_browse)
+
+        self.convert_summary_lbl = QLabel("")
+        self.convert_summary_lbl.setObjectName("MutedLabel")
+        self.convert_summary_lbl.setWordWrap(True)
+
+        btn_convert = QPushButton("Convert Selection")
+        btn_convert.clicked.connect(self._run_bulk_convert)
+
+        form.addRow("Convert to:", self.convert_format_combo)
+        form.addRow("Output folder:", dir_row)
+        form.addRow("", btn_convert)
+        form.addRow("", self.convert_summary_lbl)
+
+        def _refresh_formats(*_args) -> None:
+            from nookfm.filesystem.bulk_toolkit import conversion_targets
+
+            selected = self.active_paths()
+            fmt = str(self.convert_format_combo.currentData() or "mp4")
+            ok, blocked = conversion_targets(selected, fmt)
+            self.convert_summary_lbl.setText(
+                f"{len(ok)} file(s) can become {fmt.upper()}"
+                + (f" · {len(blocked)} skipped (folders or already {fmt.upper()})" if blocked else "")
+            )
+
+        self.convert_format_combo.currentIndexChanged.connect(_refresh_formats)
+        self._convert_refresh = _refresh_formats
+        return w
+
+    def _run_bulk_tags(self) -> None:
+        from nookfm.filesystem import tags as tags_mod
+        from nookfm.filesystem.bulk_toolkit import merge_tags
+
+        selected = self.active_paths()
+        if not selected:
+            return
+        raw = self.tag_edit.text().strip()
+        mode = str(self.tag_action_combo.currentData() or "add")
+        star_mode = str(self.star_combo.currentData() or "keep")
+        star = True if star_mode == "star" else (False if star_mode == "unstar" else None)
+        changed = 0
+        for path in selected:
+            current = tags_mod.get_tags(path, self._core.config)
+            new_tags = merge_tags(
+                current,
+                add=[raw] if (mode == "add" and raw) else [],
+                remove=[raw] if (mode == "remove" and raw) else [],
+                star=star,
+            )
+            if new_tags != current:
+                tags_mod.set_tags(path, self._core.config, new_tags)
+                changed += 1
+        self.tag_summary_lbl.setText(f"Updated tags on {changed} of {len(selected)} item(s).")
+        self._core.events.emit("ui.notify", {"message": f"Bulk tags: {changed} item(s) updated", "level": "info"})
+        self.batch_completed.emit()
+
+    def _run_bulk_archive(self) -> None:
+        from nookfm.filesystem.archives import create_archive
+        from nookfm.filesystem.bulk_toolkit import archive_name
+
+        selected = self.active_paths()
+        if not selected:
+            return
+        fmt = str(self.archive_format_combo.currentData() or "zip")
+        target_text = self.archive_path_edit.text().strip()
+        target = Path(target_text) if target_text else archive_name(selected, fmt)
+        try:
+            made = create_archive(selected, target, fmt)
+        except Exception as exc:
+            self.archive_summary_lbl.setText(f"Could not create the archive: {exc}")
+            return
+        self.archive_summary_lbl.setText(f"Created {made.name} ({made.stat().st_size / 1024:.0f} KiB).")
+        self._core.events.emit("ui.notify", {"message": f"Archive created: {made.name}", "level": "info"})
+        self.batch_completed.emit()
+
+    def _run_bulk_convert(self) -> None:
+        from nookfm.conversion.registry import ConversionOptions
+        from nookfm.filesystem.bulk_toolkit import conversion_targets
+
+        selected = self.active_paths()
+        if not selected:
+            return
+        fmt = str(self.convert_format_combo.currentData() or "mp4")
+        ok, blocked = conversion_targets(selected, fmt)
+        out_dir_text = self.convert_dir_edit.text().strip()
+        out_dir = Path(out_dir_text) if out_dir_text else None
+        done = 0
+        failures: list[str] = []
+        for source in ok:
+            options = ConversionOptions(
+                output_format=fmt,
+                output_dir=out_dir,
+                quality_preset=str(self._core.config.get("conversion.quality_preset", "balanced")),
+                collision_policy="rename",
+            )
+            try:
+                self._core.conversion.convert_sync(source, options)
+                done += 1
+            except Exception as exc:
+                failures.append(f"{source.name}: {exc}")
+        message = f"Converted {done} of {len(ok)} file(s) to {fmt.upper()}"
+        if failures:
+            message += f" · {len(failures)} failed ({failures[0]})"
+        self.convert_summary_lbl.setText(message)
+        self._core.events.emit("ui.notify", {"message": message, "level": "info"})
+        self.batch_completed.emit()
+
     @staticmethod
     def _make_conflict_combo() -> QComboBox:
         cb = QComboBox()
@@ -419,6 +641,20 @@ class BatchActionsDialog(QDialog):
             start_number=self.start_spin.value(),
             zero_pad=self.pad_spin.value(),
         )
+
+    def _refresh_toolkit_tabs(self) -> None:
+        # The before/after preview only means something for renames, moves and copies.
+        tab = self._tabs.currentIndex()
+        show = tab in (self.TAB_RENAME, self.TAB_MOVE, self.TAB_COPY, self.TAB_TOOLS)
+        for widget in (getattr(self, "_preview_table", None), getattr(self, "_preview_label", None)):
+            if widget is not None:
+                widget.setVisible(show)
+        for hook in (getattr(self, "_archive_refresh", None), getattr(self, "_convert_refresh", None)):
+            if callable(hook):
+                try:
+                    hook()
+                except Exception:
+                    pass
 
     def _refresh_preview(self) -> None:
         selected = self.active_paths()

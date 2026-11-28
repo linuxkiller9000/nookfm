@@ -198,6 +198,10 @@ def default_config() -> dict[str, Any]:
             "use_custom_icons": True,  # per-path icons set from the context menu
             "custom": {},  # fallback store when gio metadata is unavailable
         },
+        "batch": {
+            "archive_format": "zip",  # preselected format on the Archive tab
+            "keep_originals_after_convert": True,
+        },
         "player": {
             "music_bar": True,  # the persistent bar under the file area
             "restore_on_start": True,  # bring back the last queue, paused
