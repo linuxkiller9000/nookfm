@@ -424,7 +424,7 @@ class MainWindow(QMainWindow):
             "forward": self.go_forward,
             "up": self.go_up,
             "new_folder": lambda: self.create_new_folder(),
-            "rename": lambda: self.file_area.selected_entries() and self.rename_entry(self.file_area.selected_entries()[0]),
+            "rename": self.rename_selection,
             "trash": lambda: self.trash_entries(self.file_area.selected_entries()),
             "permanent_delete": lambda: self.delete_entries(self.file_area.selected_entries()),
             "properties": lambda: self.file_area.selected_entries() and self.show_properties(self.file_area.selected_entries()[0]),
@@ -1238,6 +1238,16 @@ class MainWindow(QMainWindow):
             except Exception as exc:
                 self.toast.show_message(str(exc), "error")
 
+    def rename_selection(self) -> None:
+        """F2: inline rename for one item, Thunar-style bulk rename for several."""
+        entries = self.file_area.selected_entries()
+        if not entries:
+            return
+        if len(entries) == 1:
+            self.rename_entry(entries[0])
+        else:
+            self.batch_rename(entries)
+
     def rename_entry(self, entry: FileEntry) -> None:
         """Rename in place when the active view can edit, otherwise ask in a dialog."""
         if self._begin_inline_rename(entry):
@@ -1307,7 +1317,23 @@ class MainWindow(QMainWindow):
         self.toast.show_message(f"Undone: {label}", "success")
 
     def batch_rename(self, entries: list[FileEntry]) -> None:
-        self.open_batch_actions([e.path for e in entries], initial_tab=BatchActionsDialog.TAB_RENAME)
+        """Thunar-style bulk rename for a selection."""
+        if not entries:
+            return
+        from nookfm.ui.dialogs.bulk_rename import BulkRenameDialog
+
+        dlg = BulkRenameDialog(self._core, list(entries), self)
+        dlg.exec()
+        renamed = getattr(dlg, "renamed", 0)
+        errors = getattr(dlg, "errors", [])
+        if renamed:
+            self.toast.show_message(
+                f"Renamed {renamed} item(s)" + (f"; {len(errors)} failed" if errors else ""),
+                "warning" if errors else "success",
+            )
+        elif errors:
+            self.toast.show_message(f"Rename failed: {errors[0]}", "error")
+        self.refresh()
 
     def open_batch_actions(self, initial_paths: Optional[list[Path]] = None, initial_tab: int = 0) -> None:
         paths = initial_paths if initial_paths is not None else [e.path for e in self.file_area.selected_entries()]
