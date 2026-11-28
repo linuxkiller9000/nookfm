@@ -1,0 +1,262 @@
+"""Per-part interface styles: the Atlas look, or today's classic look, mixed freely.
+
+Every major part of the window reads its own key, so a person can take the new
+toolbar and keep the classic sidebar, or switch everything at once.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Iterable
+
+ATLAS = "atlas"
+CLASSIC = "classic"
+
+
+@dataclass(frozen=True)
+class Look:
+    """One interface look. Adding a look here makes it selectable everywhere."""
+
+    look_id: str
+    label: str
+    description: str = ""
+
+
+LOOKS: list[Look] = [
+    Look(CLASSIC, "Classic", "The interface as it has been: dense rows, boxed panels."),
+    Look(ATLAS, "Atlas", "Calm and spacious: hairline borders, taller rows, air between groups."),
+]
+
+
+def register_look(look: Look) -> None:
+    """Add a look at runtime (a plugin or a later milestone can call this)."""
+    if any(existing.look_id == look.look_id for existing in LOOKS):
+        LOOKS[:] = [look if existing.look_id == look.look_id else existing for existing in LOOKS]
+        return
+    LOOKS.append(look)
+
+
+def look_ids() -> list[str]:
+    return [look.look_id for look in LOOKS]
+
+
+def look_label(look_id: str) -> str:
+    for look in LOOKS:
+        if look.look_id == look_id:
+            return look.label
+    return look_id
+
+
+def look_choices() -> list[tuple[str, str]]:
+    """(id, label) pairs for a dropdown, in registry order."""
+    return [(look.look_id, look.label) for look in LOOKS]
+
+# part id -> label shown in Settings
+PARTS: tuple[tuple[str, str], ...] = (
+    ("toolbar", "Toolbar"),
+    ("sidebar", "Sidebar"),
+    ("files", "File list and grid"),
+    ("inspector", "Right panel"),
+    ("statusbar", "Status bar"),
+    ("dialogs", "Dialogs"),
+    ("media", "Media player"),
+    ("musicbar", "Music bar"),
+    ("terminal", "Terminal"),
+    ("settings", "Settings window"),
+)
+PART_IDS = tuple(part for part, _label in PARTS)
+LABELS = dict(PARTS)
+
+# The Atlas spacing and type scale, in one place so parts stay consistent.
+ATLAS_METRICS = {
+    "unit": 4,
+    "row_height": 34,
+    "card_height": 96,
+    "gutter": 16,
+    "panel_gap": 12,
+    "radius": 10,
+    "card_radius": 8,
+    "topbar_height": 44,
+    "sidebar_row": 30,
+    "body_pt": 10.0,
+    "secondary_pt": 9.0,
+    "label_pt": 8.0,
+    "label_tracking": "0.06em",
+    "hairline": 1,
+}
+
+ATLAS_COLORS = {
+    "window": "#fbfbfa",
+    "surface": "#ffffff",
+    "sidebar": "#f4f3f1",
+    "hairline": "#e6e4df",
+    "text": "#1d1d1f",
+    "secondary": "#6b6b70",
+    "muted": "#9a9aa0",
+    "hover": "#f0efec",
+    "selected": "#e8e6e1",
+    "shadow": "rgba(0, 0, 0, 0.08)",
+}
+
+ATLAS_COLORS_DARK = {
+    "window": "#151514",
+    "surface": "#1c1c1b",
+    "sidebar": "#181817",
+    "hairline": "#2c2c2a",
+    "text": "#f2f1ee",
+    "secondary": "#a8a7a2",
+    "muted": "#7b7a76",
+    "hover": "#242422",
+    "selected": "#2e2e2b",
+    "shadow": "rgba(0, 0, 0, 0.5)",
+}
+
+
+def part_style(config: Any, part: str) -> str:
+    """The look id chosen for one part; unknown parts and unknown looks fall back to Classic."""
+    if part not in PART_IDS:
+        return CLASSIC
+    styles = config.get("appearance.part_styles", {}) or {}
+    value = str(styles.get(part, CLASSIC) or CLASSIC).lower()
+    return value if value in look_ids() else CLASSIC
+
+
+def is_atlas(config: Any, part: str) -> bool:
+    return part_style(config, part) == ATLAS
+
+
+def style_map(config: Any) -> dict[str, str]:
+    return {part: part_style(config, part) for part in PART_IDS}
+
+
+def set_part_style(config: Any, part: str, style: str) -> None:
+    if part not in PART_IDS:
+        return
+    styles = dict(config.get("appearance.part_styles", {}) or {})
+    chosen = str(style).lower()
+    styles[part] = chosen if chosen in look_ids() else CLASSIC
+    config.set("appearance.part_styles", styles)
+    config.set("appearance.ui_style", overall_style(config))
+
+
+def set_all_parts(config: Any, style: str) -> None:
+    """The master switch: every part at once."""
+    chosen = str(style).lower()
+    target = chosen if chosen in look_ids() else CLASSIC
+    config.set("appearance.part_styles", {part: target for part in PART_IDS})
+    config.set("appearance.ui_style", target)
+
+
+def overall_style(config: Any) -> str:
+    """The one look every part uses, or "mixed" when parts differ."""
+    styles = set(style_map(config).values())
+    if len(styles) == 1:
+        return next(iter(styles))
+    return "mixed"
+
+
+def atlas_count(config: Any) -> int:
+    return sum(1 for part in PART_IDS if is_atlas(config, part))
+
+
+def atlas_qss(part: str, dark: bool = False) -> str:
+    """The stylesheet fragment one Atlas part applies to itself."""
+    colors = ATLAS_COLORS_DARK if dark else ATLAS_COLORS
+    m = ATLAS_METRICS
+    if part == "toolbar":
+        return f"""
+        QFrame#TopBar {{ background: {colors['window']}; border-bottom: 1px solid {colors['hairline']}; }}
+        QFrame#TopBar QToolButton, QFrame#TopBar QPushButton {{
+            padding: 4px 8px; border-radius: {m['radius'] - 2}px; color: {colors['text']};
+            background: transparent; border: none;
+        }}
+        QFrame#TopBar QToolButton:hover, QFrame#TopBar QPushButton:hover {{ background: {colors['hover']}; }}
+        QFrame#TopBar QLineEdit {{
+            background: {colors['surface']}; border: 1px solid {colors['hairline']};
+            border-radius: {m['radius'] - 2}px; padding: 5px 10px; color: {colors['text']};
+        }}
+        """
+    if part == "sidebar":
+        return f"""
+        QFrame#Sidebar {{ background: {colors['sidebar']}; border: none; border-right: 1px solid {colors['hairline']}; }}
+        QFrame#Sidebar QLabel#SectionLabel {{
+            color: {colors['muted']}; font-size: {m['label_pt']}pt; font-weight: 600;
+            letter-spacing: {m['label_tracking']};
+        }}
+        QFrame#Sidebar QPushButton, QFrame#Sidebar QToolButton {{
+            text-align: left; padding: 6px 10px; border-radius: {m['radius'] - 2}px;
+            color: {colors['text']}; background: transparent; border: none;
+            min-height: {m['sidebar_row'] - 12}px;
+        }}
+        QFrame#Sidebar QPushButton:hover {{ background: {colors['hover']}; }}
+        QFrame#Sidebar QPushButton:checked {{ background: {colors['selected']}; font-weight: 600; }}
+        """
+    if part == "files":
+        return f"""
+        QFrame#FileArea {{ background: {colors['surface']}; border: none; }}
+        QTreeView#FileList::item {{ min-height: {m['row_height'] - 8}px; padding: 4px 8px; border: none; }}
+        QTreeView#FileList::item:selected {{
+            background: {colors['selected']}; color: {colors['text']}; border-radius: {m['card_radius']}px;
+        }}
+        QListView#FileGrid::item {{ padding: 6px; border-radius: {m['card_radius']}px; }}
+        QListView#FileGrid::item:selected {{ background: {colors['selected']}; color: {colors['text']}; }}
+        QHeaderView::section {{
+            background: {colors['surface']}; color: {colors['secondary']};
+            border: none; border-bottom: 1px solid {colors['hairline']}; padding: 6px 8px;
+        }}
+        """
+    if part == "inspector":
+        return f"""
+        QFrame#Inspector {{ background: {colors['surface']}; border: 1px solid {colors['hairline']};
+            border-radius: {m['radius']}px; }}
+        QFrame#Inspector QLabel#SectionLabel {{
+            color: {colors['muted']}; font-size: {m['label_pt']}pt; font-weight: 600;
+            letter-spacing: {m['label_tracking']};
+        }}
+        """
+    if part == "statusbar":
+        return f"""
+        QStatusBar {{ background: {colors['window']}; border-top: 1px solid {colors['hairline']};
+            color: {colors['secondary']}; font-size: {m['secondary_pt']}pt; }}
+        QStatusBar::item {{ border: none; }}
+        """
+    if part == "dialogs":
+        return f"""
+        QDialog {{ background: {colors['window']}; }}
+        QDialog QLabel {{ color: {colors['text']}; }}
+        QDialog QLineEdit, QDialog QComboBox, QDialog QSpinBox, QDialog QPlainTextEdit {{
+            background: {colors['surface']}; border: 1px solid {colors['hairline']};
+            border-radius: {m['radius'] - 4}px; padding: 5px 8px; color: {colors['text']};
+        }}
+        QDialog QPushButton {{ padding: 6px 12px; border-radius: {m['radius'] - 4}px; }}
+        """
+    if part == "media":
+        return f"""
+        QFrame#MediaPlayerCard {{ background: {colors['surface']}; border: 1px solid {colors['hairline']};
+            border-radius: {m['radius']}px; }}
+        QFrame#MediaPlayerCard QLabel#MutedLabel {{ color: {colors['secondary']}; }}
+        QSlider::groove:horizontal {{ height: 6px; background: {colors['hover']}; border-radius: 3px; }}
+        QSlider::handle:horizontal {{ width: 14px; margin: -5px 0; border-radius: 7px; }}
+        """
+    if part == "musicbar":
+        return f"""
+        QFrame#MusicBar {{ background: {colors['surface']}; border-top: 1px solid {colors['hairline']}; }}
+        QFrame#MusicBar QLabel {{ color: {colors['text']}; }}
+        """
+    if part == "terminal":
+        return f"""
+        QFrame#TerminalPanel {{ background: {colors['surface']}; border-top: 1px solid {colors['hairline']}; }}
+        QFrame#TerminalPanel QPlainTextEdit {{
+            background: {colors['window']}; color: {colors['text']}; border: none;
+            font-family: monospace; font-size: {m['secondary_pt']}pt;
+        }}
+        """
+    if part == "settings":
+        return f"""
+        QFrame#SettingsSidebar {{ background: {colors['sidebar']}; border-right: 1px solid {colors['hairline']}; }}
+        QGroupBox {{ border: 1px solid {colors['hairline']}; border-radius: {m['radius']}px;
+            margin-top: 14px; padding: 10px; }}
+        QGroupBox::title {{ subcontrol-origin: margin; left: 10px; padding: 0 4px;
+            color: {colors['muted']}; font-size: {m['label_pt']}pt; font-weight: 600; }}
+        """
+    return ""

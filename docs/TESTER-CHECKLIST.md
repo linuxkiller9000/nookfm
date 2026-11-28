@@ -214,6 +214,14 @@ This file is updated as each feature lands, so it is incomplete until the queue 
 - [ ] Change the accent colour in Settings > Appearance. Expected: the orange is replaced everywhere, and switching back to a Nook theme still looks like Nook.
 - [ ] Open the Repositories window and the Git manager in the new theme. Expected: corners are slightly softened rectangles, never circles, and the buttons keep their labels readable.
 
+## Interface looks (Atlas redesign, part 1 of the plan)
+
+- [ ] Settings > Appearance. Expected: an "Interface look" list with Classic everywhere, Atlas everywhere and Mixed, then one list per part underneath (Toolbar, Sidebar, File list and grid, Right panel, Status bar, Dialogs, Media player, Music bar, Terminal, Settings window).
+- [ ] Pick "Atlas everywhere". Expected: every part list switches to Atlas at once.
+- [ ] Set only the Toolbar list to Atlas and leave the rest Classic. Expected: the master list reads "Mixed (chosen per part below)".
+- [ ] Pick "Classic everywhere". Expected: the master and every part list return to Classic and the app looks exactly as before.
+- [ ] Settings > Appearance, theme list. Expected: "Atlas Light" and "Atlas Dark" sit beside the Nook and VLC themes, and choosing one changes colours without touching the per-part looks.
+
 ## Known gaps at this stage
 
 Still to come: the paru PKGBUILD with a local AUR-style repo. Everything above this line has landed on the branch and gets tested in one pass.

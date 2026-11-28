@@ -104,6 +104,62 @@ def build_general_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     return page
 
 
+def _add_look_group(core: NookCoreApp, form: QFormLayout) -> None:
+    """Interface looks: one list for the whole app, then the same list for every part."""
+    from nookfm.design.parts import (
+        PARTS,
+        look_choices,
+        overall_style,
+        part_style,
+        set_all_parts,
+        set_part_style,
+    )
+
+    choices = look_choices()
+
+    master = QComboBox()
+    for look_id, label in choices:
+        master.addItem(f"{label} everywhere", look_id)
+    master.addItem("Mixed (chosen per part below)", "mixed")
+    master.setCurrentIndex(max(0, master.findData(overall_style(core.config))))
+    form.addRow("Interface look:", master)
+
+    part_combos: dict[str, QComboBox] = {}
+    for part, label in PARTS:
+        combo = QComboBox()
+        for look_id, look_name in choices:
+            combo.addItem(look_name, look_id)
+        combo.setCurrentIndex(max(0, combo.findData(part_style(core.config, part))))
+        combo.currentIndexChanged.connect(
+            lambda _i, c=combo, p=part: (
+                set_part_style(core.config, p, str(c.currentData())),
+                master.setCurrentIndex(max(0, master.findData(overall_style(core.config)))),
+            )
+        )
+        part_combos[part] = combo
+        form.addRow(f"    {label}:", combo)
+
+    def _on_master(_index: int, combo: QComboBox = master) -> None:
+        choice = str(combo.currentData())
+        if choice == "mixed":
+            return
+        set_all_parts(core.config, choice)
+        for part_combo in part_combos.values():
+            part_combo.blockSignals(True)
+            part_combo.setCurrentIndex(max(0, part_combo.findData(choice)))
+            part_combo.blockSignals(False)
+
+    master.currentIndexChanged.connect(_on_master)
+
+    note = QLabel(
+        "Every part takes its look from this list, so a new look appears here for the whole app and for each part. "
+        "Choosing Classic everywhere restores the old interface exactly; nothing is lost."
+    )
+    note.setObjectName("MutedLabel")
+    note.setWordWrap(True)
+    form.addRow("", note)
+
+
 def build_appearance_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     page = QWidget(parent)
     lay = QVBoxLayout(page)
@@ -113,6 +169,8 @@ def build_appearance_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     combo_theme.addItems(core.themes.list_theme_names())
     combo_theme.setCurrentText(str(core.config.get("appearance.theme", "Nook Dark")))
     combo_theme.currentTextChanged.connect(lambda v: core.config.set("appearance.theme", v))
+
+    _add_look_group(core, form)
 
     theme_btns = QHBoxLayout()
     btn_save_t = QPushButton("Save Custom Theme")

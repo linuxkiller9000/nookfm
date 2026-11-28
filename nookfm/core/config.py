@@ -76,6 +76,10 @@ def default_config() -> dict[str, Any]:
             "preferred_terminal": "auto",
         },
         "appearance": {
+            # Per-part interface style: each part is "atlas" (the new look) or "classic".
+            # Empty means every part stays classic, so nothing changes until you ask.
+            "part_styles": {},
+            "ui_style": "classic",
             "theme": "Nook Dark",
             "layout": "classic",  # "classic", "zen_sidebar", "zen_single", "zen_compact", "zen_clean"
             "split_orientation": "horizontal",  # "horizontal" or "vertical"
