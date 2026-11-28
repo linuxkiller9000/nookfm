@@ -28,6 +28,7 @@ from nookfm.previews.thumbnails import ThumbnailCache, detect_ffmpeg_hwaccel
 from nookfm.previews.video import inspect_media
 from nookfm.ui.qt_safety import is_qt_valid, mark_alive, mark_destroyed, safe_emit
 from nookfm.ui.glyphs import glyph, use_nerd
+from nookfm.ui.icons import action_icon
 
 _MEDIA_THUMB_POOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix="nookfm-media-thumb")
 
@@ -39,6 +40,17 @@ def _format_ms(ms: int) -> str:
     if h:
         return f"{h:d}:{m:02d}:{s:02d}"
     return f"{m:d}:{s:02d}"
+
+
+def _set_symbol(btn, action: str, text: str, size: int = 18) -> None:
+    """Pack icon when the active pack has one, otherwise the glyph or word."""
+    icon = action_icon(action, size)
+    if icon is not None and not icon.isNull():
+        btn.setIcon(icon)
+        btn.setIconSize(QSize(size, size))
+        btn.setText("")
+    else:
+        btn.setText(text)
 
 
 class SideViewMediaPlayer(QFrame):
@@ -170,6 +182,7 @@ class SideViewMediaPlayer(QFrame):
         self._btn_play.clicked.connect(self.toggle_play)
 
         self._btn_stop = QPushButton(glyph("stop", "Stop"))
+        _set_symbol(self._btn_stop, "stop", glyph("stop", "Stop"))
         self._btn_stop.setObjectName("GhostButton")
         self._btn_stop.setMinimumHeight(24)
         self._btn_stop.setToolTip("Stop preview")
@@ -184,6 +197,7 @@ class SideViewMediaPlayer(QFrame):
         self._speed_combo.currentTextChanged.connect(self._on_speed_changed)
 
         self._btn_mute = QPushButton(glyph("volume", "Vol"))
+        _set_symbol(self._btn_mute, "volume", glyph("volume", "Vol"))
         self._btn_mute.setObjectName("GhostButton")
 
         self._btn_mute.setToolTip("Mute / Unmute Audio")
@@ -197,6 +211,7 @@ class SideViewMediaPlayer(QFrame):
         self._vol_slider.valueChanged.connect(self._on_volume_changed)
 
         self._btn_loop = QPushButton(glyph("loop", "Loop"))
+        _set_symbol(self._btn_loop, "loop", glyph("loop", "Loop"))
         self._btn_loop.setObjectName("GhostButton")
         self._btn_loop.setCheckable(True)
 
@@ -204,6 +219,7 @@ class SideViewMediaPlayer(QFrame):
         self._btn_loop.toggled.connect(self._on_loop_toggled)
 
         self._btn_full = QPushButton(glyph("fullscreen", "Full"))
+        _set_symbol(self._btn_full, "fullscreen", glyph("fullscreen", "Full"))
         self._btn_full.setObjectName("GhostButton")
 
         self._btn_full.setToolTip("Fullscreen (F, Esc to leave)")
@@ -246,6 +262,8 @@ class SideViewMediaPlayer(QFrame):
 
     def _set_play_label(self, playing: bool) -> None:
         self._btn_play.setText(glyph("pause", "Pause") if playing else glyph("play", "Play"))
+        _set_symbol(self._btn_play, "pause" if playing else "play",
+                    glyph("pause", "Pause") if playing else glyph("play", "Play"))
         self._fit_button(self._btn_play, minimum=54 if not use_nerd() else 30)
 
     def apply_prefs(
@@ -277,6 +295,8 @@ class SideViewMediaPlayer(QFrame):
             self._pref_muted = bool(muted)
             self._muted = self._pref_muted
             self._btn_mute.setText(glyph("mute", "Mute") if self._muted else glyph("volume", "Vol"))
+            _set_symbol(self._btn_mute, "mute" if self._muted else "volume",
+                        glyph("mute", "Mute") if self._muted else glyph("volume", "Vol"))
             self._fit_button(self._btn_mute)
             if self._qt_audio is not None:
                 self._qt_audio.setMuted(self._muted)

@@ -1,5 +1,9 @@
 # MonoSlate icon pack: what NookFM still needs
 
+Status: every name below is now in the bundled pack (both MonoSlate-Dark and
+MonoSlate-Light), and NookFM looks each one up before falling back to a Nerd
+Font glyph or a plain word. The list stays as the record of what the UI asks for.
+
 The pack ships 1720 icons. File-type icons (mimetypes), Places, apps and the
 common media controls are covered. This is the list of names NookFM looks up
 that the pack does not have yet, grouped by where they are used. Each line is

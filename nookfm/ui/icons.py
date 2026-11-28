@@ -340,3 +340,70 @@ def category_icon(category: str, accent_hex: str = "#38bdf8", is_dark: bool = Tr
 
     p.end()
     return QIcon(pix)
+
+
+# Interface actions that should take a pack icon when the active pack has one.
+# Each entry is the internal symbol name and the freedesktop names to try, in order.
+ACTION_ICONS: dict[str, tuple[str, ...]] = {
+    "back": ("go-previous", "go-back"),
+    "forward": ("go-next", "go-forward"),
+    "up": ("go-up", "go-parent"),
+    "home": ("go-home", "user-home"),
+    "refresh": ("view-refresh", "go-refresh"),
+    "search": ("edit-find", "system-search"),
+    "edit_location": ("edit-rename", "document-edit"),
+    "grid": ("view-grid", "view-grid-symbolic"),
+    "list": ("view-list-details", "view-list"),
+    "compact": ("view-compact", "view-list"),
+    "gallery": ("view-media", "image-x-generic"),
+    "media": ("view-media", "video-x-generic"),
+    "column": ("view-column", "view-list"),
+    "tree": ("view-tree", "view-list"),
+    "split": ("split-view", "view-dual-pane"),
+    "hidden": ("view-hidden", "show-hidden"),
+    "inspector": ("sidebar-right", "view-sidebar"),
+    "zoxide": ("folder-jump", "folder-saved-search"),
+    "convert": ("convert", "document-send"),
+    "batch": ("batch", "document-multiple"),
+    "hotkeys": ("help-browser", "preferences-desktop-keyboard"),
+    "settings": ("preferences-system", "emblem-system"),
+    "more": ("view-more", "open-menu"),
+    "tags": ("tag", "tag-symbolic"),
+    "tagged_folder": ("folder-tag",),
+    "starred": ("starred", "emblem-favorite"),
+    "unstarred": ("non-starred", "emblem-favorite"),
+    "recent": ("document-open-recent", "folder-recent"),
+    "trash": ("user-trash", "user-trash-full"),
+    "play": ("media-playback-start", "media-playback-start-symbolic"),
+    "pause": ("media-playback-pause", "media-playback-pause-symbolic"),
+    "stop": ("media-playback-stop", "media-playback-stop-symbolic"),
+    "next": ("media-skip-forward", "media-seek-forward"),
+    "prev": ("media-skip-backward", "media-seek-backward"),
+    "seek_forward": ("media-seek-forward",),
+    "seek_backward": ("media-seek-backward",),
+    "volume": ("audio-volume-high",),
+    "mute": ("audio-volume-muted",),
+    "loop": ("media-playlist-repeat",),
+    "shuffle": ("media-playlist-shuffle",),
+    "queue": ("media-queue", "view-media-playlist"),
+    "fullscreen": ("view-fullscreen",),
+    "restore": ("view-restore", "view-fullscreen"),
+    "eject": ("media-eject",),
+    "git_branch": ("git-branch",),
+    "git_commit": ("git-commit",),
+    "git_modified": ("git-modified",),
+    "git_added": ("git-added",),
+    "git_deleted": ("git-deleted",),
+}
+
+
+def action_icon(name: str, size: int = 20) -> Optional[QIcon]:
+    """The pack's icon for an interface action, or None when the pack has none.
+
+    Callers fall back to the Nerd Font glyph or the plain word, so a partial pack
+    still renders everywhere.
+    """
+    names = ACTION_ICONS.get(name, ())
+    if not names:
+        return None
+    return named_icon(names[0], size, names[1:])

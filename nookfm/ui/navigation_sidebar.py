@@ -526,7 +526,7 @@ class NavigationSidebar(QFrame):
                     "Starred",
                     "Every starred file and folder",
                     lambda: self.open_special_requested.emit("starred"),
-                    icon_names=("starred", "emblem-favorite"),
+                    icon_names=("starred", "emblem-favorite", "non-starred"),
                 )
             )
             counts = tags_mod.all_tags(self._core.config)
@@ -536,7 +536,7 @@ class NavigationSidebar(QFrame):
                         f"{tag}  ({count})",
                         f"Everything tagged '{tag}'",
                         lambda _=False, t=tag: self.open_special_requested.emit(f"tag:{t}"),
-                        icon_names=("tag", "folder-tag"),
+                        icon_names=("tag", "tag-symbolic", "folder-tag"),
                     )
                 )
             if not counts:
@@ -582,6 +582,13 @@ class NavigationSidebar(QFrame):
         btn = _SidebarDropButton(text)
         if icon_names:
             icon = named_icon(icon_names[0], size=18, fallbacks=icon_names[1:])
+            if icon is None:
+                from nookfm.ui.icons import ACTION_ICONS, action_icon
+
+                for key, names in ACTION_ICONS.items():
+                    if icon_names[0] in names:
+                        icon = action_icon(key, 18)
+                        break
             if icon is not None:
                 btn.setIcon(icon)
                 btn.setIconSize(QSize(18, 18))

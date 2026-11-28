@@ -2180,6 +2180,10 @@ class MainWindow(QMainWindow):
             from nookfm.ui.icons import apply_from_config
 
             apply_from_config(self._core.config)
+            try:
+                self.toolbar.apply_pack_icons()
+            except Exception:
+                pass
             self.refresh()
         except Exception:
             pass

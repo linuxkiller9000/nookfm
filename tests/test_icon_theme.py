@@ -167,3 +167,34 @@ class TestFreedesktopPack(unittest.TestCase):
         icons.configure_theme(None, name="MonoSlate-Dark")
         self.assertTrue(icons.active_pack()["enabled"])
         self.assertFalse(icons.category_icon("folder").isNull())
+
+
+class PackCoverageCase(unittest.TestCase):
+    """The shipped pack must cover every interface action the UI asks for."""
+
+    def setUp(self) -> None:
+        from nookfm.ui import icons
+
+        self.icons = icons
+        icons.configure_theme(icons.bundled_pack_dir(), name="MonoSlate-Dark")
+        self.addCleanup(icons.configure_theme, icons.bundled_pack_dir(), name=icons.BUILTIN_PACK)
+
+    def test_every_action_has_a_pack_icon(self) -> None:
+        missing = [name for name in self.icons.ACTION_ICONS if self.icons.action_icon(name) is None]
+        self.assertEqual(missing, [], f"pack lacks icons for: {missing}")
+
+    def test_documented_gap_list_is_fully_present(self) -> None:
+        import re
+        from pathlib import Path
+
+        doc = Path(__file__).resolve().parents[1] / "docs" / "ICON-PACK-GAPS.md"
+        if not doc.is_file():
+            self.skipTest("gap list not present")
+        wanted = sorted(set(re.findall(r"`([a-z0-9][a-z0-9.+-]*\.svg)`", doc.read_text())))
+        pack = self.icons.bundled_pack_dir() / "MonoSlate-Dark"
+        have = {p.stem for p in pack.rglob("*.svg")}
+        self.assertEqual([n for n in wanted if Path(n).stem not in have], [])
+
+    def test_builtin_pack_falls_back_to_text(self) -> None:
+        self.icons.configure_theme(self.icons.bundled_pack_dir(), name=self.icons.BUILTIN_PACK)
+        self.assertIsNone(self.icons.action_icon("back"))

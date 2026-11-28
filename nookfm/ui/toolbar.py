@@ -5,8 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Optional
 
-from PySide6.QtCore import Qt, QStringListModel, Signal
-from PySide6.QtGui import QAction
+from PySide6.QtCore import QSize, Qt, QStringListModel, Signal
+from PySide6.QtGui import QAction, QIcon
 from PySide6.QtWidgets import (
     QApplication,
     QCompleter,
@@ -29,6 +29,7 @@ from nookfm.ui.dnd import (
 )
 from nookfm.ui.qt_safety import clear_focus_safely, is_qt_valid
 from nookfm.ui.glyphs import glyph
+from nookfm.ui.icons import action_icon
 
 _SpringHoverController = create_spring_hover_controller_qt()
 
@@ -404,6 +405,7 @@ class NookToolbar(QFrame):
             "hotkeys": [self.btn_hotkeys],
             "settings": [self.btn_settings],
         }
+        self.apply_pack_icons()
 
     def _overflow_buttons(self) -> list[QToolButton]:
         """Buttons that live in the more menu instead of the bar."""
@@ -433,6 +435,9 @@ class NookToolbar(QFrame):
 
     def _menu_click(self, menu: QMenu, label: str, btn: QToolButton) -> QAction:
         act = menu.addAction(label)
+        # Carry the button's own pack icon into the menu when it has one.
+        if not btn.icon().isNull():
+            act.setIcon(btn.icon())
         act.triggered.connect(lambda _=False, b=btn: b.click())
         return act
 
@@ -526,6 +531,54 @@ class NookToolbar(QFrame):
         self.btn_back.setEnabled(can_back)
         self.btn_forward.setEnabled(can_forward)
         self.btn_up.setEnabled(can_up)
+
+    def _symbol(self, btn: QToolButton, action: str, text: str, size: int = 18) -> None:
+        """Pack icon when the active pack has one, otherwise the plain symbol or word."""
+        icon = action_icon(action, size)
+        if icon is not None and not icon.isNull():
+            btn.setIcon(icon)
+            btn.setIconSize(QSize(size, size))
+            btn.setText("")
+        else:
+            btn.setIcon(QIcon())
+            btn.setText(text)
+
+    def apply_pack_icons(self) -> None:
+        """Prefer the icon pack for every toolbar action; glyphs stay as the fallback."""
+        pairs = [
+            (self.btn_back, "back", "←"),
+            (self.btn_forward, "forward", "→"),
+            (self.btn_up, "up", "↑"),
+            (self.btn_home, "home", "⌂"),
+            (self.btn_refresh, "refresh", "↻"),
+            (self.btn_edit_loc, "edit_location", glyph("edit", "Edit")),
+            (self.btn_split, "split", "◫"),
+            (self.btn_hidden, "hidden", ".*"),
+            (self.btn_zoxide, "zoxide", "z"),
+            (self.btn_inspector, "inspector", "▤"),
+            (self.btn_search, "search", "⌕"),
+            (self.btn_hotkeys, "hotkeys", "⌨"),
+            (self.btn_settings, "settings", glyph("settings", "Settings")),
+            (self.btn_more, "more", "⋯"),
+            (self.btn_convert, "convert", "ffc"),
+            (self.btn_batch, "batch", "Batch"),
+        ]
+        view_pairs = [
+            ("grid", "grid", glyph("grid", "Grid")),
+            ("detailed", "list", glyph("list", "List")),
+            ("compact", "compact", glyph("menu", "Compact")),
+            ("gallery", "gallery", glyph("image", "Gallery")),
+            ("media", "media", glyph("image", "Media")),
+            ("column", "column", glyph("columns", "Columns")),
+            ("tree", "tree", glyph("tree", "Tree")),
+        ]
+        for mode_id, action, text in view_pairs:
+            btn = self._view_buttons.get(mode_id)
+            if btn is not None:
+                self._symbol(btn, action, text)
+        for btn, action, text in pairs:
+            if btn is not None:
+                self._symbol(btn, action, text)
 
     def set_view_mode(self, mode: str) -> None:
         for mid, btn in self._view_buttons.items():
