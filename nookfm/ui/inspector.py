@@ -461,6 +461,21 @@ class InspectorSidebar(QFrame):
         else:
             self.builtin_action_requested.emit(str(sc.get("action", "")), paths)
 
+    def apply_look(self, config) -> None:
+        """Take the panel's look from the registry and match the theme's light or dark palette."""
+        from nookfm.design.parts import atlas_qss_for, part_style
+
+        if part_style(config, "inspector") == "atlas":
+            self.setObjectName("Inspector")
+            self.setAttribute(Qt.WA_StyledBackground, True)
+            self.setStyleSheet(atlas_qss_for(config, "inspector"))
+        else:
+            self.setObjectName("InspectorPanel")
+            self.setStyleSheet("")
+        style = self.style()
+        style.unpolish(self)
+        style.polish(self)
+
     def show_activity_tab(self) -> None:
         self.tabs.setCurrentIndex(1)
 

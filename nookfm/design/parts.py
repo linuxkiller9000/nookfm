@@ -330,11 +330,41 @@ def atlas_qss(part: str, dark: bool = False) -> str:
         """
     if part == "inspector":
         return f"""
-        QFrame#Inspector {{ background: {colors['surface']}; border: 1px solid {colors['hairline']};
-            border-radius: {m['radius']}px; }}
-        QFrame#Inspector QLabel#SectionLabel {{
-            color: {colors['muted']}; font-size: {m['label_pt']}pt; font-weight: 600;
-            letter-spacing: {m['label_tracking']};
+        QFrame#Inspector {{ background: {colors['sidebar']}; border: none; border-left: 1px solid {colors['hairline']}; }}
+        QFrame#Inspector QScrollArea, QFrame#Inspector QScrollArea > QWidget > QWidget {{
+            background: transparent; border: none;
+        }}
+        QFrame#Inspector QTabWidget::pane {{ border: none; background: transparent; }}
+        QFrame#Inspector QTabBar {{ background: transparent; }}
+        QFrame#Inspector QTabBar::tab {{
+            background: transparent; color: {colors['secondary']}; border: none;
+            border-bottom: 2px solid transparent; padding: 7px 12px;
+        }}
+        QFrame#Inspector QTabBar::tab:hover {{ color: {colors['text']}; }}
+        QFrame#Inspector QTabBar::tab:selected {{
+            color: {colors['text']}; border-bottom: 2px solid {colors['accent']};
+        }}
+        QFrame#Inspector QFrame#Card {{
+            background: {colors['window']}; border: 1px solid {colors['hairline']};
+            border-radius: {m['radius']}px;
+        }}
+        QFrame#Inspector QLabel {{ color: {colors['text']}; background: transparent; }}
+        QFrame#Inspector QLabel#SecondaryLabel {{ color: {colors['secondary']}; }}
+        QFrame#Inspector QLabel#MutedLabel {{ color: {colors['muted']}; }}
+        QFrame#Inspector QPushButton, QFrame#Inspector QToolButton {{
+            text-align: center; padding: 6px 10px; border-radius: {m['radius'] - 2}px;
+            color: {colors['text']}; background: transparent; border: none;
+        }}
+        QFrame#Inspector QPushButton:hover, QFrame#Inspector QToolButton:hover {{ background: {colors['hover']}; }}
+        QFrame#Inspector QPushButton:pressed, QFrame#Inspector QToolButton:pressed {{ background: {colors['hairline']}; }}
+        QFrame#Inspector QPushButton:disabled, QFrame#Inspector QToolButton:disabled {{ color: {colors['muted']}; }}
+        QFrame#Inspector QPlainTextEdit, QFrame#Inspector QTextBrowser {{
+            background: {colors['window']}; border: 1px solid {colors['hairline']};
+            border-radius: {m['radius'] - 2}px; color: {colors['text']};
+        }}
+        QFrame#Inspector QLineEdit {{
+            background: {colors['window']}; border: 1px solid {colors['hairline']};
+            border-radius: {m['radius'] - 2}px; padding: 4px 8px; color: {colors['text']};
         }}
         """
     if part == "statusbar":

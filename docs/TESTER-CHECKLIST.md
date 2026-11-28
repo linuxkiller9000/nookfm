@@ -243,6 +243,12 @@ This file is updated as each feature lands, so it is incomplete until the queue 
 - [ ] Turn on Split View. Expected: the pane you drive gets a thin accent-colored edge so you can tell panes apart; the other pane stays quiet. Turn split off and the edge disappears.
 - [ ] Settings > Appearance: set "File list and grid" to Classic. Expected: zebra stripes and the old padding return while other parts keep the new look.
 
+## Atlas look, part 5: right panel
+
+- [ ] Select any file. Expected: the right panel sits on a sidebar-grey surface with a hairline edge, the selected tab carries a small accent underline, and the preview card is a quiet outlined card rather than a boxed panel.
+- [ ] The quick actions (Open, Copy, Cut...) read as quiet text buttons; hovering one fills it gently. Disabled ones fade.
+- [ ] Switch "Right panel" to Classic in Settings > Appearance. Expected: the old boxed panel returns while the rest keeps the new look.
+
 ## Known gaps at this stage
 
 Still to come: the paru PKGBUILD with a local AUR-style repo. Everything above this line has landed on the branch and gets tested in one pass.

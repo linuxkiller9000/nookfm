@@ -638,6 +638,7 @@ class MainWindow(QMainWindow):
         self._secondary_pane.file_area.apply_look(self._core.config)
         self._primary_pane.apply_look(self._core.config)
         self._secondary_pane.apply_look(self._core.config)
+        self.inspector.apply_look(self._core.config)
         self.toolbar.set_split_active(self._split_enabled)
         self._primary_pane.set_show_breadcrumbs(show_breadcrumbs)
         self._secondary_pane.set_show_breadcrumbs(show_breadcrumbs)
