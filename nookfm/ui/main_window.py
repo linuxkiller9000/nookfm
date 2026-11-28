@@ -1345,6 +1345,43 @@ class MainWindow(QMainWindow):
             except Exception as exc:
                 self.toast.show_message(str(exc), "error")
 
+    def change_icon(self, entries: list[FileEntry]) -> None:
+        """Pick an image or SVG and use it as this file's or folder's icon."""
+        from PySide6.QtWidgets import QFileDialog
+
+        from nookfm.filesystem import custom_icons
+
+        if not entries:
+            return
+        start = str(self.current_dir())
+        chosen, _ = QFileDialog.getOpenFileName(
+            self,
+            "Choose an icon",
+            start,
+            "Icons (*.svg *.png *.jpg *.jpeg *.webp *.ico *.xpm);;All files (*)",
+        )
+        if not chosen:
+            return
+        icon = Path(chosen)
+        done = 0
+        for entry in entries:
+            if custom_icons.set_custom_icon(entry.path, icon, self._core.config):
+                done += 1
+        if done:
+            self.toast.show_message(f"Icon set for {done} item(s)", "info")
+            self.refresh()
+        else:
+            self.toast.show_message("Could not set that icon", "warning")
+
+    def reset_icon(self, entries: list[FileEntry]) -> None:
+        """Back to the normal icon for these paths."""
+        from nookfm.filesystem import custom_icons
+
+        for entry in entries:
+            custom_icons.clear_custom_icon(entry.path, self._core.config)
+        self.toast.show_message("Icon reset", "info")
+        self.refresh()
+
     def create_symlink_for(self, entry: FileEntry) -> None:
         name, ok = QInputDialog.getText(self, "Create Symbolic Link", "Symlink name:", text=f"{entry.name} (symlink)")
         if ok and name.strip():

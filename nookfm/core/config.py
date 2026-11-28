@@ -166,6 +166,8 @@ def default_config() -> dict[str, Any]:
             "pack_dir": "",  # empty = ~/.local/share/nookfm/icons
             "use_for_folders": True,
             "use_for_file_types": True,
+            "use_custom_icons": True,  # per-path icons set from the context menu
+            "custom": {},  # fallback store when gio metadata is unavailable
         },
         "media": {
             "autoplay": False,  # start video/audio playback as soon as a preview opens

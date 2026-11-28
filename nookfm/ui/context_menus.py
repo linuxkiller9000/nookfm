@@ -84,6 +84,12 @@ class ContextMenuBuilder:
         menu.addAction("Rename", lambda: self._h.rename_entry(entry))
         menu.addAction("Create Symbolic Link", lambda: self._h.create_symlink_for(entry))
 
+        from nookfm.filesystem.custom_icons import get_custom_icon
+
+        menu.addAction("Change Icon...", lambda: self._h.change_icon([entry]))
+        if get_custom_icon(entry.path, self._core.config) is not None:
+            menu.addAction("Reset Icon to Default", lambda: self._h.reset_icon([entry]))
+
         menu.addSeparator()
         menu.addAction("Move to Trash", lambda: self._h.trash_entries([entry]))
         menu.addAction("Delete Permanently...", lambda: self._h.delete_entries([entry]))

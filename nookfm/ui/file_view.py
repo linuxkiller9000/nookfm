@@ -209,6 +209,14 @@ class FileTableModel(QAbstractTableModel):
 
     def _icon_for(self, entry: FileEntry) -> QIcon:
         key = str(entry.path)
+        if bool(self._core.config.get("icons.use_custom_icons", True)):
+            from nookfm.filesystem.custom_icons import get_custom_icon
+
+            custom = get_custom_icon(entry.path, self._core.config)
+            if custom is not None:
+                icon = QIcon(str(custom))
+                if not icon.isNull():
+                    return icon
         cached_icon = self._thumb_cache.get(key)
         if cached_icon is not None:
             self._thumb_cache.move_to_end(key)
