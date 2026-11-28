@@ -19,6 +19,7 @@ from PySide6.QtWidgets import QApplication
 from nookfm.core.application import NookCoreApp
 from nookfm.core.config import default_config
 from nookfm.settings.pages.feature_pages import build_media_page
+from nookfm.ui.glyphs import glyph
 from nookfm.ui.media_player import SideViewMediaPlayer
 
 
@@ -98,7 +99,7 @@ class TestPlayerWiring(unittest.TestCase):
         p.apply_prefs(volume=30, loop=True, muted=True, backend="external")
         self.assertEqual(p._vol_slider.value(), 30)
         self.assertTrue(p._btn_loop.isChecked())
-        self.assertEqual(p._btn_mute.text(), "🔇")
+        self.assertEqual(p._btn_mute.text(), glyph("mute", "Mute"))
         self.assertEqual(p._pref_backend, "external")
 
     def test_keyboard_seek_and_volume(self) -> None:

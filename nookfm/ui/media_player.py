@@ -27,7 +27,7 @@ from PySide6.QtWidgets import (
 from nookfm.previews.thumbnails import ThumbnailCache, detect_ffmpeg_hwaccel
 from nookfm.previews.video import inspect_media
 from nookfm.ui.qt_safety import is_qt_valid, mark_alive, mark_destroyed, safe_emit
-from nookfm.ui.glyphs import glyph
+from nookfm.ui.glyphs import glyph, use_nerd
 
 _MEDIA_THUMB_POOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix="nookfm-media-thumb")
 
@@ -169,9 +169,8 @@ class SideViewMediaPlayer(QFrame):
         self._btn_play.setToolTip("Play / Pause thumbnail cycle (Video) or Audio")
         self._btn_play.clicked.connect(self.toggle_play)
 
-        self._btn_stop = QPushButton("■")
+        self._btn_stop = QPushButton(glyph("stop", "Stop"))
         self._btn_stop.setObjectName("GhostButton")
-        self._btn_stop.setFixedWidth(30)
         self._btn_stop.setMinimumHeight(24)
         self._btn_stop.setToolTip("Stop preview")
         self._btn_stop.clicked.connect(self.stop_playback)
@@ -184,9 +183,9 @@ class SideViewMediaPlayer(QFrame):
         self._speed_combo.setToolTip("Preview Speed")
         self._speed_combo.currentTextChanged.connect(self._on_speed_changed)
 
-        self._btn_mute = QPushButton(glyph("volume"))
+        self._btn_mute = QPushButton(glyph("volume", "Vol"))
         self._btn_mute.setObjectName("GhostButton")
-        self._btn_mute.setFixedWidth(30)
+
         self._btn_mute.setToolTip("Mute / Unmute Audio")
         self._btn_mute.clicked.connect(self._toggle_mute)
 
@@ -197,16 +196,16 @@ class SideViewMediaPlayer(QFrame):
         self._vol_slider.setToolTip("Audio Volume")
         self._vol_slider.valueChanged.connect(self._on_volume_changed)
 
-        self._btn_loop = QPushButton("⟲")
+        self._btn_loop = QPushButton(glyph("loop", "Loop"))
         self._btn_loop.setObjectName("GhostButton")
         self._btn_loop.setCheckable(True)
-        self._btn_loop.setFixedWidth(30)
+
         self._btn_loop.setToolTip("Loop playback")
         self._btn_loop.toggled.connect(self._on_loop_toggled)
 
-        self._btn_full = QPushButton(glyph("fullscreen"))
+        self._btn_full = QPushButton(glyph("fullscreen", "Full"))
         self._btn_full.setObjectName("GhostButton")
-        self._btn_full.setFixedWidth(30)
+
         self._btn_full.setToolTip("Fullscreen (F, Esc to leave)")
         self._btn_full.clicked.connect(self.toggle_fullscreen)
 
@@ -215,10 +214,39 @@ class SideViewMediaPlayer(QFrame):
         ctrl_row.addWidget(self._btn_loop)
         ctrl_row.addWidget(self._speed_combo)
         ctrl_row.addStretch(1)
-        ctrl_row.addWidget(self._btn_mute)
-        ctrl_row.addWidget(self._vol_slider)
-        ctrl_row.addWidget(self._btn_full)
-        lay.addLayout(ctrl_row)
+
+        # Volume and fullscreen sit on their own row so text labels never squeeze.
+        ctrl_row2 = QHBoxLayout()
+        ctrl_row2.setSpacing(4)
+        ctrl_row2.addWidget(self._btn_mute)
+        ctrl_row2.addWidget(self._vol_slider, 1)
+        ctrl_row2.addWidget(self._btn_full)
+
+        ctrl_box = QVBoxLayout()
+        ctrl_box.setSpacing(4)
+        ctrl_box.addLayout(ctrl_row)
+        ctrl_box.addLayout(ctrl_row2)
+        lay.addLayout(ctrl_box)
+        for _btn in (self._btn_play, self._btn_stop, self._btn_loop, self._btn_mute, self._btn_full):
+            self._fit_button(_btn)
+        self._set_play_label(False)
+
+    def _fit_button(self, button: Any, minimum: int = 46) -> None:
+        """Icon buttons stay square; text buttons get room for their words."""
+        if use_nerd():
+            button.setMinimumWidth(30)
+            button.setMaximumWidth(30)
+            return
+        button.setMaximumWidth(220)
+        hint = button.sizeHint().width()
+        metrics = button.fontMetrics().horizontalAdvance(button.text()) + 22
+        width = max(minimum, hint, metrics)
+        button.setMinimumWidth(width)
+        button.setMaximumWidth(width + 6)
+
+    def _set_play_label(self, playing: bool) -> None:
+        self._btn_play.setText(glyph("pause", "Pause") if playing else glyph("play", "Play"))
+        self._fit_button(self._btn_play, minimum=54 if not use_nerd() else 30)
 
     def apply_prefs(
         self,
@@ -248,7 +276,8 @@ class SideViewMediaPlayer(QFrame):
         if muted is not None:
             self._pref_muted = bool(muted)
             self._muted = self._pref_muted
-            self._btn_mute.setText(glyph("mute") if self._muted else glyph("volume"))
+            self._btn_mute.setText(glyph("mute", "Mute") if self._muted else glyph("volume", "Vol"))
+            self._fit_button(self._btn_mute)
             if self._qt_audio is not None:
                 self._qt_audio.setMuted(self._muted)
         if backend is not None:
@@ -463,7 +492,7 @@ class SideViewMediaPlayer(QFrame):
         self._seek_slider.setRange(0, self._duration_ms)
         self._seek_slider.setValue(0)
         self._time_lbl.setText(f"00:00 / {_format_ms(self._duration_ms)}")
-        self._btn_play.setText("▶")
+        self._set_play_label(False)
 
         if initial_thumb and initial_thumb.is_file():
             self._show_frame_pixmap(initial_thumb)
@@ -630,7 +659,7 @@ class SideViewMediaPlayer(QFrame):
             msg = ""
         self._status_lbl.setText(f"In-app playback failed{(': ' + msg) if msg else ''}. Use ↗ Open Player.")
         self._status_lbl.show()
-        self._btn_play.setText("▶")
+        self._set_play_label(False)
 
     def toggle_play(self) -> None:
         if self._current_path is None:
@@ -658,7 +687,7 @@ class SideViewMediaPlayer(QFrame):
                 return
             # QtMultimedia refused: fall back to the keyframe slideshow
             self._playing = not self._playing
-            self._btn_play.setText("⏸" if self._playing else "▶")
+            self._set_play_label(self._playing)
             if self._playing:
                 self._update_cycle_interval()
                 if not self._storyboard:
@@ -685,7 +714,7 @@ class SideViewMediaPlayer(QFrame):
     def stop_playback(self) -> None:
         self._playing = False
         self._cycle_timer.stop()
-        self._btn_play.setText("▶")
+        self._set_play_label(False)
         if self._qt_player is not None:
             try:
                 self._qt_player.stop()
@@ -753,22 +782,25 @@ class SideViewMediaPlayer(QFrame):
                     self._video_widget.hide()
                 except Exception:
                     pass
-            self._btn_play.setText("▶")
+            self._set_play_label(False)
         self._current_path = None
 
     def _toggle_mute(self) -> None:
         self._muted = not self._muted
         if self._qt_audio is not None:
             self._qt_audio.setMuted(self._muted)
-        self._btn_mute.setText(glyph("mute") if self._muted else glyph("volume"))
+        self._btn_mute.setText(glyph("mute", "Mute") if self._muted else glyph("volume", "Vol"))
+        self._fit_button(self._btn_mute)
 
     def _on_volume_changed(self, value: int) -> None:
         if self._qt_audio is not None:
             self._qt_audio.setVolume(max(0.0, min(1.0, value / 100.0)))
         if value == 0 and not self._muted:
-            self._btn_mute.setText(glyph("mute"))
+            self._btn_mute.setText(glyph("mute", "Mute"))
+            self._fit_button(self._btn_mute)
         elif value > 0 and not self._muted:
-            self._btn_mute.setText(glyph("volume"))
+            self._btn_mute.setText(glyph("volume", "Vol"))
+            self._fit_button(self._btn_mute)
 
     def _update_cycle_interval(self) -> None:
         try:
@@ -849,7 +881,7 @@ class SideViewMediaPlayer(QFrame):
 
             playing = state == QMediaPlayer.PlaybackState.PlayingState
             self._playing = playing
-            self._btn_play.setText("⏸" if playing else "▶")
+            self._set_play_label(playing)
         except Exception:
             pass
 

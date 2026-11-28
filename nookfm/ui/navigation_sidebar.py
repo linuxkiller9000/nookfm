@@ -426,9 +426,9 @@ class NavigationSidebar(QFrame):
                 ("⌂  Home", ud.get("HOME", Path.home())),
                 ("▤  Desktop", ud.get("DESKTOP", Path.home() / "Desktop")),
                 ("▤  Documents", ud.get("DOCUMENTS", Path.home() / "Documents")),
-                (f"{glyph('download')}  Downloads", ud.get("DOWNLOAD", Path.home() / "Downloads")),
+                ("Downloads", ud.get("DOWNLOAD", Path.home() / "Downloads")),
                 ("◪  Pictures", ud.get("PICTURES", Path.home() / "Pictures")),
-                (f"{glyph('music')}  Music", ud.get("MUSIC", Path.home() / "Music")),
+                ("Music", ud.get("MUSIC", Path.home() / "Music")),
                 ("▶  Videos", ud.get("VIDEOS", Path.home() / "Videos")),
             ]
             for label, path in places:
@@ -570,9 +570,9 @@ class NavigationSidebar(QFrame):
 
     def _refresh_bookmarks(self) -> None:
         for widget, kind, prefix in (
-            (getattr(self, "_fav_list", None), "favorite", f"{glyph('star')}  "),
-            (getattr(self, "_bm_list", None), "bookmark", f"{glyph('flag')}  "),
-            (getattr(self, "_custom_list", None), "custom", f"{glyph('bolt')}  "),
+            (getattr(self, "_fav_list", None), "favorite", ""),
+            (getattr(self, "_bm_list", None), "bookmark", ""),
+            (getattr(self, "_custom_list", None), "custom", ""),
         ):
             if widget is None:
                 continue
