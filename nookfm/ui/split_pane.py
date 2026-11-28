@@ -42,6 +42,7 @@ class SplitPaneWidget(QFrame):
         self._core = core
         self._active = pane_id == "primary"
         self._header_visible = False
+        self._look_config = None
         self._show_breadcrumbs = True
         self._special_label: Optional[str] = None
         self.setObjectName("SplitPaneActive" if self._active else "SplitPaneInactive")
@@ -176,7 +177,52 @@ class SplitPaneWidget(QFrame):
         self._badge.setText(label if active_b else idle_label)
         self._repolish()
 
+    def apply_look(self, config) -> None:
+        """The pane frame takes the file area's look: quiet in Atlas, ringed in Classic."""
+        self._look_config = config
+        self._build_pane_style()
+        self._repolish()
+
+    def _build_pane_style(self) -> None:
+        config = getattr(self, "_look_config", None)
+        if config is None:
+            return
+        from nookfm.design.parts import (
+            ATLAS_COLORS,
+            ATLAS_COLORS_DARK,
+            ATLAS_METRICS,
+            atlas_qss_for,
+            part_style,
+            theme_is_dark,
+        )
+
+        if part_style(config, "files") != "atlas":
+            self.setStyleSheet("")
+            return
+        dark = theme_is_dark(config)
+        colors = ATLAS_COLORS_DARK if dark else ATLAS_COLORS
+        radius = ATLAS_METRICS["radius"]
+        # In one-pane mode an accent ring is noise; in split view it is how you see which pane you drive.
+        active_edge = colors["accent"] if self._header_visible else colors["hairline"]
+        self.setStyleSheet(
+            atlas_qss_for(config, "files")
+            + f"""
+        QFrame#SplitPaneActive {{ background: {colors['surface']};
+            border: 1px solid {active_edge}; border-radius: {radius}px; }}
+        QFrame#SplitPaneInactive {{ background: {colors['surface']};
+            border: 1px solid {colors['hairline']}; border-radius: {radius}px; }}
+        QFrame#SplitPaneHeader {{ background: {colors['sidebar']};
+            border-bottom: 1px solid {colors['hairline']}; }}
+        QLabel#ActivePaneBadge {{ background: {colors['selected']}; color: {colors['text']};
+            border-radius: 4px; padding: 2px 6px; font-size: 7.5pt; font-weight: 700; }}
+        QLabel#InactivePaneBadge {{ background: transparent; color: {colors['muted']};
+            border-radius: 4px; padding: 2px 6px; font-size: 7.5pt; font-weight: 600; }}
+        """
+        )
+
     def _repolish(self) -> None:
+        if getattr(self, "_look_config", None) is not None:
+            self._build_pane_style()
         for w in (self, self._badge):
             try:
                 w.style().unpolish(w)

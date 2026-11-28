@@ -822,6 +822,7 @@ class FileAreaWidget(QWidget):
 
         # 1. Grid View
         self._grid_view = _DraggableListView()
+        self._grid_view.setObjectName("FileGrid")
         self._grid_view.setViewMode(QListView.ViewMode.IconMode)
         self._grid_view.setResizeMode(QListView.ResizeMode.Adjust)
         self._grid_view.setMovement(QListView.Movement.Static)
@@ -836,6 +837,7 @@ class FileAreaWidget(QWidget):
 
         # 2. Detailed View
         self._detail_view = _DraggableTreeView()
+        self._detail_view.setObjectName("FileList")
         self._detail_view.setRootIsDecorated(False)
         self._detail_view.setAlternatingRowColors(True)
         self._detail_view.setUniformRowHeights(True)
@@ -851,6 +853,7 @@ class FileAreaWidget(QWidget):
 
         # 3. Compact List View
         self._compact_view = _DraggableListView()
+        self._compact_view.setObjectName("CompactList")
         self._compact_view.setViewMode(QListView.ViewMode.ListMode)
         self._compact_view.setWrapping(True)
         self._compact_view.setFlow(QListView.Flow.TopToBottom)
@@ -1352,6 +1355,27 @@ class FileAreaWidget(QWidget):
                 sel.select(idx, flags)
                 sel.setCurrentIndex(idx, QItemSelectionModel.SelectionFlag.NoUpdate)
                 view.viewport().update()
+
+    def apply_look(self, config) -> None:
+        """Take the file area's look from the look registry and match the theme's palette."""
+        from nookfm.design.parts import atlas_qss_for, part_style
+
+        if part_style(config, "files") == "atlas":
+            self.setObjectName("FileArea")
+            self.setAttribute(Qt.WA_StyledBackground, True)
+            self.setStyleSheet(atlas_qss_for(config, "files"))
+            self._detail_view.setAlternatingRowColors(False)
+            self._detail_view.header().setHighlightSections(False)
+            for view in (self._grid_view, self._detail_view, self._compact_view, self._gallery_strip, self._tree_nav):
+                view.setFrameShape(QFrame.Shape.NoFrame)
+        else:
+            self.setObjectName("")
+            self.setStyleSheet("")
+            self._detail_view.setAlternatingRowColors(True)
+            self._detail_view.header().setHighlightSections(True)
+        style = self.style()
+        style.unpolish(self)
+        style.polish(self)
 
     def apply_settings(self) -> None:
         tokens = self._core.themes.current_tokens()

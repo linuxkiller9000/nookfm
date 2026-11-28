@@ -236,6 +236,13 @@ This file is updated as each feature lands, so it is incomplete until the queue 
 - [ ] Resize the sidebar narrower with the splitter. Expected: it stops at 200px in the Atlas look and no horizontal scrollbar appears; switch Sidebar to Classic in Settings and the old 160px floor returns.
 - [ ] Settings > Appearance: set Sidebar to Classic, leave Toolbar on Atlas. Expected: the old dense sidebar comes back on its own while the new bar stays.
 
+## Atlas look, part 4: file list and grid
+
+- [ ] Open a folder in the detailed list. Expected: no accent-colored ring around the file area, no zebra stripes; rows sit on one calm surface with taller padding, a hairline under the column headers, and a slim scrollbar.
+- [ ] Switch to the grid view and select one item. Expected: the card takes a soft rounded fill rather than a hard outline, and the right panel and status bar update to describe it.
+- [ ] Turn on Split View. Expected: the pane you drive gets a thin accent-colored edge so you can tell panes apart; the other pane stays quiet. Turn split off and the edge disappears.
+- [ ] Settings > Appearance: set "File list and grid" to Classic. Expected: zebra stripes and the old padding return while other parts keep the new look.
+
 ## Known gaps at this stage
 
 Still to come: the paru PKGBUILD with a local AUR-style repo. Everything above this line has landed on the branch and gets tested in one pass.

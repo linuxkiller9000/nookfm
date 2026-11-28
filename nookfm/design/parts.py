@@ -95,6 +95,7 @@ ATLAS_COLORS = {
     "muted": "#9a9aa0",
     "hover": "#f0efec",
     "selected": "#e8e6e1",
+    "accent": "#2f6fed",
     "shadow": "rgba(0, 0, 0, 0.08)",
 }
 
@@ -108,6 +109,7 @@ ATLAS_COLORS_DARK = {
     "muted": "#7b7a76",
     "hover": "#242422",
     "selected": "#2e2e2b",
+    "accent": "#6f9bff",
     "shadow": "rgba(0, 0, 0, 0.5)",
 }
 
@@ -285,16 +287,45 @@ def atlas_qss(part: str, dark: bool = False) -> str:
         """
     if part == "files":
         return f"""
-        QFrame#FileArea {{ background: {colors['surface']}; border: none; }}
+        QWidget#FileArea {{ background: {colors['surface']}; border: none; }}
+        QWidget#FileArea QTreeView, QWidget#FileArea QListView, QWidget#FileArea QListWidget {{
+            background: {colors['surface']}; border: none; outline: 0; padding: 6px;
+            alternate-background-color: {colors['surface']};
+        }}
+        QWidget#FileArea QTreeView:focus, QWidget#FileArea QListView:focus {{
+            border: none; outline: 0;
+        }}
         QTreeView#FileList::item {{ min-height: {m['row_height'] - 8}px; padding: 4px 8px; border: none; }}
-        QTreeView#FileList::item:selected {{
-            background: {colors['selected']}; color: {colors['text']}; border-radius: {m['card_radius']}px;
+        QTreeView#FileList::item:hover, QListView#FileGrid::item:hover, QListView#CompactList::item:hover {{
+            background: {colors['hover']};
+        }}
+        QTreeView#FileList::item:selected, QListView#CompactList::item:selected {{
+            background: {colors['selected']}; color: {colors['text']};
+            border-radius: {m['card_radius']}px;
         }}
         QListView#FileGrid::item {{ padding: 6px; border-radius: {m['card_radius']}px; }}
         QListView#FileGrid::item:selected {{ background: {colors['selected']}; color: {colors['text']}; }}
-        QHeaderView::section {{
+        QWidget#FileArea QHeaderView {{ background: {colors['surface']}; border: none; }}
+        QWidget#FileArea QHeaderView::section {{
             background: {colors['surface']}; color: {colors['secondary']};
-            border: none; border-bottom: 1px solid {colors['hairline']}; padding: 6px 8px;
+            border: none; border-bottom: 1px solid {colors['hairline']}; padding: 7px 8px;
+            font-weight: 600;
+        }}
+        QWidget#FileArea QHeaderView::section:hover {{ background: {colors['hover']}; color: {colors['text']}; }}
+        QWidget#FileArea QScrollBar:vertical {{ background: transparent; width: 10px; margin: 0; }}
+        QWidget#FileArea QScrollBar::handle:vertical {{
+            background: {colors['hairline']}; border-radius: 5px; min-height: 30px;
+        }}
+        QWidget#FileArea QScrollBar::handle:vertical:hover {{ background: {colors['muted']}; }}
+        QWidget#FileArea QScrollBar::add-line:vertical, QWidget#FileArea QScrollBar::sub-line:vertical {{
+            height: 0;
+        }}
+        QWidget#FileArea QScrollBar:horizontal {{ background: transparent; height: 10px; margin: 0; }}
+        QWidget#FileArea QScrollBar::handle:horizontal {{
+            background: {colors['hairline']}; border-radius: 5px; min-width: 30px;
+        }}
+        QWidget#FileArea QScrollBar::add-line:horizontal, QWidget#FileArea QScrollBar::sub-line:horizontal {{
+            width: 0;
         }}
         """
     if part == "inspector":
