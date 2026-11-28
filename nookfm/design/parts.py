@@ -223,6 +223,19 @@ def tint_icon(icon: Any, color: str, size: int = 20) -> Any:
         return icon
 
 
+def apply_dialog_look(config: Any, dialog: Any) -> None:
+    """Style one dialog for its look; Classic dialogs keep the theme's own styling."""
+    try:
+        from PySide6.QtWidgets import QDialog
+    except Exception:
+        return
+    if not isinstance(dialog, QDialog):
+        return
+    if part_style(config, "dialogs") != ATLAS:
+        return
+    dialog.setStyleSheet(atlas_qss_for(config, "dialogs"))
+
+
 def atlas_qss(part: str, dark: bool = False) -> str:
     """The stylesheet fragment one Atlas part applies to itself."""
     colors = ATLAS_COLORS_DARK if dark else ATLAS_COLORS
@@ -388,12 +401,62 @@ def atlas_qss(part: str, dark: bool = False) -> str:
     if part == "dialogs":
         return f"""
         QDialog {{ background: {colors['window']}; }}
-        QDialog QLabel {{ color: {colors['text']}; }}
-        QDialog QLineEdit, QDialog QComboBox, QDialog QSpinBox, QDialog QPlainTextEdit {{
+        QDialog QLabel {{ color: {colors['text']}; background: transparent; }}
+        QDialog QLabel#MutedLabel {{ color: {colors['muted']}; }}
+        QDialog QLabel#SecondaryLabel {{ color: {colors['secondary']}; }}
+        QDialog QGroupBox {{
+            border: 1px solid {colors['hairline']}; border-radius: {m['radius']}px;
+            margin-top: 14px; padding: 10px;
+        }}
+        QDialog QGroupBox::title {{
+            subcontrol-origin: margin; left: 10px; padding: 0 4px;
+            color: {colors['muted']}; font-weight: 600;
+        }}
+        QDialog QTabWidget::pane {{ border: 1px solid {colors['hairline']}; border-radius: {m['radius'] - 2}px; }}
+        QDialog QTabBar::tab {{
+            background: transparent; color: {colors['secondary']}; border: none;
+            border-bottom: 2px solid transparent; padding: 6px 12px;
+        }}
+        QDialog QTabBar::tab:selected {{ color: {colors['text']}; border-bottom: 2px solid {colors['accent']}; }}
+        QDialog QLineEdit, QDialog QComboBox, QDialog QSpinBox, QDialog QDoubleSpinBox,
+        QDialog QPlainTextEdit, QDialog QTextEdit, QDialog QTextBrowser {{
             background: {colors['surface']}; border: 1px solid {colors['hairline']};
             border-radius: {m['radius'] - 4}px; padding: 5px 8px; color: {colors['text']};
         }}
-        QDialog QPushButton {{ padding: 6px 12px; border-radius: {m['radius'] - 4}px; }}
+        QDialog QLineEdit:focus, QDialog QComboBox:focus, QDialog QPlainTextEdit:focus, QDialog QTextEdit:focus {{
+            border: 1px solid {colors['accent']};
+        }}
+        QDialog QComboBox QAbstractItemView {{
+            background: {colors['surface']}; color: {colors['text']};
+            border: 1px solid {colors['hairline']}; selection-background-color: {colors['selected']};
+        }}
+        QDialog QListWidget, QDialog QListView, QDialog QTreeView, QDialog QTreeWidget {{
+            background: {colors['surface']}; border: 1px solid {colors['hairline']};
+            border-radius: {m['radius'] - 2}px; color: {colors['text']}; outline: 0;
+        }}
+        QDialog QListWidget::item:hover, QDialog QListView::item:hover {{ background: {colors['hover']}; }}
+        QDialog QListWidget::item:selected, QDialog QListView::item:selected {{
+            background: {colors['selected']}; color: {colors['text']};
+        }}
+        QDialog QPushButton, QDialog QToolButton {{
+            padding: 6px 12px; border-radius: {m['radius'] - 4}px; color: {colors['text']};
+            background: transparent; border: none;
+        }}
+        QDialog QPushButton:hover, QDialog QToolButton:hover {{ background: {colors['hover']}; }}
+        QDialog QPushButton:pressed, QDialog QToolButton:pressed {{ background: {colors['hairline']}; }}
+        QDialog QPushButton:disabled, QDialog QToolButton:disabled {{ color: {colors['muted']}; }}
+        QDialog QPushButton#PrimaryButton {{
+            background: {colors['accent']}; color: #ffffff; font-weight: 600;
+            padding: 6px 14px; border-radius: {m['radius'] - 4}px; border: none;
+        }}
+        QDialog QPushButton#PrimaryButton:hover {{ background: {colors['accent']}; opacity: 0.92; }}
+        QDialog QPushButton#PrimaryButton:pressed {{ background: {colors['selected']}; }}
+        QDialog QPushButton#PrimaryButton:disabled {{ background: {colors['hairline']}; color: {colors['muted']}; }}
+        QDialog QDialogButtonBox QPushButton {{ min-width: 72px; }}
+        QDialog QCheckBox, QDialog QRadioButton {{ color: {colors['text']}; background: transparent; }}
+        QDialog QScrollBar:vertical {{ background: transparent; width: 10px; margin: 0; }}
+        QDialog QScrollBar::handle:vertical {{ background: {colors['hairline']}; border-radius: 5px; min-height: 30px; }}
+        QDialog QScrollBar::add-line:vertical, QDialog QScrollBar::sub-line:vertical {{ height: 0; }}
         """
     if part == "media":
         return f"""

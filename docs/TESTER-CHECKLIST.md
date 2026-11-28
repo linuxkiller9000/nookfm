@@ -254,6 +254,12 @@ This file is updated as each feature lands, so it is incomplete until the queue 
 - [ ] Look at the bottom bar. Expected: it sits flat on the window with one hairline above it, item count and selection on the left, free space on the right, all in one quiet grey that stays readable.
 - [ ] Switch "Status bar" to Classic in Settings > Appearance. Expected: the old boxed strip returns.
 
+## Atlas look, part 7: dialogs
+
+- [ ] Select a few files and open the bulk rename dialog. Expected: it sits on the dark window color, the focused field carries an accent-colored edge, the primary action is the accent-filled button at bottom right, and Cancel stays quiet.
+- [ ] Open any other dialog (Properties, Open With, Network). Expected: the same surfaces and one clear primary button.
+- [ ] Switch "Dialogs" to Classic in Settings > Appearance. Expected: new dialogs keep the theme's own styling instead.
+
 ## Known gaps at this stage
 
 Still to come: the paru PKGBUILD with a local AUR-style repo. Everything above this line has landed on the branch and gets tested in one pass.

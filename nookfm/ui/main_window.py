@@ -152,6 +152,7 @@ class MainWindow(QMainWindow):
         root_lay.addWidget(self.tab_host)
 
         # Install hover event filters only after all three widgets are initialized
+        QApplication.instance().installEventFilter(self)
         self._zen_top_trigger.installEventFilter(self)
         self.toolbar.installEventFilter(self)
         self.tab_host.installEventFilter(self)
@@ -601,6 +602,14 @@ class MainWindow(QMainWindow):
 
     def eventFilter(self, watched, event) -> bool:
         etype = event.type()
+        if etype == QEvent.Type.Show:
+            from PySide6.QtWidgets import QDialog
+
+            if isinstance(watched, QDialog) and not watched.property("_nookfm_dialog_look"):
+                watched.setProperty("_nookfm_dialog_look", True)
+                from nookfm.design.parts import apply_dialog_look
+
+                apply_dialog_look(self._core.config, watched)
         trigger = getattr(self, "_zen_top_trigger", None)
         toolbar = getattr(self, "toolbar", None)
         tab_host = getattr(self, "tab_host", None)
