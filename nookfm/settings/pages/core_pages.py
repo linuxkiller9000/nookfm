@@ -157,7 +157,8 @@ def _add_look_group(core: NookCoreApp, form: QFormLayout) -> None:
     )
     note.setObjectName("MutedLabel")
     note.setWordWrap(True)
-    form.addRow("", note)
+    note.setMinimumHeight(46)
+    form.addRow(note)
 
 
 def build_appearance_page(core: NookCoreApp, parent: QWidget) -> QWidget:
