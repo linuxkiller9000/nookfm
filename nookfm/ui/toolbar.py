@@ -5,10 +5,11 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Optional
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QStringListModel, Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QApplication,
+    QCompleter,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -62,6 +63,41 @@ class _DropButton(QPushButton):
         if paths:
             self.dropped_urls.emit(paths, QApplication.keyboardModifiers())
             event.acceptProposedAction()
+
+
+def _path_completions(raw: str, limit: int = 200) -> list[str]:
+    """Directories and files that continue the path fragment being typed."""
+    import os
+
+    text = os.path.expanduser((raw or "").strip())
+    if not text:
+        return []
+    if text.endswith(os.sep):
+        base, prefix, head = text, "", text
+    else:
+        idx = text.rfind(os.sep)
+        if idx == -1:
+            base, prefix, head = ".", text, ""
+        else:
+            base = text[:idx] or os.sep
+            prefix = text[idx + 1:]
+            head = base if base.endswith(os.sep) else base + os.sep
+    try:
+        with os.scandir(base) as it:
+            names = [e.name for e in it if e.name.lower().startswith(prefix.lower())]
+    except OSError:
+        return []
+    names.sort(key=str.lower)
+    out: list[str] = []
+    for name in names[:limit]:
+        candidate = head + name
+        try:
+            if os.path.isdir(os.path.join(base, name)):
+                candidate += os.sep
+        except OSError:
+            pass
+        out.append(candidate)
+    return out
 
 
 class BreadcrumbBar(QWidget):
@@ -227,6 +263,14 @@ class NookToolbar(QFrame):
         self.location_edit = QLineEdit()
         self.location_edit.setPlaceholderText("Enter path or z:<query>...")
         self.location_edit.returnPressed.connect(self._on_location_entered)
+        self._loc_completer_model = QStringListModel(self)
+        self._loc_completer = QCompleter(self._loc_completer_model, self)
+        self._loc_completer.setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
+        self._loc_completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        self._loc_completer.setFilterMode(Qt.MatchFlag.MatchStartsWith)
+        # Fill the model before the line edit asks the completer to pop up.
+        self.location_edit.textEdited.connect(self._update_location_completions)
+        self.location_edit.setCompleter(self._loc_completer)
 
         self._loc_stack.addWidget(self.breadcrumbs)
         self._loc_stack.addWidget(self.location_edit)
@@ -502,6 +546,9 @@ class NookToolbar(QFrame):
                 self._loc_stack.setCurrentWidget(self.breadcrumbs)
         else:
             self.focus_location_edit()
+
+    def _update_location_completions(self, text: str) -> None:
+        self._loc_completer_model.setStringList(_path_completions(text))
 
     def _on_location_entered(self) -> None:
         raw = self.location_edit.text().strip()

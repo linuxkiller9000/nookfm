@@ -297,3 +297,69 @@ class TestSelectionSummary(unittest.TestCase):
                 win.close()
                 win.deleteLater()
                 pump(app, 3)
+
+
+class TestPathEntryErgonomics(unittest.TestCase):
+    """Thunar-style type-ahead and path completion."""
+
+    def test_path_completions_list_matching_entries(self) -> None:
+        from nookfm.ui.toolbar import _path_completions
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "Projects").mkdir()
+            (root / "Pictures").mkdir()
+            (root / "notes.md").write_text("x")
+            got = _path_completions(str(root) + "/P")
+            self.assertEqual(got, [str(root) + "/Pictures" + os.sep, str(root) + "/Projects" + os.sep])
+            self.assertEqual(_path_completions(str(root) + "/n"), [str(root) + "/notes.md"])
+            self.assertEqual(_path_completions(str(root) + "/zzz"), [])
+            self.assertEqual(_path_completions(""), [])
+            # A trailing separator lists the whole directory.
+            self.assertEqual(len(_path_completions(str(root) + os.sep)), 3)
+
+    def test_location_bar_fills_completions_while_typing(self) -> None:
+        app = QApplication.instance() or QApplication([])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "alpha").mkdir()
+            core = NookCoreApp(base_dir_override=root / "state", load_plugins=False)
+            win = MainWindow(core, start_path=root)
+            try:
+                win.show()
+                pump(app, 8)
+                edit = win.toolbar.location_edit
+                win.toolbar.focus_location_edit()
+                edit.setText("")
+                QTest.keyClicks(edit, str(root) + "/al")
+                pump(app, 3)
+                items = win.toolbar._loc_completer_model.stringList()
+                self.assertIn(str(root) + "/alpha" + os.sep, items)
+                self.assertTrue(win.toolbar._loc_completer.popup().isVisible())
+            finally:
+                win.close()
+                win.deleteLater()
+                pump(app, 3)
+
+    def test_typing_in_the_list_selects_by_name(self) -> None:
+        app = QApplication.instance() or QApplication([])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in ("alpha.txt", "beta.txt", "gamma.txt"):
+                (root / name).write_text("x")
+            core = NookCoreApp(base_dir_override=root / "state", load_plugins=False)
+            win = MainWindow(core, start_path=root)
+            try:
+                win.show()
+                pump(app, 8)
+                view = win.file_area._active_item_view()
+                view.setFocus()
+                view.setCurrentIndex(view.model().index(0, 0))
+                for ch in "gam":
+                    QTest.keyClick(view, getattr(Qt.Key, "Key_" + ch.upper()))
+                pump(app, 3)
+                self.assertEqual(view.currentIndex().data(), "gamma.txt")
+            finally:
+                win.close()
+                win.deleteLater()
+                pump(app, 3)
