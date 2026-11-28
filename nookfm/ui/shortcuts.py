@@ -31,6 +31,7 @@ class ResolvedShortcut:
 
 
 SHORTCUT_CATALOG: tuple[ShortcutSpec, ...] = (
+    ShortcutSpec("quick_filter", "Navigation", "Quick Filter This Folder", "Narrow the current view by name as you type, without running a search", DEFAULT_SHORTCUTS["quick_filter"]),
     ShortcutSpec("zoxide_jump", "Navigation", "Zoxide Quick Jump", "Jump to frecent directories via native zoxide index", DEFAULT_SHORTCUTS["zoxide_jump"]),
     ShortcutSpec("focus_location", "Navigation", "Focus Location Bar", "Switch to editable path bar or type z:<query>", DEFAULT_SHORTCUTS["focus_location"]),
     ShortcutSpec("back", "Navigation", "Back", "Go back in current tab history", DEFAULT_SHORTCUTS["back"]),

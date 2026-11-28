@@ -363,6 +363,13 @@ def build_files_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     cb_thumbs.setChecked(bool(core.config.get("files.generate_thumbnails", True)))
     cb_thumbs.toggled.connect(lambda v: core.config.set("files.generate_thumbnails", v))
 
+    cb_qf = QCheckBox("Enable the quick filter bar (Ctrl+Shift+F) to narrow a folder by name as you type")
+    cb_qf.setChecked(bool(core.config.get("files.quick_filter_enabled", True)))
+    cb_qf.toggled.connect(lambda v: core.config.set("files.quick_filter_enabled", v))
+    cb_qf_keep = QCheckBox("Keep the filter text when moving to another folder")
+    cb_qf_keep.setChecked(bool(core.config.get("files.quick_filter_keep_on_navigate", False)))
+    cb_qf_keep.toggled.connect(lambda v: core.config.set("files.quick_filter_keep_on_navigate", v))
+
     spin_list_icon = QSpinBox()
     spin_list_icon.setRange(16, 48)
     spin_list_icon.setSuffix(" px")
@@ -402,6 +409,8 @@ def build_files_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     form.addRow("Folder Sizes:", cb_calc_sz)
     form.addRow("Symlinks:", cb_symlinks)
     form.addRow("Thumbnails:", cb_thumbs)
+    form.addRow("Quick filter:", cb_qf)
+    form.addRow("", cb_qf_keep)
     form.addRow("Max Thumbnail File Size:", spin_max_mb)
     lay.addLayout(form)
 

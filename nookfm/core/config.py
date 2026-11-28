@@ -22,6 +22,7 @@ DEFAULT_SHORTCUTS: dict[str, str] = {
     "close_tab": "Ctrl+W",
     "focus_location": "Ctrl+L",
     "search": "Ctrl+F",
+    "quick_filter": "Ctrl+Shift+F",
     "search_alt": "Ctrl+S",
     "toggle_hidden": "Ctrl+H",
     "copy": "Ctrl+C",
@@ -114,6 +115,8 @@ def default_config() -> dict[str, Any]:
             "spring_loaded_enabled": True,
             "spring_loaded_delay_ms": 650,
             "generate_thumbnails": True,
+            "quick_filter_enabled": True,
+            "quick_filter_keep_on_navigate": False,
             "max_thumbnail_mb": 25,
         },
         "git": {

@@ -430,6 +430,7 @@ class MainWindow(QMainWindow):
             "permanent_delete": lambda: self.delete_entries(self.file_area.selected_entries()),
             "properties": lambda: self.file_area.selected_entries() and self.show_properties(self.file_area.selected_entries()[0]),
             "quick_preview": lambda: self.file_area.selected_entries() and self.quick_preview(self.file_area.selected_entries()[0]),
+            "quick_filter": lambda: self.file_area.toggle_filter_bar(),
             "zoxide_jump": self.open_zoxide_jump,
             "open_terminal": lambda: self.open_terminal(self.current_dir()),
             "open_converter": lambda: self.open_converter([e.path for e in self.file_area.selected_entries()]),

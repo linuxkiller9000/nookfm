@@ -38,6 +38,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QHeaderView,
     QLabel,
+    QLineEdit,
     QListView,
     QListWidget,
     QListWidgetItem,
@@ -530,6 +531,8 @@ class FileAreaWidget(QWidget):
         self._context_dir_override: Optional[Path] = None
         self._view_mode: str = str(core.config.get("files.default_view", "grid"))
         self._special_mode: str = ""  # "", "trash", "recent", "search"
+        self._all_entries: list[FileEntry] = []
+        self._filter_text: str = ""
         self._trash_items: list[TrashedItem] = []
 
         self._hover_epoch = 0
@@ -572,7 +575,24 @@ class FileAreaWidget(QWidget):
         self.model.app_icon_ready.connect(self._on_app_icon_ready)
         self.model.rename_committed.connect(self.rename_committed.emit)
         self.model.rename_failed.connect(self.rename_failed.emit)
+        # Quick filter: narrow the current view without running a search.
+        self._filter_row = QFrame(self)
+        self._filter_row.setObjectName("ToolbarFrame")
+        fr_lay = QHBoxLayout(self._filter_row)
+        fr_lay.setContentsMargins(8, 4, 8, 4)
+        fr_lay.setSpacing(6)
+        self._filter_edit = QLineEdit(self._filter_row)
+        self._filter_edit.setPlaceholderText("Filter this folder by name (Esc clears)")
+        self._filter_edit.setClearButtonEnabled(True)
+        self._filter_edit.textChanged.connect(self._on_filter_text_changed)
+        self._filter_count = QLabel("")
+        self._filter_count.setObjectName("MutedLabel")
+        fr_lay.addWidget(self._filter_edit, 1)
+        fr_lay.addWidget(self._filter_count)
+        self._filter_row.hide()
+
         self._stack = QStackedWidget()
+        layout.addWidget(self._filter_row)
         layout.addWidget(self._stack, 1)
 
         # 1. Grid View
@@ -756,6 +776,7 @@ class FileAreaWidget(QWidget):
         self._reset_hover_state()
         self._special_mode = ""
         self._trash_banner.hide()
+        self._maybe_reset_filter(directory)
         self._current_dir = directory
         self.model.set_entries([])
         self._empty_state.icon_label.setText("⏳")
@@ -1156,8 +1177,10 @@ class FileAreaWidget(QWidget):
         self._reset_hover_state()
         self._special_mode = ""
         self._trash_banner.hide()
+        self._maybe_reset_filter(directory)
         self._current_dir = directory
-        self.model.set_entries(entries)
+        self._all_entries = list(entries)
+        self.model.set_entries(self._filtered_entries())
         if not entries and self._view_mode not in ("column", "tree"):
             self._empty_state.icon_label.setText(glyph("folder_open"))
             self._empty_state.title_label.setText("This folder is empty")
@@ -1175,7 +1198,8 @@ class FileAreaWidget(QWidget):
             self._trash_info.setText(f"Trash · {len(self._trash_items)} items")
         else:
             self._trash_banner.hide()
-        self.model.set_entries(entries)
+        self._all_entries = list(entries)
+        self.model.set_entries(self._filtered_entries())
         if not entries:
             msg = "Trash is empty" if mode == "trash" else "No items found"
             self._empty_state.title_label.setText(msg)
@@ -1253,6 +1277,60 @@ class FileAreaWidget(QWidget):
             if not sel.isRowSelected(r, QModelIndex()):
                 new_sel.select(idx, self.model.index(r, self.model.columnCount() - 1))
         sel.select(new_sel, QItemSelectionModel.SelectionFlag.ClearAndSelect)
+
+    def _maybe_reset_filter(self, directory: Path) -> None:
+        if directory == self._current_dir or not self._filter_text:
+            return
+        if bool(self._core.config.get("files.quick_filter_keep_on_navigate", False)):
+            return
+        self._filter_text = ""
+        self._filter_edit.blockSignals(True)
+        self._filter_edit.clear()
+        self._filter_edit.blockSignals(False)
+        self._filter_count.setText("")
+        self._filter_row.hide()
+
+    def _filtered_entries(self) -> list[FileEntry]:
+        text = self._filter_text.strip().lower()
+        if not text:
+            return list(self._all_entries)
+        return [e for e in self._all_entries if text in e.name.lower()]
+
+    def _on_filter_text_changed(self, text: str) -> None:
+        self._filter_text = text
+        entries = self._filtered_entries()
+        self.model.set_entries(entries)
+        self._filter_count.setText(f"{len(entries)} of {len(self._all_entries)}" if text.strip() else "")
+        if text.strip() and not entries and not self._special_mode:
+            self._empty_state.icon_label.setText(glyph("folder_open"))
+            self._empty_state.title_label.setText("Nothing matches that filter")
+            self._empty_state.subtitle_label.setText("Press Esc to clear it.")
+            self._stack.setCurrentWidget(self._empty_state)
+        elif entries:
+            self.set_view_mode(self._view_mode)
+
+    def toggle_filter_bar(self, show: bool | None = None) -> None:
+        """Show or hide the quick filter row and put the cursor in it."""
+        if not bool(self._core.config.get("files.quick_filter_enabled", True)):
+            return
+        visible = (not self._filter_row.isVisible()) if show is None else bool(show)
+        self._filter_row.setVisible(visible)
+        if visible:
+            self._filter_edit.setFocus()
+            self._filter_edit.selectAll()
+
+    def clear_filter(self) -> None:
+        self._filter_edit.clear()
+        self._filter_row.hide()
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802 (Qt naming)
+        from PySide6.QtCore import Qt as _Qt
+
+        if event.key() == _Qt.Key.Key_Escape and self._filter_row.isVisible():
+            self.clear_filter()
+            event.accept()
+            return
+        super().keyPressEvent(event)
 
     def _on_app_icon_ready(self, _path: str) -> None:
         """Repaint icons once an extracted program icon lands on disk."""
