@@ -29,11 +29,11 @@ CATEGORY_ALIASES: dict[str, tuple[str, ...]] = {
     "pdf": ("pdf", "application-pdf", "document-pdf"),
     "archive": ("archive", "package-x-generic", "zip", "compressed"),
     "text": ("text", "text-x-generic", "document", "document-text", "code"),
-    "code": ("code", "text-x-script", "source"),
+    "code": ("text-x-script", "text-x-generic", "application-x-javascript", "code", "source"),
     "spreadsheet": ("spreadsheet", "x-office-spreadsheet", "table"),
     "presentation": ("presentation", "x-office-presentation", "slides"),
     "executable": ("executable", "application-x-executable", "application"),
-    "gif": ("gif", "image"),
+    "gif": ("image-gif", "gif", "image"),
     "file": ("file", "unknown", "text-x-generic", "empty"),
 }
 
@@ -52,16 +52,73 @@ def default_pack_dir() -> Path:
     return Path.home() / ".local" / "share" / "nookfm" / "icons"
 
 
+def bundled_pack_dir() -> Path:
+    """Icon packs that ship with NookFM."""
+    return Path(__file__).resolve().parents[1] / "resources" / "icon-packs"
+
+
+def pack_roots() -> list[Path]:
+    """Where packs are looked for: the user's folder first, then the bundled ones."""
+    roots: list[Path] = []
+    user_root = _theme.get("root")
+    if user_root:
+        roots.append(Path(str(user_root)))
+    bundled = bundled_pack_dir()
+    if bundled not in roots:
+        roots.append(bundled)
+    return roots
+
+
+def resolve_pack_folder(name: str, root: Path | str | None = None) -> Optional[Path]:
+    """Find a pack by name across the user folder and the bundled packs."""
+    if not name or name == BUILTIN_PACK:
+        return None
+    if root:
+        candidate = Path(root) / name
+        if candidate.is_dir():
+            return candidate
+    for base in pack_roots():
+        candidate = base / name
+        if candidate.is_dir():
+            return candidate
+    return None
+
+
+def _is_icon_folder(path: Path) -> bool:
+    try:
+        if (path / "index.theme").is_file():
+            return True
+        for child in path.rglob("*"):
+            if child.suffix.lower() in ICON_SUFFIXES and child.is_file():
+                return True
+    except OSError:
+        return False
+    return False
+
+
+def pack_display_name(folder: Path | str) -> str:
+    """The Name= line from a freedesktop index.theme, or the folder name."""
+    folder = Path(folder)
+    try:
+        for line in (folder / "index.theme").read_text(encoding="utf-8").splitlines():
+            if line.strip().lower().startswith("name="):
+                return line.split("=", 1)[1].strip() or folder.name
+    except OSError:
+        pass
+    return folder.name
+
+
 def list_icon_packs(root: Path | str | None = None) -> list[str]:
     """Every folder in the pack directory is a pack. Returns sorted names."""
-    base = Path(root) if root else Path(str(_theme.get("root") or default_pack_dir()))
-    if not base.is_dir():
-        return []
-    names = []
-    for child in base.iterdir():
+    bases = [Path(root)] if root else pack_roots()
+    names: list[str] = []
+    for base in bases:
+        if not base.is_dir():
+            continue
         try:
-            if child.is_dir() and any(f.suffix.lower() in ICON_SUFFIXES for f in child.iterdir() if f.is_file()):
-                names.append(child.name)
+            for child in base.iterdir():
+                if child.is_dir() and child.name not in names and _is_icon_folder(child):
+                    names.append(child.name)
         except OSError:
             continue
     return sorted(names)
@@ -77,7 +134,10 @@ def configure_theme(
     """Point the icon lookup at a pack folder, or back at the built-in icons."""
     root = Path(pack_dir) if pack_dir else default_pack_dir()
     name = str(name or BUILTIN_PACK)
-    folder = root if name == BUILTIN_PACK else root / name
+    if name == BUILTIN_PACK:
+        folder = root
+    else:
+        folder = resolve_pack_folder(name, root) or (root / name)
     _theme["root"] = str(root)
     _theme["pack_dir"] = str(folder)
     _theme["name"] = name
@@ -91,6 +151,7 @@ def configure_theme(
 def refresh_theme() -> None:
     """Forget cached pack icons (call after the pack folder changes on disk)."""
     _pack_cache.clear()
+    _pack_index_cache.clear()
     category_icon.cache_clear()
 
 
@@ -104,6 +165,20 @@ def apply_from_config(config: Any) -> None:
     except Exception:
         return
     configure_theme(pack_dir, name=pack, use_for_folders=use_folders, use_for_file_types=use_files)
+
+
+def named_icon(name: str, size: int = 20, fallbacks: Iterable[str] = ()) -> Optional[QIcon]:
+    """An icon from the active pack by its freedesktop name (user-home, user-trash...)."""
+    if not _theme["enabled"]:
+        return None
+    index = pack_icon_index(Path(str(_theme["pack_dir"])))
+    for candidate in (name, *fallbacks):
+        path = index.get(str(candidate).lower())
+        if path is not None and path.is_file():
+            icon = QIcon(str(path))
+            if not icon.isNull():
+                return icon
+    return None
 
 
 def active_pack() -> dict[str, Any]:
@@ -130,6 +205,41 @@ def _candidate_names(category: str) -> list[str]:
     return names
 
 
+_pack_index_cache: dict[str, dict[str, Path]] = {}
+
+
+def pack_icon_index(folder: Path | str) -> dict[str, Path]:
+    """Every icon in a pack, keyed by file stem, freedesktop layout included.
+
+    A pack may be a flat folder of files, or a freedesktop theme with
+    ``scalable/<context>/name.svg`` (and symlink aliases). Scalable files win
+    over fixed sizes, and shallow paths win over deep ones.
+    """
+    key = str(folder)
+    cached = _pack_index_cache.get(key)
+    if cached is not None:
+        return cached
+    index: dict[str, Path] = {}
+    folder = Path(folder)
+    try:
+        files = [p for p in folder.rglob("*") if p.suffix.lower() in ICON_SUFFIXES]
+    except OSError:
+        files = []
+    def rank(path: Path) -> tuple[int, int, int]:
+        parts = path.parts
+        # File-type packs keep real type icons under mimetypes; an app icon that
+        # happens to share a name (apps/code.svg) must never win over it.
+        context = 0 if "mimetypes" in parts else 1
+        scalable = 0 if "scalable" in parts else 1
+        return (context, scalable, len(parts))
+    for path in sorted(files, key=rank):
+        stem = path.stem.lower()
+        if stem not in index:
+            index[stem] = path
+    _pack_index_cache[key] = index
+    return index
+
+
 def _pack_icon(category: str, size: int) -> Optional[QIcon]:
     if not _theme["enabled"]:
         return None
@@ -145,17 +255,16 @@ def _pack_icon(category: str, size: int) -> Optional[QIcon]:
     icon: Optional[QIcon] = None
     overrides = _pack_override_map(pack_dir)
     wanted: Iterable[str] = [overrides[category]] if category in overrides else _candidate_names(category)
+    index = pack_icon_index(pack_dir)
     try:
         for name in wanted:
-            for suffix in ICON_SUFFIXES:
-                candidate = pack_dir / (name if name.lower().endswith(ICON_SUFFIXES) else name + suffix)
-                if candidate.is_file():
-                    loaded = QIcon(str(candidate))
-                    if not loaded.isNull():
-                        icon = loaded
-                        break
-            if icon is not None:
-                break
+            stem = Path(name).stem.lower() if name.lower().endswith(ICON_SUFFIXES) else name.lower()
+            candidate = index.get(stem)
+            if candidate is not None and candidate.is_file():
+                loaded = QIcon(str(candidate))
+                if not loaded.isNull():
+                    icon = loaded
+                    break
     except OSError:
         icon = None
     _pack_cache[key] = icon

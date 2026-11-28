@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none">
+
+  <rect x="6" y="6" width="52" height="52" rx="13" fill="#282C33" stroke="#565D6A" stroke-width="2.2"/>
+  <rect x="9.5" y="9.5" width="45" height="45" rx="10" fill="none" stroke="#525864" stroke-width="1" opacity="0.3"/>
+  <g stroke="#EAECEF" fill="none" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+
+    <path d="M18 46V26L22 16L29 23H35L42 16L46 26V46C46 48 44 50 42 50H22C20 50 18 48 18 46Z" fill="#353A44"/>
+    <circle cx="27" cy="33" r="1.8" fill="#EAECEF" stroke="none"/>
+    <circle cx="37" cy="33" r="1.8" fill="#EAECEF" stroke="none"/>
+    <polyline points="29,40 32,42 35,40"/>
+    
+  </g>
+
+</svg>

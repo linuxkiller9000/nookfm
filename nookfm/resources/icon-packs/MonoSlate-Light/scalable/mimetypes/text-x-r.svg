@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none">
+
+  <path d="M14 7H39L51 19V54C51 56.2091 49.2091 58 47 58H14C11.7909 58 10 56.2091 10 54V11C10 8.79086 11.7909 7 14 7Z"
+        fill="#F2F4F7" stroke="#7D8592" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M39 7V16C39 17.6569 40.3431 19 42 19H51L39 7Z"
+        fill="#CFD4DC" stroke="#7D8592" stroke-width="2" stroke-linejoin="round"/>
+  <g transform="translate(18, 21)" stroke="#1E2228" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<polyline points="8,6 2,11 8,16"/><polyline points="16,6 22,11 16,16"/><line x1="13.5" y1="4" x2="10.5" y2="18"/>
+  </g>
+
+  <rect x="13" y="43" width="35" height="12" rx="3" fill="#2B3038"/>
+  <text x="30.5" y="52" text-anchor="middle" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="10.5" font-weight="700" fill="#F4F5F7" letter-spacing="0.4">R</text>
+
+</svg>

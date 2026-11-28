@@ -1050,8 +1050,11 @@ class FileAreaWidget(QWidget):
         self._grid_view.setIconSize(QSize(icon_sz, icon_sz))
         self._grid_view.setSpacing(spacing)
         self._gallery_strip.setIconSize(QSize(64, 64))
-        self._compact_view.setIconSize(QSize(18, 18))
-        self._detail_view.setIconSize(QSize(18, 18))
+        list_icon_px = int(self._core.config.get("files.list_icon_size", 32) or 20)
+        list_icon_px = max(16, min(48, list_icon_px))
+        self._list_icon_px = list_icon_px
+        self._compact_view.setIconSize(QSize(list_icon_px, list_icon_px))
+        self._detail_view.setIconSize(QSize(list_icon_px, list_icon_px))
 
         single_open = str(self._core.config.get("general.click_mode", "double")) == "single"
         cursor = Qt.CursorShape.PointingHandCursor if single_open else Qt.CursorShape.ArrowCursor
@@ -1306,7 +1309,7 @@ class FileAreaWidget(QWidget):
                 entries = []
             next_child = chain[idx + 1] if idx + 1 < len(chain) else None
             for e in entries:
-                item = QListWidgetItem(category_icon(e.category, size=18), e.name)
+                item = QListWidgetItem(category_icon(e.category, size=getattr(self, "_list_icon_px", 32)), e.name)
                 item.setData(ROLE_ENTRY, e)
                 lst.addItem(item)
                 if next_child and e.path == next_child:
@@ -1382,7 +1385,7 @@ class FileAreaWidget(QWidget):
             e.mime_type,
             format_timestamp(e.modified),
         ])
-        it.setIcon(0, category_icon(e.category, size=18))
+        it.setIcon(0, category_icon(e.category, size=getattr(self, "_list_icon_px", 32)))
         it.setData(0, ROLE_ENTRY, e)
         if e.is_dir:
             placeholder = QTreeWidgetItem(["Loading..."])

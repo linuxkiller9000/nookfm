@@ -363,6 +363,14 @@ def build_files_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     cb_thumbs.setChecked(bool(core.config.get("files.generate_thumbnails", True)))
     cb_thumbs.toggled.connect(lambda v: core.config.set("files.generate_thumbnails", v))
 
+    spin_list_icon = QSpinBox()
+    spin_list_icon.setRange(16, 48)
+    spin_list_icon.setSuffix(" px")
+    spin_list_icon.setValue(int(core.config.get("files.list_icon_size", 32) or 20))
+    spin_list_icon.setToolTip("Icon size in list and compact views. Icon packs with fine detail need more room.")
+    spin_list_icon.valueChanged.connect(lambda v: core.config.set("files.list_icon_size", int(v)))
+    form.addRow("List icon size:", spin_list_icon)
+
     spin_max_mb = QSpinBox()
     spin_max_mb.setRange(1, 500)
     spin_max_mb.setSuffix(" MiB")

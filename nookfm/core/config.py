@@ -98,6 +98,7 @@ def default_config() -> dict[str, Any]:
             "custom_themes": {},
         },
         "files": {
+            "list_icon_size": 32,  # 16-48; the shipped icon pack carries a small label, so 32 reads cleanly
             "show_hidden": False,
             "sort_by": "name",  # "name", "size", "type", "modified"
             "sort_ascending": True,
@@ -161,7 +162,7 @@ def default_config() -> dict[str, Any]:
         },
         "icons": {
             "icon_style": "auto",  # "auto" (Nerd Font when installed), "nerd", "text"
-            "pack": "builtin",  # "builtin" or a folder name inside icons.pack_dir
+            "pack": "MonoSlate-Dark",  # shipped pack by default; "builtin" for the drawn icons
             "pack_dir": "",  # empty = ~/.local/share/nookfm/icons
             "use_for_folders": True,
             "use_for_file_types": True,

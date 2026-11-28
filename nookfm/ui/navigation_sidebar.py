@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Optional
 
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import QSize, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -41,6 +41,7 @@ from nookfm.ui.dnd import (
 )
 from nookfm.ui.qt_safety import clear_focus_safely, is_qt_valid, mark_alive, mark_destroyed, safe_emit
 from nookfm.ui.glyphs import glyph
+from nookfm.ui.icons import named_icon
 
 _SpringHoverController = create_spring_hover_controller_qt()
 
@@ -423,29 +424,30 @@ class NavigationSidebar(QFrame):
             sec = self._make_section("places", "Places", "places" in collapsed)
             ud = self._core.user_dirs
             places = [
-                ("⌂  Home", ud.get("HOME", Path.home())),
-                ("▤  Desktop", ud.get("DESKTOP", Path.home() / "Desktop")),
-                ("▤  Documents", ud.get("DOCUMENTS", Path.home() / "Documents")),
-                ("Downloads", ud.get("DOWNLOAD", Path.home() / "Downloads")),
-                ("◪  Pictures", ud.get("PICTURES", Path.home() / "Pictures")),
-                ("Music", ud.get("MUSIC", Path.home() / "Music")),
-                ("▶  Videos", ud.get("VIDEOS", Path.home() / "Videos")),
+                ("Home", ud.get("HOME", Path.home()), ("folder-home", "user-home")),
+                ("Desktop", ud.get("DESKTOP", Path.home() / "Desktop"), ("folder-desktop", "user-desktop")),
+                ("Documents", ud.get("DOCUMENTS", Path.home() / "Documents"), ("folder-documents", "user-documents")),
+                ("Downloads", ud.get("DOWNLOAD", Path.home() / "Downloads"), ("folder-downloads", "folder-download", "user-downloads")),
+                ("Pictures", ud.get("PICTURES", Path.home() / "Pictures"), ("folder-images", "user-pictures")),
+                ("Music", ud.get("MUSIC", Path.home() / "Music"), ("folder-music", "user-music")),
+                ("Videos", ud.get("VIDEOS", Path.home() / "Videos"), ("folder-videos", "user-videos")),
             ]
-            for label, path in places:
+            for label, path, icon_names in places:
                 if path.exists():
                     sec.body_layout.addWidget(
                         self._nav_btn(
                             label,
                             f"{path} (drop files here to move/copy)",
                             lambda _=False, p=path: self.navigate_requested.emit(p),
+                            icon_names=icon_names,
                             drop_dir=path,
                         )
                     )
 
         if "library" in visible:
             sec = self._make_section("library", "Library", "library" in collapsed)
-            sec.body_layout.addWidget(self._nav_btn("◷  Recent Files", "Recently opened files", lambda: self.open_special_requested.emit("recent")))
-            trash_btn = self._nav_btn("⌫  Trash", "Trash bin (drop files here to move to Trash)", lambda: self.open_special_requested.emit("trash"))
+            sec.body_layout.addWidget(self._nav_btn("Recent Files", "Recently opened files", lambda: self.open_special_requested.emit("recent"), icon_names=("document-open-recent", "folder-recent")))
+            trash_btn = self._nav_btn("Trash", "Trash bin (drop files here to move to Trash)", lambda: self.open_special_requested.emit("trash"), icon_names=("user-trash", "user-trash-full"))
             trash_btn.dropped_paths.connect(lambda srcs, _m: self.files_dropped_on_trash.emit(srcs))
             sec.body_layout.addWidget(trash_btn)
 
@@ -541,8 +543,20 @@ class NavigationSidebar(QFrame):
             cur.discard(sec_id)
         self._core.config.set("sidebars.collapsed_sections", sorted(cur))
 
-    def _nav_btn(self, text: str, tip: str, slot, drop_dir: Optional[Path] = None) -> _SidebarDropButton:
+    def _nav_btn(
+        self,
+        text: str,
+        tip: str,
+        slot,
+        drop_dir: Optional[Path] = None,
+        icon_names: tuple[str, ...] = (),
+    ) -> _SidebarDropButton:
         btn = _SidebarDropButton(text)
+        if icon_names:
+            icon = named_icon(icon_names[0], size=18, fallbacks=icon_names[1:])
+            if icon is not None:
+                btn.setIcon(icon)
+                btn.setIconSize(QSize(18, 18))
         btn.setObjectName("GhostButton")
         btn.setToolTip(tip)
         btn.setStyleSheet("text-align: left; padding: 4px 8px;")

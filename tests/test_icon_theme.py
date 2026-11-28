@@ -50,7 +50,7 @@ class TestIconPacks(unittest.TestCase):
 
     def test_settings_exist(self) -> None:
         cfg = default_config()["icons"]
-        self.assertEqual(cfg["pack"], icons.BUILTIN_PACK)
+        self.assertEqual(cfg["pack"], "MonoSlate-Dark", "the shipped pack is the default")
         self.assertIn("pack_dir", cfg)
         self.assertTrue(cfg["use_for_folders"])
 
@@ -111,3 +111,59 @@ class TestIconPacks(unittest.TestCase):
         combo.setCurrentIndex(items.index("gemini-pack"))
         self.assertEqual(str(self.core.config.get("icons.pack", "")), "gemini-pack")
         self.assertTrue(icons.active_pack()["enabled"])
+
+
+class TestFreedesktopPack(unittest.TestCase):
+    """A real icon theme (index.theme + scalable/<context>) loads like a flat pack."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.app = QApplication.instance() or QApplication([])
+        cls.tmp = Path(tempfile.mkdtemp(prefix="nookfm-fdo-"))
+        cls.root = cls.tmp / "packs"
+        theme = cls.root / "Demo-Theme"
+        (theme / "scalable" / "places").mkdir(parents=True)
+        (theme / "scalable" / "mimetypes").mkdir(parents=True)
+        (theme / "scalable" / "apps").mkdir(parents=True)
+        (theme / "index.theme").write_text(
+            "[Icon Theme]\nName=Demo Theme\nDirectories=scalable/places,scalable/mimetypes\n",
+            encoding="utf-8",
+        )
+        (theme / "scalable" / "places" / "folder.svg").write_text(RED_SVG, encoding="utf-8")
+        (theme / "scalable" / "places" / "user-home.svg").write_text(BLUE_SVG, encoding="utf-8")
+        (theme / "scalable" / "mimetypes" / "image-x-generic.svg").write_text(BLUE_SVG, encoding="utf-8")
+        # An app icon with the same stem as a file type must not win.
+        (theme / "scalable" / "apps" / "text-x-generic.svg").write_text(RED_SVG, encoding="utf-8")
+        (theme / "scalable" / "mimetypes" / "text-x-generic.svg").write_text(BLUE_SVG, encoding="utf-8")
+        cls.theme = theme
+        cls.core = NookCoreApp(base_dir_override=cls.tmp / "state", load_plugins=False)
+
+    def tearDown(self) -> None:
+        icons.configure_theme(None, name=icons.BUILTIN_PACK)
+
+    def test_nested_theme_is_discovered(self) -> None:
+        self.assertIn("Demo-Theme", icons.list_icon_packs(self.root))
+
+    def test_display_name_comes_from_index_theme(self) -> None:
+        self.assertEqual(icons.pack_display_name(self.theme), "Demo Theme")
+
+    def test_scalable_folder_icon_is_used(self) -> None:
+        icons.configure_theme(self.root, name="Demo-Theme")
+        colour = _center_color(icons.category_icon("folder"))
+        self.assertGreater(colour.red(), 200)
+
+    def test_mimetypes_beat_app_icons_with_the_same_name(self) -> None:
+        icons.configure_theme(self.root, name="Demo-Theme")
+        colour = _center_color(icons.category_icon("text"))
+        self.assertGreater(colour.blue(), 200, "mimetypes/text-x-generic must win over apps/text-x-generic")
+
+    def test_named_icon_reads_freedesktop_names(self) -> None:
+        icons.configure_theme(self.root, name="Demo-Theme")
+        icon = icons.named_icon("user-home")
+        self.assertIsNotNone(icon)
+        self.assertGreater(_center_color(icon).blue(), 200)
+
+    def test_shipped_pack_loads(self) -> None:
+        icons.configure_theme(None, name="MonoSlate-Dark")
+        self.assertTrue(icons.active_pack()["enabled"])
+        self.assertFalse(icons.category_icon("folder").isNull())
