@@ -1690,6 +1690,84 @@ class MainWindow(QMainWindow):
         dlg = ConversionDialog(self._core, initial_sources=initial_paths, parent=self)
         dlg.exec()
 
+    def quick_convert(self, entries: list[FileEntry], target_format: str) -> None:
+        """Right-click Convert to: convert immediately with sensible defaults."""
+        paths = [e.path for e in entries if not e.is_dir]
+        if not paths:
+            return
+        label = self._core.conversions.QUICK_FORMAT_LABELS.get(target_format, target_format.upper())
+        planned: list[tuple[Path, object]] = []
+        for src in paths:
+            dest = self._core.conversions.quick_target_path(src, target_format)
+            policy = "rename"
+            if dest.exists():
+                dlg_action = self._ask_conflict_now(src, dest)
+                if dlg_action == ConflictAction.CANCEL:
+                    return
+                if dlg_action == ConflictAction.SKIP:
+                    continue
+                policy = "overwrite" if dlg_action == ConflictAction.REPLACE else "rename"
+            planned.append((src, self._core.conversions.quick_options(src, target_format, collision_policy=policy)))
+        if not planned:
+            self.toast.show_message(f"Nothing converted: every target already existed", "warning")
+            return
+
+        produced: list[Path] = []
+        failures: list[str] = []
+
+        def _done(rec, res) -> None:
+            outputs = list(getattr(res, "outputs", []) or [])
+            if rec.status.value == "completed" and outputs:
+                produced.extend(outputs)
+            elif rec.status.value != "completed":
+                failures.append(rec.error or rec.message or "unknown error")
+            if len(produced) + len(failures) < len(planned):
+                return
+            self._schedule_refresh()
+            if failures and not produced:
+                self.toast.show_message(f"Convert failed: {failures[0]}", "error")
+                return
+            first = produced[0] if produced else None
+            extra = f" ({len(produced)} files)" if len(produced) > 1 else ""
+            message = f"Converted {paths[0].name} to {label}{extra}"
+            if failures:
+                message += f"; {len(failures)} failed"
+            self.toast.show_message(
+                message,
+                "warning" if failures else "success",
+                duration_ms=8000,
+                action_label="Show",
+                action=(lambda p=first: self._reveal_converted(p)) if first is not None else None,
+            )
+
+        for src, options in planned:
+            self._core.conversions.submit_conversion(src, options, on_done=_done)
+
+    def _ask_conflict_now(self, src: Path, dest: Path) -> ConflictAction:
+        from nookfm.ui.dialogs.misc import ConflictDialog
+
+        dlg = ConflictDialog(src, dest, self)
+        dlg.exec()
+        return dlg.action
+
+    def _reveal_converted(self, path: Path) -> None:
+        if path is None:
+            return
+        self.navigate_to(path.parent)
+        QTimer.singleShot(250, lambda: self._select_path(path))
+
+    def _select_path(self, path: Path) -> None:
+        model = self.file_area.model
+        for row in range(model.rowCount()):
+            entry = model.entry_at(row)
+            if entry is not None and entry.path == path:
+                view = self.file_area._active_item_view()
+                index = model.index(row, 0)
+                view.setCurrentIndex(index)
+                view.scrollTo(index)
+                self.inspector.inspect_entry(entry)
+                return
+
     def convert_folder_contents(self, folder: Path) -> None:
         files = [p for p in folder.iterdir() if p.is_file()][:200]
         self.open_converter(files)

@@ -158,6 +158,7 @@ def default_config() -> dict[str, Any]:
             "parallel_jobs": 1,  # conservative for i3-M 370
             "temp_dir": "",
             "naming_pattern": "{stem}_converted",
+            "quick_naming_pattern": "{stem}",  # right-click Convert to: same name, new extension
             "collision_policy": "rename",  # "rename", "skip", "overwrite"
             "preserve_metadata": True,
             "preserve_originals": True,

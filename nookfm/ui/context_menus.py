@@ -92,7 +92,8 @@ class ContextMenuBuilder:
         if self._in_git_repo(entry.path):
             menu.addAction("Show Git Changes", lambda: self._h.show_git_diff(entry))
         self._add_archive_submenu(menu, [entry], current_dir)
-        menu.addAction("Convert in ffc...", lambda: self._h.open_converter([entry.path]))
+        self._add_convert_to_submenu(menu, [entry], current_dir)
+        menu.addAction("Conversion Options...", lambda: self._h.open_converter([entry.path]))
         menu.addAction("Compute Hashes (MD5/SHA-1/SHA-256)", lambda: self._h.show_hashes(entry))
 
         menu.addSeparator()
@@ -172,7 +173,8 @@ class ContextMenuBuilder:
         menu.addAction("Delete Permanently...", lambda: self._h.delete_entries(entries))
         menu.addSeparator()
         self._add_archive_submenu(menu, entries, current_dir)
-        menu.addAction("Convert Selected in ffc...", lambda: self._h.open_converter([e.path for e in entries]))
+        self._add_convert_to_submenu(menu, entries, current_dir)
+        menu.addAction("Conversion Options...", lambda: self._h.open_converter([e.path for e in entries]))
         menu.addAction("Copy Paths", lambda: self._h.copy_path_text(entries, full=True))
         self._add_custom_actions_menu(menu, entries, current_dir)
         self._append_plugin_actions(menu, entries, current_dir, "folder" if all_folders else "file")
@@ -229,6 +231,21 @@ class ContextMenuBuilder:
         from nookfm.git.status import find_repo_root
 
         return find_repo_root(path) is not None
+
+    def _add_convert_to_submenu(self, menu: QMenu, entries: list[FileEntry], current_dir: Path) -> None:
+        """One click, one format, done: only the formats this file can become."""
+        if not entries:
+            return
+        per_entry = [self._core.conversions.related_targets(e.path) for e in entries if not e.is_dir]
+        if not per_entry:
+            return
+        common = [t for t in per_entry[0] if all(t in other for other in per_entry[1:])]
+        if not common:
+            return
+        sub = menu.addMenu(f"Convert to ({len(entries)} file(s))" if len(entries) > 1 else "Convert to")
+        for fmt in common:
+            label = self._core.conversions.QUICK_FORMAT_LABELS.get(fmt, fmt.upper())
+            sub.addAction(f"{label}  (.{fmt})", lambda f=fmt: self._h.quick_convert(entries, f))
 
     def _add_custom_actions_menu(self, menu: QMenu, entries: list[FileEntry], current_dir: Path) -> None:
         """Thunar-style user commands, filtered to the selection's extensions."""

@@ -86,20 +86,45 @@ class NiceToast(QFrame):
         layout.setContentsMargins(10, 6, 10, 6)
         self._label = QLabel("")
         self._label.setWordWrap(True)
+        self._action_btn = QPushButton("")
+        self._action_btn.setObjectName("GhostButton")
+        self._action_btn.hide()
+        self._action_btn.clicked.connect(self._run_action)
         self._close_btn = QPushButton("Dismiss")
         self._close_btn.setObjectName("GhostButton")
         self._close_btn.clicked.connect(self.hide)
         layout.addWidget(self._label, 1)
+        layout.addWidget(self._action_btn)
         layout.addWidget(self._close_btn)
+        self._action = None
 
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.timeout.connect(self.hide)
 
-    def show_message(self, text: str, level: str = "info", duration_ms: int = 4200) -> None:
+    def show_message(
+        self,
+        text: str,
+        level: str = "info",
+        duration_ms: int = 4200,
+        action_label: str = "",
+        action=None,
+    ) -> None:
         prefix = {"error": "Error: ", "warning": "Notice: ", "success": "Done: "}.get(level, "")
         self._label.setText(f"{prefix}{text}")
+        self._action = action
+        if action_label and action is not None:
+            self._action_btn.setText(action_label)
+            self._action_btn.show()
+        else:
+            self._action_btn.hide()
         self.show()
         self.raise_()
         if duration_ms > 0:
             self._timer.start(duration_ms)
+
+    def _run_action(self) -> None:
+        action = self._action
+        self.hide()
+        if callable(action):
+            action()
