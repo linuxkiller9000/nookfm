@@ -709,6 +709,15 @@ class FileAreaWidget(QWidget):
         self._stack.addWidget(self._detail_view)
         self._stack.addWidget(self._compact_view)
         self._stack.addWidget(self._gallery_page)
+        from nookfm.ui.media_gallery import MediaGalleryView
+
+        self._media_view = MediaGalleryView(self._core)
+        self._media_view.selection_changed.connect(self._on_model_selection_changed)
+        self._media_view.entry_activated.connect(self.entry_activated.emit)
+        self._media_view.context_requested.connect(self.context_menu_requested.emit)
+        self._media_view.empty_context_requested.connect(self._emit_empty_context)
+        self.model.modelReset.connect(lambda: self._media_view.set_entries(self.model.entries()))
+        self._stack.addWidget(self._media_view)
         self._stack.addWidget(self._column_scroll)
         self._stack.addWidget(self._tree_nav)
         self._stack.addWidget(self._empty_state)
@@ -1131,6 +1140,7 @@ class FileAreaWidget(QWidget):
         self._grid_view.setIconSize(QSize(icon_sz, icon_sz))
         self._grid_view.setSpacing(spacing)
         self._gallery_strip.setIconSize(QSize(64, 64))
+        self._media_view.apply_settings()
         list_icon_px = int(self._core.config.get("files.list_icon_size", 32) or 20)
         list_icon_px = max(16, min(48, list_icon_px))
         self._list_icon_px = list_icon_px
@@ -1161,6 +1171,7 @@ class FileAreaWidget(QWidget):
             "detailed": self._detail_view,
             "compact": self._compact_view,
             "gallery": self._gallery_page,
+            "media": self._media_view,
             "column": self._column_scroll,
             "tree": self._tree_nav,
         }
@@ -1211,6 +1222,7 @@ class FileAreaWidget(QWidget):
                 "detailed": self._detail_view,
                 "compact": self._compact_view,
                 "gallery": self._gallery_page,
+                "media": self._media_view,
             }.get(self._view_mode, self._detail_view)
             self._stack.setCurrentWidget(target)
 
@@ -1250,6 +1262,8 @@ class FileAreaWidget(QWidget):
             return out
         if w is self._column_scroll:
             return list(getattr(self, "_column_selected", []))
+        if w is self._media_view:
+            return self._media_view.selected_entries()
         view = self._active_item_view()
         if view is None or view.selectionModel() is None:
             return []
@@ -1258,6 +1272,9 @@ class FileAreaWidget(QWidget):
         return [e for e in entries if e is not None]
 
     def select_all(self) -> None:
+        if self._stack.currentWidget() is self._media_view:
+            self._media_view.select_all()
+            return
         view = self._active_item_view()
         if view is not None:
             view.selectAll()

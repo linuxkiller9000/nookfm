@@ -334,7 +334,7 @@ def build_files_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     cb_hidden.toggled.connect(lambda v: core.config.set("files.show_hidden", v))
 
     combo_view = QComboBox()
-    combo_view.addItems(["grid", "detailed", "compact", "gallery", "column", "tree"])
+    combo_view.addItems(["grid", "detailed", "compact", "gallery", "media", "column", "tree"])
     combo_view.setCurrentText(str(core.config.get("files.default_view", "grid")))
     combo_view.currentTextChanged.connect(lambda v: core.config.set("files.default_view", v))
 

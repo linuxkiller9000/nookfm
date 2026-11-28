@@ -209,6 +209,7 @@ class ContextMenuBuilder:
             ("detailed", "Detailed List"),
             ("compact", "Compact List"),
             ("gallery", "Gallery"),
+            ("media", "Media (photos and videos)"),
             ("column", "Column Browser"),
             ("tree", "Tree View"),
         ):

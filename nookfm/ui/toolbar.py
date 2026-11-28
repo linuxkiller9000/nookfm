@@ -291,6 +291,7 @@ class NookToolbar(QFrame):
             ("detailed", glyph("list", "List"), "Detailed List"),
             ("compact", glyph("menu", "Compact"), "Compact List"),
             ("gallery", glyph("image", "Gallery"), "Gallery View"),
+            ("media", glyph("image", "Media"), "Media View: justified photos and video cards"),
             ("column", glyph("columns", "Columns"), "Column View"),
             ("tree", glyph("tree", "Tree"), "Tree View"),
         ]
@@ -415,6 +416,7 @@ class NookToolbar(QFrame):
             self.btn_hotkeys,
             self.btn_settings,
             self._view_buttons["gallery"],
+            self._view_buttons["media"],
             self._view_buttons["column"],
             self._view_buttons["tree"],
         ]
@@ -456,6 +458,7 @@ class NookToolbar(QFrame):
         menu.addSeparator()
         for mode_id, label in (
             ("gallery", "Gallery view"),
+            ("media", "Media view"),
             ("column", "Column view"),
             ("tree", "Tree view"),
         ):
