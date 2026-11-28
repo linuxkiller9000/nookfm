@@ -34,6 +34,14 @@ This file is updated as each feature lands, so it is incomplete until the queue 
 - [ ] Move a tagged file to another folder with NookFM, then open its Tags. Expected: the tag survives the move (it is stored in the file's own metadata; on a filesystem without metadata support it is remembered by path instead).
 - [ ] Settings > Files > turn off "Tags and stars". Expected: the Tags column empties and the sidebar Tags section disappears.
 
+## Open With
+
+- [ ] Right-click a file > Open With > Choose Application. Expected: a proper dialog, not a plain list: file name and type at the top, a search box, programs with their real icons, the ones that handle this type marked "recommended" and first, and the current default marked "default".
+- [ ] Type part of a program name in the search box. Expected: the list narrows as you type and Enter opens with the top match.
+- [ ] Tick "Remember this choice for files of this type", pick a program, then open another file of the same type. Expected: it opens in that program without asking again.
+- [ ] Use "Set as default for this type". Expected: a toast confirms, and the next file of that type opens there by itself (this uses gio; when gio is missing it says so instead of failing silently).
+- [ ] Open With on a file whose type has no program. Expected: the dialog opens instead of an error, and the choice is remembered.
+
 ## Group by
 
 - [ ] Right-click empty space > Group By > Type, in the detailed list. Expected: bold section headers (Folders, Images, Videos, Audio, Documents, Archives, Code, Other) with the files under each, and each header spans the whole row.

@@ -1245,6 +1245,10 @@ class MainWindow(QMainWindow):
             self.toast.show_message(f"{path.name} is no longer there", "warning")
             return
         if action == "open":
+            remembered = self._remembered_app_for(self._core.mime.detect_mime(path))
+            if remembered is not None:
+                self._core.mime.launch_app(remembered, [path])
+                return
             if not self._core.mime.open_file(path):
                 self.choose_open_with_paths([path])
             return
@@ -1344,15 +1348,106 @@ class MainWindow(QMainWindow):
             self.toast.show_message("No application found for this file", "warning")
 
     def choose_open_with(self, entries: list[FileEntry]) -> None:
+        from nookfm.ui.dialogs.open_with import OpenWithDialog
+
+        if not entries:
+            return
         apps = self._core.mime.list_applications()
         if not apps:
             self.toast.show_message("No .desktop applications discovered", "warning")
             return
-        names = [f"{a.name} ({a.desktop_id})" for a in apps]
-        choice, ok = QInputDialog.getItem(self, "Open With", "Select application:", names, 0, False)
-        if ok and choice:
-            idx = names.index(choice)
-            self._core.mime.launch_app(apps[idx], [e.path for e in entries])
+        mime = str(getattr(entries[0], "mime_type", "") or "")
+        targets = [e.path for e in entries]
+        remembered = self._remembered_app_for(mime)
+        default_app = remembered or self._system_default_for(mime)
+        recommended = self._core.mime.apps_for_mime(mime) if mime else []
+        usable = [a for a in apps if a in recommended or self._takes_files(a)]
+        ordered = recommended + [a for a in usable if a not in recommended]
+        dialog = OpenWithDialog(
+            self,
+            ordered,
+            mime=mime,
+            default_id=getattr(default_app, "desktop_id", "") if default_app else "",
+            targets=targets,
+            remember=bool(self._core.config.get("files.remember_open_with", False)),
+        )
+        if dialog.exec() != OpenWithDialog.DialogCode.Accepted or dialog.chosen is None:
+            return
+        chosen = dialog.chosen
+        self._core.mime.launch_app(chosen, targets)
+        if dialog.remember_for_type or dialog.set_as_default:
+            self._store_open_with(mime, chosen.desktop_id)
+        if dialog.set_as_default:
+            self._register_default(mime, chosen.desktop_id)
+
+    @staticmethod
+    def _takes_files(app) -> bool:
+        """True for programs that can open a file: they declare a type or a %f/%u placeholder."""
+        if getattr(app, "mime_types", ()):
+            return True
+        cmd = str(getattr(app, "exec_cmd", "") or "")
+        return any(token in cmd for token in ("%f", "%F", "%u", "%U"))
+
+    def _remembered_app_for(self, mime: str):
+        if not mime:
+            return None
+        mapping = self._core.config.get("files.open_with", {}) or {}
+        desktop_id = mapping.get(mime) if isinstance(mapping, dict) else None
+        if not desktop_id:
+            return None
+        for app in self._core.mime.list_applications():
+            if app.desktop_id == desktop_id:
+                return app
+        return None
+
+    def _store_open_with(self, mime: str, desktop_id: str) -> None:
+        if not mime:
+            return
+        mapping = dict(self._core.config.get("files.open_with", {}) or {})
+        mapping[mime] = desktop_id
+        self._core.config.set("files.open_with", mapping)
+
+    def _system_default_for(self, mime: str):
+        """The desktop's current default program for a type, when gio can say."""
+        if not mime:
+            return None
+        import shutil as _shutil
+        import subprocess as _sp
+
+        gio = _shutil.which("gio")
+        if not gio:
+            return None
+        try:
+            out = _sp.run([gio, "mime", mime], capture_output=True, text=True, timeout=5).stdout
+        except (OSError, _sp.SubprocessError):
+            return None
+        desktop_id = ""
+        for line in out.splitlines():
+            if line.strip().lower().startswith("default application"):
+                desktop_id = line.split(":", 1)[1].strip()
+                break
+        if not desktop_id:
+            return None
+        for app in self._core.mime.list_applications():
+            if app.desktop_id == desktop_id:
+                return app
+        return None
+
+    def _register_default(self, mime: str, desktop_id: str) -> None:
+        if not mime or not desktop_id:
+            return
+        import shutil as _shutil
+        import subprocess as _sp
+
+        gio = _shutil.which("gio")
+        if not gio:
+            self.toast.show_message("gio is not available, so the system default was not changed", "warning")
+            return
+        try:
+            _sp.run([gio, "mime", mime, desktop_id], capture_output=True, text=True, timeout=5)
+            self.toast.show_message(f"Default for {mime} set to {desktop_id}", "success")
+        except (OSError, _sp.SubprocessError):
+            self.toast.show_message("Could not register the default application", "warning")
 
     def open_terminal(self, directory: Path) -> None:
         pref = str(self._core.config.get("general.preferred_terminal", "auto"))
