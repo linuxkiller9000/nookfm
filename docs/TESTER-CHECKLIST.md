@@ -82,6 +82,18 @@ This file is updated as each feature lands, so it is incomplete until the queue 
 - [ ] Search inside Settings for "thumbnail". Expected: it jumps to the matching page and highlights the setting.
 - [ ] Change a setting, press Reset on that page. Expected: it returns to the default and the change is applied live.
 
+## Custom actions
+
+- [ ] Right-click a file > Custom Actions > Edit Custom Actions. Expected: a list of actions on the left and a form on the right, with the first action already selected and its settings filled in.
+- [ ] Add an action named "Edit in GIMP" with command `gimp %F`, file types `png, jpg`, applies to Files only, allow more than one. Save, then right-click a PNG. Expected: "Edit in GIMP" appears in Custom Actions and runs GIMP on the selection.
+- [ ] Right-click a folder. Expected: that action does not appear, because it is set to files only.
+- [ ] Add an action with "Run in a terminal window" ticked. Expected: it opens in your terminal (xterm, kitty, alacritty, foot, konsole or xfce4-terminal, whichever is installed); the terminal chosen in Settings > Behavior is used first.
+- [ ] Add an action with "Ask before running" ticked. Expected: a confirmation names the action and the files before anything runs, and Cancel does nothing.
+- [ ] Put `%d` in a command (for example `code %d`). Expected: it opens the folder you are currently browsing.
+- [ ] Use "Test with selection". Expected: it runs against whatever is selected in the window, and says so when nothing is selected.
+- [ ] Use Up and Down to reorder, Duplicate to copy one, Remove to delete. Save, reopen the editor. Expected: the order and the actions are exactly as you left them.
+- [ ] Leave an action with no command and save. Expected: it is dropped instead of sitting in the menu doing nothing.
+
 ## Known gaps at this stage
 
-Group-by, the Open With redesign, sidebar customization, the custom actions editor, link and repo cards, the music bar, the shortcuts manager, the command palette, the bulk toolkit, the terminal panel, the media player upgrade, the Git manager, document conversion, network browsing and packaging are still to come. The keyboard shortcuts manager, the Git manager, link-file previews, the upgraded media player, Open With redesign, sidebar customization, the music bar, the bulk toolkit, document conversion and the UX polish pass are not built yet. They get their own checklist lines as they land.
+Group-by, the Open With redesign, sidebar customization, link and repo cards, the music bar, the shortcuts manager, the command palette, the bulk toolkit, the terminal panel, the media player upgrade, the Git manager, document conversion, network browsing and packaging are still to come. The keyboard shortcuts manager, the Git manager, link-file previews, the upgraded media player, Open With redesign, sidebar customization, the music bar, the bulk toolkit, document conversion and the UX polish pass are not built yet. They get their own checklist lines as they land.

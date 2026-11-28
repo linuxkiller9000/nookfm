@@ -1693,28 +1693,30 @@ class MainWindow(QMainWindow):
     def run_custom_action(self, action, entries: list[FileEntry]) -> None:
         from nookfm.core.custom_actions import run_action
 
+        if getattr(action, "confirm", False):
+            from PySide6.QtWidgets import QMessageBox
+
+            names = ", ".join(e.name for e in entries[:3])
+            more = f" and {len(entries) - 3} more" if len(entries) > 3 else ""
+            answer = QMessageBox.question(self, action.name, f"Run '{action.command}' on {names}{more}?")
+            if answer != QMessageBox.StandardButton.Yes:
+                return
         try:
-            run_action(action, [e.path for e in entries], self.current_dir())
+            pref = str(self._core.config.get("general.preferred_terminal", "auto"))
+            run_action(action, [e.path for e in entries], self.current_dir(), preferred_terminal=pref)
+            self.toast.show_message(f"Ran {action.name}", "info")
         except Exception as exc:  # missing binary, bad quoting, permissions
             self.toast.show_message(f"Custom action failed: {exc}", "error")
 
-    def add_custom_action(self) -> None:
-        from nookfm.core.custom_actions import CustomAction, load_actions, save_actions
+    def edit_custom_actions(self) -> None:
+        from nookfm.ui.dialogs.custom_actions_editor import CustomActionsEditor
 
-        name, ok = QInputDialog.getText(self, "Add Custom Action", "Name:")
-        if not ok or not name.strip():
-            return
-        command, ok = QInputDialog.getText(
-            self,
-            "Add Custom Action",
-            "Command (%f = selected file, %F = all selected, %d = folder):",
-        )
-        if not ok or not command.strip():
-            return
-        actions = load_actions(self._core.config)
-        actions.append(CustomAction(name=name.strip(), command=command.strip()))
-        save_actions(self._core.config, actions)
-        self.toast.show_message(f"Added custom action: {name.strip()}", "info")
+        dialog = CustomActionsEditor(self._core, self)
+        if dialog.exec() == CustomActionsEditor.DialogCode.Accepted:
+            self.toast.show_message(f"{len(dialog.actions())} custom action(s) saved", "success")
+
+    def add_custom_action(self) -> None:
+        self.edit_custom_actions()
 
     def copy_paths(self, paths: list[Path]) -> None:
         if paths:

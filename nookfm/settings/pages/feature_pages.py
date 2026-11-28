@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -11,6 +12,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QListWidget,
+    QListWidgetItem,
     QPushButton,
     QSpinBox,
     QVBoxLayout,
@@ -457,3 +459,54 @@ def build_git_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     lay.addWidget(note)
     lay.addStretch(1)
     return page
+
+def build_custom_actions_page(core: NookCoreApp, parent: QWidget) -> QWidget:
+    """A page that opens the full custom actions editor and shows what exists."""
+    from nookfm.core.custom_actions import load_actions
+    from nookfm.ui.dialogs.custom_actions_editor import CustomActionsEditor
+
+    page = QWidget(parent)
+    lay = QVBoxLayout(page)
+    intro = QLabel(
+        "Custom actions appear in the right-click menu. Use %f for one file, %F for all selected, "
+        "%u / %U for file:// URIs, %d for the current folder, %D for the selected folders."
+    )
+    intro.setObjectName("MutedLabel")
+    intro.setWordWrap(True)
+    lay.addWidget(intro)
+
+    listing = QListWidget()
+    listing.setObjectName("CustomActionsPageList")
+    lay.addWidget(listing, 1)
+
+    def refresh() -> None:
+        listing.clear()
+        actions = load_actions(core.config)
+        if not actions:
+            item = QListWidgetItem("No custom actions yet")
+            item.setFlags(Qt.ItemFlag.NoItemFlags)
+            listing.addItem(item)
+            return
+        for action in actions:
+            types = ", ".join(action.extensions) or "any type"
+            item = QListWidgetItem(f"{action.name}   ·   {types}")
+            item.setToolTip(action.command)
+            listing.addItem(item)
+
+    row = QHBoxLayout()
+    btn_edit = QPushButton("Edit custom actions...")
+    btn_edit.clicked.connect(lambda: _open_editor(core, parent, refresh))
+    row.addWidget(btn_edit)
+    row.addStretch(1)
+    lay.addLayout(row)
+    refresh()
+    return page
+
+
+def _open_editor(core: NookCoreApp, parent: QWidget, on_done) -> None:
+    from nookfm.ui.dialogs.custom_actions_editor import CustomActionsEditor
+
+    dialog = CustomActionsEditor(core, parent)
+    if dialog.exec() == CustomActionsEditor.DialogCode.Accepted:
+        on_done()
+

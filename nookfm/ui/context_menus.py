@@ -296,13 +296,14 @@ class ContextMenuBuilder:
 
     def _add_custom_actions_menu(self, menu: QMenu, entries: list[FileEntry], current_dir: Path) -> None:
         """Thunar-style user commands, filtered to the selection's extensions."""
-        actions = [a for a in load_actions(self._core.config) if all(a.matches(e.path) for e in entries)]
+        paths = [e.path for e in entries]
+        actions = [a for a in load_actions(self._core.config) if a.matches_selection(paths)]
         sub = menu.addMenu("Custom Actions")
         for action in actions:
             sub.addAction(action.name, lambda a=action: self._h.run_custom_action(a, entries))
         if actions:
             sub.addSeparator()
-        sub.addAction("Add Custom Action...", lambda: self._h.add_custom_action())
+        sub.addAction("Edit Custom Actions...", lambda: self._h.edit_custom_actions())
 
     def _add_archive_submenu(self, menu: QMenu, entries: list[FileEntry], current_dir: Path) -> None:
         if len(entries) == 1 and detect_archive_format(entries[0].path):

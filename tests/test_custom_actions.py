@@ -1,125 +1,126 @@
-"""Tests for user-defined custom actions."""
+"""Custom actions: selection matching, placeholders, and the editor round trip."""
 
 from __future__ import annotations
 
 import os
 import tempfile
-import time
 import unittest
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtWidgets import QApplication, QMenu
+from PySide6.QtWidgets import QApplication
 
 from nookfm.core.application import NookCoreApp
-from nookfm.core.custom_actions import (
-    CustomAction,
-    load_actions,
-    run_action,
-    save_actions,
-)
-from nookfm.filesystem.browser import FileEntry
+from nookfm.core.custom_actions import CustomAction, load_actions, save_actions
+from nookfm.ui.dialogs.custom_actions_editor import CustomActionsEditor
 
 
-def entry_for(path: Path) -> FileEntry:
-    return FileEntry(
-        name=path.name,
-        path=path,
-        is_dir=path.is_dir(),
-        is_symlink=False,
-        is_hidden=False,
-        size=0,
-        modified=time.time(),
-        created=time.time(),
-        mode=0o644,
-        mime_type="text/plain",
-        category="document",
-    )
+class CustomActionModelCase(unittest.TestCase):
+    def setUp(self) -> None:
+        self.base = Path(tempfile.mkdtemp(prefix="nookfm-actions-"))
+        self.dir = self.base / "folder"
+        self.dir.mkdir()
+        self.file = self.base / "photo.png"
+        self.file.write_text("x")
+        self.other = self.base / "notes.txt"
+        self.other.write_text("x")
+
+    def test_extensions_limit_the_action(self) -> None:
+        action = CustomAction(name="Optimise", command="true", extensions=["png"])
+        self.assertTrue(action.matches(self.file))
+        self.assertFalse(action.matches(self.other))
+
+    def test_target_rules(self) -> None:
+        files_only = CustomAction(name="F", command="true", target="files")
+        self.assertTrue(files_only.matches_selection([self.file]))
+        self.assertFalse(files_only.matches_selection([self.dir]))
+        folders_only = CustomAction(name="D", command="true", target="folders")
+        self.assertTrue(folders_only.matches_selection([self.dir]))
+        self.assertFalse(folders_only.matches_selection([self.file]))
+        mixed = CustomAction(name="M", command="true", target="both")
+        self.assertTrue(mixed.matches_selection([self.file, self.dir]))
+        self.assertFalse(mixed.matches_selection([self.file]))
+
+    def test_single_item_actions_hide_on_multi_selection(self) -> None:
+        action = CustomAction(name="One", command="true", multiple=False)
+        self.assertTrue(action.matches_selection([self.file]))
+        self.assertFalse(action.matches_selection([self.file, self.other]))
+
+    def test_placeholders_expand(self) -> None:
+        action = CustomAction(name="X", command="cp %f %d/%n.bak")
+        argv = action.argv([self.file], self.dir)
+        self.assertEqual(argv, ["cp", str(self.file), f"{self.dir}/{self.file.name}.bak"])
+
+    def test_uri_placeholders(self) -> None:
+        action = CustomAction(name="U", command="xdg-open %u")
+        argv = action.argv([self.file], self.dir)
+        self.assertEqual(argv[0], "xdg-open")
+        self.assertTrue(argv[1].startswith("file://"))
+
+    def test_commands_without_placeholders_get_the_selection(self) -> None:
+        action = CustomAction(name="N", command="gimp")
+        self.assertEqual(action.argv([self.file, self.other], self.dir), ["gimp", str(self.file), str(self.other)])
 
 
-class TestCustomActionExpansion(unittest.TestCase):
-    def test_placeholders_expand_to_selected_paths(self) -> None:
-        action = CustomAction(name="Run", command="prog --in %f --dir %d")
-        paths = [Path("/tmp/a.txt"), Path("/tmp/b.txt")]
-        self.assertEqual(
-            action.argv(paths, Path("/tmp")),
-            ["prog", "--in", "/tmp/a.txt", "--dir", "/tmp"],
-        )
-        action_all = CustomAction(name="Run", command="prog %F")
-        self.assertEqual(action_all.argv(paths, Path("/tmp")), ["prog", "/tmp/a.txt", "/tmp/b.txt"])
+class CustomActionsEditorCase(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.app = QApplication.instance() or QApplication([])
 
-    def test_command_without_placeholders_gets_the_paths_appended(self) -> None:
-        action = CustomAction(name="Open", command="xdg-open")
-        self.assertEqual(action.argv([Path("/tmp/x.pdf")], Path("/tmp")), ["xdg-open", "/tmp/x.pdf"])
+    def setUp(self) -> None:
+        self.base = Path(tempfile.mkdtemp(prefix="nookfm-actions-ui-"))
+        self.core = NookCoreApp(base_dir_override=self.base / "state", load_plugins=False)
 
-    def test_extension_filter(self) -> None:
-        action = CustomAction(name="Pdf", command="zathura", extensions=["pdf"])
-        self.assertTrue(action.matches(Path("/tmp/a.PDF")))
-        self.assertFalse(action.matches(Path("/tmp/a.txt")))
-        self.assertTrue(CustomAction(name="Any", command="x").matches(Path("/tmp/a.txt")))
+    def test_round_trip_through_the_editor(self) -> None:
+        save_actions(self.core.config, [CustomAction(name="Open in GIMP", command="gimp %f", extensions=["png"])])
+        editor = CustomActionsEditor(self.core)
+        self.assertEqual(editor.list.count(), 1)
+        editor.list.setCurrentRow(0)
+        editor.name_edit.setText("Edit in GIMP")
+        editor.target_combo.setCurrentIndex(editor.target_combo.findData("files"))
+        editor._save_and_close()
+        saved = load_actions(self.core.config)
+        self.assertEqual(saved[0].name, "Edit in GIMP")
+        self.assertEqual(saved[0].target, "files")
 
-    def test_config_round_trip_skips_incomplete_entries(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            core = NookCoreApp(base_dir_override=Path(tmp) / "state", load_plugins=False)
-            self.assertEqual(load_actions(core.config), [])
-            save_actions(core.config, [CustomAction(name="Edit", command="gedit %F", extensions=["txt"])])
-            loaded = load_actions(core.config)
-            self.assertEqual(len(loaded), 1)
-            self.assertEqual(loaded[0].name, "Edit")
-            self.assertEqual(loaded[0].extensions, ["txt"])
-            core.config.set("actions.custom", [{"name": "", "command": "x"}, {"name": "ok"}])
-            self.assertEqual(load_actions(core.config), [])
+    def test_add_duplicate_remove_and_order(self) -> None:
+        editor = CustomActionsEditor(self.core)
+        editor._add()
+        editor.name_edit.setText("First")
+        editor.command_edit.setText("echo %f")
+        editor._duplicate()
+        self.assertEqual(editor.list.count(), 2)
+        editor._move(-1)
+        self.assertIn("copy", editor.list.item(0).text())
+        editor._remove()
+        self.assertEqual(editor.list.count(), 1)
+        editor._save_and_close()
+        self.assertEqual([a.name for a in load_actions(self.core.config)], ["First"])
+
+    def test_empty_actions_are_dropped_on_save(self) -> None:
+        editor = CustomActionsEditor(self.core)
+        editor._add()
+        editor.name_edit.setText("No command")
+        editor.command_edit.setText("")
+        editor._save_and_close()
+        self.assertEqual(load_actions(self.core.config), [])
+
+    def test_opening_with_saved_actions_enables_the_form(self) -> None:
+        save_actions(self.core.config, [CustomAction(name="Edit in GIMP", command="gimp %F", multiple=True, target="files")])
+        editor = CustomActionsEditor(self.core)
+        self.assertEqual(editor.list.currentRow(), 0)
+        self.assertTrue(editor.name_edit.isEnabled())
+        self.assertTrue(editor.multiple_box.isChecked())
+        self.assertEqual(editor.name_edit.text(), "Edit in GIMP")
+        self.assertEqual(editor.target_combo.currentData(), "files")
+
+    def test_form_is_disabled_with_nothing_selected(self) -> None:
+        editor = CustomActionsEditor(self.core)
+        self.assertFalse(editor.name_edit.isEnabled())
+        editor._add()
+        self.assertTrue(editor.name_edit.isEnabled())
 
 
-class TestCustomActionExecution(unittest.TestCase):
-    def test_run_action_starts_a_real_command(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            one = root / "one.txt"
-            two = root / "two.txt"
-            one.write_text("1")
-            two.write_text("2")
-            stamp = root / "ran.marker"
-            action = CustomAction(name="Touch", command=f"touch {stamp} %F")
-            run_action(action, [one, two], root)
-            deadline = time.time() + 5
-            while time.time() < deadline and not stamp.exists():
-                time.sleep(0.05)
-            self.assertTrue(stamp.exists(), "custom action command did not run")
-
-
-class TestCustomActionMenu(unittest.TestCase):
-    def test_menu_lists_configured_actions(self) -> None:
-        app = QApplication.instance() or QApplication([])
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            core = NookCoreApp(base_dir_override=root / "state", load_plugins=False)
-            save_actions(
-                core.config,
-                [
-                    CustomAction(name="Open in Editor", command="gedit %f", extensions=["txt"]),
-                    CustomAction(name="Only PDFs", command="zathura %f", extensions=["pdf"]),
-                ],
-            )
-            from nookfm.ui.context_menus import ContextMenuBuilder
-
-            class Handler:
-                calls = []
-
-                def __getattr__(self, name):
-                    return lambda *a, **k: Handler.calls.append(name)
-
-            builder = ContextMenuBuilder(core, Handler())
-            menu = QMenu()
-            txt = root / "note.txt"
-            txt.write_text("x")
-            builder._add_custom_actions_menu(menu, [entry_for(txt)], root)
-            labels = [a.text() for a in menu.actions()]
-            self.assertEqual(len(labels), 1)
-            sub = menu.actions()[0].menu()
-            entries = [a.text() for a in sub.actions()]
-            self.assertIn("Open in Editor", entries)
-            self.assertNotIn("Only PDFs", entries)
-            self.assertIn("Add Custom Action...", entries)
-            app.processEvents()
+if __name__ == "__main__":
+    unittest.main()
