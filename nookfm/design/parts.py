@@ -372,6 +372,18 @@ def atlas_qss(part: str, dark: bool = False) -> str:
         QStatusBar {{ background: {colors['window']}; border-top: 1px solid {colors['hairline']};
             color: {colors['secondary']}; font-size: {m['secondary_pt']}pt; }}
         QStatusBar::item {{ border: none; }}
+        QFrame#StatusBar {{ background: {colors['window']}; border: none;
+            border-top: 1px solid {colors['hairline']}; min-height: 24px; }}
+        QFrame#StatusBar QLabel {{ background: transparent; color: {colors['secondary']};
+            font-size: {m['secondary_pt']}pt; }}
+        QFrame#StatusBar QLabel#SecondaryLabel {{ color: {colors['secondary']}; }}
+        QFrame#StatusBar QToolButton, QFrame#StatusBar QPushButton {{
+            background: transparent; border: none; color: {colors['secondary']};
+            padding: 2px 6px; border-radius: {m['radius'] - 4}px;
+        }}
+        QFrame#StatusBar QToolButton:hover, QFrame#StatusBar QPushButton:hover {{
+            background: {colors['hover']}; color: {colors['text']};
+        }}
         """
     if part == "dialogs":
         return f"""

@@ -249,6 +249,11 @@ This file is updated as each feature lands, so it is incomplete until the queue 
 - [ ] The quick actions (Open, Copy, Cut...) read as quiet text buttons; hovering one fills it gently. Disabled ones fade.
 - [ ] Switch "Right panel" to Classic in Settings > Appearance. Expected: the old boxed panel returns while the rest keeps the new look.
 
+## Atlas look, part 6: status bar
+
+- [ ] Look at the bottom bar. Expected: it sits flat on the window with one hairline above it, item count and selection on the left, free space on the right, all in one quiet grey that stays readable.
+- [ ] Switch "Status bar" to Classic in Settings > Appearance. Expected: the old boxed strip returns.
+
 ## Known gaps at this stage
 
 Still to come: the paru PKGBUILD with a local AUR-style repo. Everything above this line has landed on the branch and gets tested in one pass.

@@ -615,6 +615,20 @@ class MainWindow(QMainWindow):
                     self._zen_hide_timer.start()
         return super().eventFilter(watched, event)
 
+    def _apply_statusbar_look(self) -> None:
+        """The status bar takes its look from the registry like every other part."""
+        from nookfm.design.parts import atlas_qss_for, part_style
+
+        if part_style(self._core.config, "statusbar") == "atlas":
+            self._status_bar.setObjectName("StatusBar")
+            self._status_bar.setStyleSheet(atlas_qss_for(self._core.config, "statusbar"))
+        else:
+            self._status_bar.setObjectName("StatusBarFrame")
+            self._status_bar.setStyleSheet("")
+        style = self._status_bar.style()
+        style.unpolish(self._status_bar)
+        style.polish(self._status_bar)
+
     def _apply_layout_and_chrome(self) -> None:
         spec = resolve_layout(str(self._core.config.get("appearance.layout", "classic")))
         elements = dict(DEFAULT_TOPBAR_ELEMENTS)
@@ -639,6 +653,7 @@ class MainWindow(QMainWindow):
         self._primary_pane.apply_look(self._core.config)
         self._secondary_pane.apply_look(self._core.config)
         self.inspector.apply_look(self._core.config)
+        self._apply_statusbar_look()
         self.toolbar.set_split_active(self._split_enabled)
         self._primary_pane.set_show_breadcrumbs(show_breadcrumbs)
         self._secondary_pane.set_show_breadcrumbs(show_breadcrumbs)
