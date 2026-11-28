@@ -1,0 +1,50 @@
+# NookFM tester checklist (work in progress)
+
+Tick each line on the Dell. Anything that fails, note what you saw; it gets fixed after the full pass.
+This file is updated as each feature lands, so it is incomplete until the queue is done.
+
+## Getting it running
+
+- [ ] Install from the local AUR-style repo with `paru -S nookfm` (steps come with the packaging item). Expected: nookfm starts from the app menu and from a terminal with `nookfm`.
+- [ ] Start it, close it, start it again. Expected: window size, view mode and open tabs come back.
+
+## Searching and filtering
+
+- [ ] Press `Ctrl+F`, type part of a file name that exists somewhere under your home folder. Expected: one box, results as you type, each row showing the place it lives; no separate search window.
+- [ ] Press `Ctrl+Shift+F` in a folder with many files, type `a`. Expected: a filter bar appears above the files and the list narrows instantly with a count like `12 of 340`; `Esc` clears it and the full folder returns.
+- [ ] With the filter bar open, open another folder. Expected: the filter clears (unless "Keep the filter text when moving to another folder" is on in Settings > Files).
+
+## Views
+
+- [ ] Switch between Grid, Detailed, Compact from the toolbar. Expected: each view renders, and view mode buttons show readable labels, not blank squares.
+- [ ] Open a folder of photos and videos, then choose View > Media (or Settings > Files > default view). Expected: folders as chips, photos in full-width rows that keep each photo's real shape, videos as cards with a duration badge and file name.
+- [ ] Hover a photo in Media view. Expected: outline plus the file name and pixel size along the bottom.
+- [ ] Hover a video in Media view for about half a second. Expected: a play mark, then a still frame from inside the clip replaces the thumbnail.
+- [ ] Select a few items in Media view with Ctrl and Shift. Expected: tinted with a check badge; the side panel shows the selection.
+- [ ] Drag a photo from Media view onto a folder in the sidebar. Expected: it copies there.
+- [ ] Turn on "Remember the view mode separately for each folder" in Settings > Files, set one folder to Media and another to List, then move between them. Expected: each folder opens in its own view.
+
+## Playing media
+
+- [ ] Single-click a video. Expected: it plays in place with transport controls that are readable (play/pause, seek, time, volume).
+- [ ] Double-click a video. Expected: the full player opens; the same clip keeps playing position.
+
+## Opening files
+
+- [ ] Double-click a PDF, an image, a video, an archive, a text file and a script. Expected: each opens in the right program; unknown types ask what to open them with and remember the answer.
+- [ ] Right-click a file and use Open With. Expected: a list of programs with real app icons.
+
+## Icons and appearance
+
+- [ ] Settings > Icons: pick the MonoSlate pack. Expected: every file type still has an icon (nothing blank), and the choice sticks after a restart.
+- [ ] Right-click a file > Change icon, pick an image. Expected: that file shows the custom icon in all views.
+- [ ] Right-click an AppImage or a `.desktop` file. Expected: its own program icon is extracted and shown, not a generic one.
+
+## Settings
+
+- [ ] Search inside Settings for "thumbnail". Expected: it jumps to the matching page and highlights the setting.
+- [ ] Change a setting, press Reset on that page. Expected: it returns to the default and the change is applied live.
+
+## Known gaps at this stage
+
+The keyboard shortcuts manager, the Git manager, link-file previews, the upgraded media player, Open With redesign, sidebar customization, the music bar, the bulk toolkit, document conversion and the UX polish pass are not built yet. They get their own checklist lines as they land.
