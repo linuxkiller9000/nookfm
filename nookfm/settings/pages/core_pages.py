@@ -487,6 +487,38 @@ def build_files_page(core: NookCoreApp, parent: QWidget) -> QWidget:
         cb.setChecked(col_id in vis)
         cb.toggled.connect(lambda checked, cid=col_id: _toggle_list_item(core, "files.visible_columns", cid, checked))
         cols_lay.addWidget(cb)
+    term_box = QGroupBox("Embedded Terminal")
+    term_form = QFormLayout(term_box)
+    cb_term = QCheckBox("Allow the terminal panel (Ctrl+`)")
+    cb_term.setChecked(bool(core.config.get("terminal.panel", True)))
+    cb_term.toggled.connect(lambda v: core.config.set("terminal.panel", v))
+
+    cb_term_follow = QCheckBox("Follow the folder you navigate to")
+    cb_term_follow.setChecked(bool(core.config.get("terminal.follow_directory", True)))
+    cb_term_follow.toggled.connect(lambda v: core.config.set("terminal.follow_directory", v))
+
+    ed_term_shell = QLineEdit(str(core.config.get("terminal.shell", "") or ""))
+    ed_term_shell.setPlaceholderText("Empty means $SHELL, then bash, then sh")
+    ed_term_shell.editingFinished.connect(lambda: core.config.set("terminal.shell", ed_term_shell.text().strip()))
+
+    spin_term_size = QSpinBox()
+    spin_term_size.setRange(7, 20)
+    spin_term_size.setValue(int(core.config.get("terminal.font_size", 10)))
+    spin_term_size.valueChanged.connect(lambda v: core.config.set("terminal.font_size", v))
+
+    spin_term_height = QSpinBox()
+    spin_term_height.setRange(120, 600)
+    spin_term_height.setSingleStep(20)
+    spin_term_height.setSuffix(" px")
+    spin_term_height.setValue(int(core.config.get("terminal.height", 220)))
+    spin_term_height.valueChanged.connect(lambda v: core.config.set("terminal.height", v))
+
+    term_form.addRow("", cb_term)
+    term_form.addRow("", cb_term_follow)
+    term_form.addRow("Shell:", ed_term_shell)
+    term_form.addRow("Font size:", spin_term_size)
+    term_form.addRow("Panel height:", spin_term_height)
+
     bar_box = QGroupBox("Music Bar")
     bar_form = QFormLayout(bar_box)
     cb_bar = QCheckBox("Show the persistent music bar")
@@ -519,6 +551,7 @@ def build_files_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     bar_form.addRow("On track end:", combo_repeat)
     bar_form.addRow("", cb_shuffle)
 
+    lay.addWidget(term_box)
     lay.addWidget(bar_box)
     lay.addWidget(cols_box)
     lay.addStretch(1)

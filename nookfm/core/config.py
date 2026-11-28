@@ -53,6 +53,7 @@ DEFAULT_SHORTCUTS: dict[str, str] = {
     "open_settings": "Ctrl+,",
     "shortcut_overlay": "Ctrl+/",
     "command_palette": "Ctrl+K",
+    "toggle_terminal": "Ctrl+`",
 }
 
 
@@ -197,6 +198,14 @@ def default_config() -> dict[str, Any]:
             "use_for_file_types": True,
             "use_custom_icons": True,  # per-path icons set from the context menu
             "custom": {},  # fallback store when gio metadata is unavailable
+        },
+        "terminal": {
+            "panel": True,  # the embedded terminal under the file area
+            "follow_directory": True,  # cd into the folder you navigate to
+            "shell": "",  # empty means $SHELL, then bash, then sh
+            "font_family": "",  # empty means the system monospace font
+            "font_size": 10,
+            "height": 220,
         },
         "batch": {
             "archive_format": "zip",  # preselected format on the Archive tab

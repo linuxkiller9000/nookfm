@@ -46,6 +46,7 @@ from nookfm.ui.dnd import can_drop_onto_directory, resolve_drop_operation
 from nookfm.ui.file_view import FileAreaWidget
 from nookfm.ui.inspector import InspectorSidebar
 from nookfm.ui.music_bar import MusicBar
+from nookfm.ui.terminal_panel import TerminalPanel
 from nookfm.ui.layouts import (
     DEFAULT_TOPBAR_ELEMENTS,
     normalize_split_orientation,
@@ -208,6 +209,12 @@ class MainWindow(QMainWindow):
         self.splitter.setStretchFactor(0, 0)
         self.splitter.setStretchFactor(1, 1)
         self.splitter.setStretchFactor(2, 0)
+
+        # Embedded terminal, hidden until asked for
+        self.terminal_panel = TerminalPanel(core, self)
+        self.terminal_panel.hide()
+        self.terminal_panel.closed.connect(lambda: None)
+        root_lay.addWidget(self.terminal_panel)
 
         # Persistent music bar, above the status bar so browsing never stops playback
         self.music_bar = MusicBar(core, self)
@@ -451,11 +458,24 @@ class MainWindow(QMainWindow):
             "open_settings": self.open_settings,
             "shortcut_overlay": self.show_shortcuts_overlay,
             "command_palette": self.show_command_palette,
+            "toggle_terminal": self.toggle_terminal_panel,
         }
         if self._shortcut_manager is None:
             GlobalShortcutManager, _ = create_global_shortcut_manager_qt()
             self._shortcut_manager = GlobalShortcutManager(self, self._core, bindings)
         self._shortcut_manager.update_actions(bindings)
+
+    def toggle_terminal_panel(self) -> None:
+        """Ctrl+`: the shell appears in the folder you are looking at."""
+        if not self.terminal_panel.isHidden():
+            self.terminal_panel.close_panel()
+            return
+        if not bool(self._core.config.get("terminal.panel", True)):
+            self.toast.show_message("The terminal panel is switched off in Settings", "warning")
+            return
+        self.terminal_panel.apply_settings()
+        self.terminal_panel.show()
+        self.terminal_panel.open_in(self.current_dir())
 
     def run_shortcut_action(self, action_id: str) -> bool:
         """Run a bound action by id, for the command palette and tests."""
@@ -932,6 +952,18 @@ class MainWindow(QMainWindow):
         if 0 <= idx < len(self._tabs_data):
             self._sync_tab_views()
             self._load_pane("primary", self._tabs_data[idx])
+        self._sync_terminal_directory()
+
+    def _sync_terminal_directory(self) -> None:
+        panel = getattr(self, "terminal_panel", None)
+        if panel is None or panel.isHidden():
+            return
+        if not bool(self._core.config.get("terminal.follow_directory", True)):
+            return
+        try:
+            panel.open_in(self.current_dir())
+        except Exception:
+            pass
 
     def navigate_to(self, path: Path) -> None:
         pane_id = self._active_pane_id if self._split_enabled else "primary"
@@ -2383,7 +2415,7 @@ class MainWindow(QMainWindow):
             except Exception:
                 pass
         self._event_unsubs.clear()
-        for child_name in ("music_bar", "inspector", "sidebar", "_primary_pane", "_secondary_pane", "search_panel"):
+        for child_name in ("terminal_panel", "music_bar", "inspector", "sidebar", "_primary_pane", "_secondary_pane", "search_panel"):
             ch = getattr(self, child_name, None)
             if ch is not None and hasattr(ch, "cleanup"):
                 try:

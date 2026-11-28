@@ -65,6 +65,7 @@ SHORTCUT_CATALOG: tuple[ShortcutSpec, ...] = (
     ShortcutSpec("batch_actions", "Files & Operations", "Batch Actions Dialog", "Bulk rename, move, copy, symlink & chmod multiple files", DEFAULT_SHORTCUTS["batch_actions"]),
     ShortcutSpec("open_terminal", "Tools & System", "Open Terminal", "Launch XFCE/Wayland terminal in current folder", DEFAULT_SHORTCUTS["open_terminal"]),
     ShortcutSpec("open_settings", "Tools & System", "Settings Center", "Open NookFM preferences and nice-l themes", DEFAULT_SHORTCUTS["open_settings"]),
+    ShortcutSpec("toggle_terminal", "Tools & System", "Embedded Terminal", "Show or hide the terminal panel in the current folder", DEFAULT_SHORTCUTS["toggle_terminal"]),
     ShortcutSpec("command_palette", "Tools & System", "Command Palette", "One box for every action, settings page and view", DEFAULT_SHORTCUTS["command_palette"]),
     ShortcutSpec("shortcut_overlay", "Tools & System", "Keyboard Shortcut Overlay", "Show this modal hotkey reference overlay (also ?, F1)", DEFAULT_SHORTCUTS["shortcut_overlay"]),
 )
