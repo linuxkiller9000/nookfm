@@ -460,11 +460,42 @@ def atlas_qss(part: str, dark: bool = False) -> str:
         """
     if part == "media":
         return f"""
-        QFrame#MediaPlayerCard {{ background: {colors['surface']}; border: 1px solid {colors['hairline']};
+        QFrame#MediaPlayerCard {{ background: {colors['window']}; border: 1px solid {colors['hairline']};
             border-radius: {m['radius']}px; }}
-        QFrame#MediaPlayerCard QLabel#MutedLabel {{ color: {colors['secondary']}; }}
-        QSlider::groove:horizontal {{ height: 6px; background: {colors['hover']}; border-radius: 3px; }}
-        QSlider::handle:horizontal {{ width: 14px; margin: -5px 0; border-radius: 7px; }}
+        QFrame#MediaPlayerCard QLabel {{ color: {colors['text']}; background: transparent; }}
+        QFrame#MediaPlayerCard QLabel#MutedLabel {{ color: {colors['muted']}; }}
+        QFrame#MediaPlayerCard QLabel#SecondaryLabel {{ color: {colors['secondary']}; }}
+        QFrame#MediaPlayerCard QPushButton, QFrame#MediaPlayerCard QToolButton {{
+            background: transparent; border: none; color: {colors['text']};
+            padding: 5px 9px; border-radius: {m['radius'] - 2}px;
+        }}
+        QFrame#MediaPlayerCard QPushButton:hover, QFrame#MediaPlayerCard QToolButton:hover {{
+            background: {colors['hover']};
+        }}
+        QFrame#MediaPlayerCard QPushButton:pressed {{ background: {colors['hairline']}; }}
+        QFrame#MediaPlayerCard QPushButton:disabled {{ color: {colors['muted']}; }}
+        QFrame#MediaPlayerCard QPushButton:checked {{ background: {colors['selected']}; }}
+        QFrame#MediaPlayerCard QPushButton#PrimaryButton {{
+            background: {colors['accent']}; color: #ffffff; font-weight: 600;
+            padding: 6px 14px; border-radius: {m['radius'] - 2}px;
+        }}
+        QFrame#MediaPlayerCard QPushButton#PrimaryButton:disabled {{
+            background: {colors['hairline']}; color: {colors['muted']};
+        }}
+        QFrame#MediaPlayerCard QComboBox {{
+            background: {colors['surface']}; border: 1px solid {colors['hairline']};
+            border-radius: {m['radius'] - 4}px; padding: 4px 8px; color: {colors['text']};
+        }}
+        QFrame#MediaPlayerCard QSlider::groove:horizontal {{
+            height: 6px; background: {colors['hover']}; border-radius: 3px;
+        }}
+        QFrame#MediaPlayerCard QSlider::sub-page:horizontal {{
+            background: {colors['accent']}; border-radius: 3px;
+        }}
+        QFrame#MediaPlayerCard QSlider::handle:horizontal {{
+            width: 14px; margin: -5px 0; border-radius: 7px;
+            background: {colors['text']};
+        }}
         """
     if part == "musicbar":
         return f"""

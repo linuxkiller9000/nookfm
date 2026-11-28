@@ -982,6 +982,18 @@ class SideViewMediaPlayer(QFrame):
             self._storyboard_idx = 0
             self._show_frame_pixmap(self._storyboard[0][1])
 
+    def apply_look(self, config) -> None:
+        """Take the player card's look from the registry and match the theme palette."""
+        from nookfm.design.parts import atlas_qss_for, part_style
+
+        if part_style(config, "media") == "atlas":
+            self.setStyleSheet(atlas_qss_for(config, "media"))
+        else:
+            self.setStyleSheet("")
+        style = self.style()
+        style.unpolish(self)
+        style.polish(self)
+
     def _on_destroyed(self, *_args: Any) -> None:
         mark_destroyed(self)
         self.stop_and_release(release_audio=True)

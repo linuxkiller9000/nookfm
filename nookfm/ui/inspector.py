@@ -213,6 +213,7 @@ class InspectorSidebar(QFrame):
         self._preview_md.setMaximumHeight(190)
         self._preview_md.hide()
         self._media_player = SideViewMediaPlayer(compact=True, parent=self._preview_frame)
+        self._media_player.apply_look(core.config)
         self._media_player.hide()
         pf_lay.addWidget(self._preview_img)
         pf_lay.addWidget(self._preview_text)
@@ -465,6 +466,7 @@ class InspectorSidebar(QFrame):
         """Take the panel's look from the registry and match the theme's light or dark palette."""
         from nookfm.design.parts import atlas_qss_for, part_style
 
+        self._media_player.apply_look(config)
         if part_style(config, "inspector") == "atlas":
             self.setObjectName("Inspector")
             self.setAttribute(Qt.WA_StyledBackground, True)

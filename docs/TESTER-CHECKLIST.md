@@ -260,6 +260,12 @@ This file is updated as each feature lands, so it is incomplete until the queue 
 - [ ] Open any other dialog (Properties, Open With, Network). Expected: the same surfaces and one clear primary button.
 - [ ] Switch "Dialogs" to Classic in Settings > Appearance. Expected: new dialogs keep the theme's own styling instead.
 
+## Atlas look, part 8: media player
+
+- [ ] Select an audio or video file and let the inline player open in the right panel. Expected: a quiet card, one accent-filled Play button, and the progress bar filled with the accent color up to the play position.
+- [ ] The transport buttons (previous, next, stop, loop, speed, subtitles, fullscreen) are quiet text buttons with gentle hover fills.
+- [ ] Switch "Media player" to Classic in Settings > Appearance. Expected: the old card styling returns.
+
 ## Known gaps at this stage
 
 Still to come: the paru PKGBUILD with a local AUR-style repo. Everything above this line has landed on the branch and gets tested in one pass.
