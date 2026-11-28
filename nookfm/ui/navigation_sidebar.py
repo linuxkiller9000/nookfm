@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Optional
 
-from PySide6.QtCore import QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QObject, QSize, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -173,6 +173,7 @@ class _CollapsibleSection(QWidget):
         self._title = title
         self._label_text = title.upper().replace("&", "&&")
         self.header_btn = QPushButton(f"{'▸' if collapsed else '▾'}  {self._label_text}")
+        self.header_btn.setProperty("section_id", section_id)
         self.header_btn.setObjectName("GhostButton")
         self.header_btn.setStyleSheet("text-align: left; font-size: 8pt; font-weight: 700; letter-spacing: 0.5px;")
         self.header_btn.clicked.connect(self.toggle)
@@ -319,6 +320,50 @@ class BookmarkDropList(QListWidget):
         self.setFixedHeight(h)
 
 
+class _SectionReorderFilter(QObject):
+    """While the layout editor is open, section headers become drag handles."""
+
+    def __init__(self, sidebar: "NavigationSidebar") -> None:
+        super().__init__(sidebar)
+        self._sidebar = sidebar
+        self._press: Optional[tuple[QPushButton, object]] = None
+
+    def eventFilter(self, watched, event) -> bool:
+        from PySide6.QtCore import QEvent as _QE
+
+        etype = event.type()
+        if etype == _QE.Type.MouseButtonPress:
+            self._press = (watched, event.position().toPoint())
+        elif etype == _QE.Type.MouseMove and self._press and watched is self._press[0]:
+            if (event.position().toPoint() - self._press[1]).manhattanLength() > 8:
+                self._press = None
+                section = watched.property("section_id")
+                if section:
+                    from PySide6.QtCore import QMimeData
+                    from PySide6.QtGui import QDrag
+
+                    drag = QDrag(watched)
+                    mime = QMimeData()
+                    mime.setData("application/x-nookfm-sidebar-section", str(section).encode())
+                    drag.setMimeData(mime)
+                    drag.exec()
+                    return True
+        elif etype in (_QE.Type.DragEnter, _QE.Type.DragMove):
+            if event.mimeData().hasFormat("application/x-nookfm-sidebar-section"):
+                event.acceptProposedAction()
+                return True
+        elif etype == _QE.Type.Drop and event.mimeData().hasFormat("application/x-nookfm-sidebar-section"):
+            source = bytes(event.mimeData().data("application/x-nookfm-sidebar-section")).decode()
+            target = str(watched.property("section_id") or "")
+            if source and target and source != target:
+                self._sidebar.move_section_before(source, target)
+            event.acceptProposedAction()
+            return True
+        elif etype == _QE.Type.MouseButtonRelease:
+            self._press = None
+        return False
+
+
 class NavigationSidebar(QFrame):
     """Left sidebar with Places, Library, Bookmarks, Devices, Network, and Custom Shortcuts."""
 
@@ -336,6 +381,8 @@ class NavigationSidebar(QFrame):
         mark_alive(self)
         self.setObjectName("SidebarPanel")
         self._original_icons: dict[int, object] = {}
+        self._layout_editing = False
+        self._reorder_filter = _SectionReorderFilter(self)
         self._core = core
         self._unsubs: list = []
         self._rebuild_queued = False
@@ -405,6 +452,31 @@ class NavigationSidebar(QFrame):
         self._rebuild_queued = False
         if is_qt_valid(self):
             self.rebuild()
+
+    def set_layout_editing(self, active: bool) -> None:
+        """While the layout editor is open, section headers become drag handles."""
+        self._layout_editing = active
+        self._apply_edit_filters()
+
+    def _apply_edit_filters(self) -> None:
+        for section in self._sections.values():
+            header = section.header_btn
+            if self._layout_editing:
+                header.setAcceptDrops(True)
+                header.installEventFilter(self._reorder_filter)
+            else:
+                header.removeEventFilter(self._reorder_filter)
+                header.setAcceptDrops(False)
+
+    def move_section_before(self, source: str, target: str) -> None:
+        """Persist the dragged order; rebuilding paints it."""
+        order = list(self._sections.keys())
+        if source not in order or target not in order or source == target:
+            return
+        order.remove(source)
+        order.insert(order.index(target), source)
+        self._core.config.set("sidebars.section_order", order)
+        self.rebuild()
 
     def apply_look(self, config) -> None:
         """Take the sidebar's look from the look registry, and match the theme's light or dark palette."""
@@ -610,6 +682,8 @@ class NavigationSidebar(QFrame):
 
         self._apply_section_order()
         self.apply_look(self._core.config)
+        if self._layout_editing:
+            self._apply_edit_filters()
         self._layout.addStretch(1)
         self._refresh_bookmarks()
 

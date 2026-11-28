@@ -233,10 +233,8 @@ class MainWindow(QMainWindow):
             self._center_box,
         )
         self._primary_pane = SplitPaneWidget(core, "primary", "ACTIVE · PANE 1", self._center_splitter)
-        self._secondary_pane = SplitPaneWidget(core, "secondary", "PANE 2", self._center_splitter)
-        self._secondary_pane.hide()
+        self._secondary_pane: Optional[SplitPaneWidget] = None
         self._center_splitter.addWidget(self._primary_pane)
-        self._center_splitter.addWidget(self._secondary_pane)
         self._center_splitter.setStretchFactor(0, 1)
         self._center_splitter.setStretchFactor(1, 1)
 
@@ -255,16 +253,9 @@ class MainWindow(QMainWindow):
         self.splitter.setStretchFactor(1, 1)
         self.splitter.setStretchFactor(2, 0)
 
-        # Embedded terminal, hidden until asked for
-        self.terminal_panel = TerminalPanel(core, self)
-        self.terminal_panel.hide()
-        self.terminal_panel.closed.connect(lambda: None)
-        root_lay.addWidget(self.terminal_panel)
-
-        # Persistent music bar, above the status bar so browsing never stops playback
-        self.music_bar = MusicBar(core, self)
-        self.music_bar.hide()
-        root_lay.addWidget(self.music_bar)
+        # Embedded terminal and music bar build on first use; startup only keeps their slots.
+        self.terminal_panel: Optional[TerminalPanel] = None
+        self.music_bar: Optional[MusicBar] = None
 
         # Status bar
         self._status_bar = QFrame()
@@ -352,16 +343,68 @@ class MainWindow(QMainWindow):
         self._event_unsubs.append(core.events.subscribe("batch.completed", lambda *_: self._schedule_refresh()))
 
     @property
+    def _ensure_secondary_pane(self) -> SplitPaneWidget:
+        """The split-view second pane builds on first use; most windows never split."""
+        if self._secondary_pane is None:
+            pane = SplitPaneWidget(self._core, "secondary", "PANE 2", self._center_splitter)
+            self._secondary_pane = pane
+            self._center_splitter.addWidget(pane)
+            pane.activated.connect(self._set_active_pane)
+            pane.navigate_requested.connect(self._navigate_in_pane)
+            pane.files_dropped_on_header.connect(self._on_files_dropped_on_pane_header)
+            pane.swap_requested.connect(self.swap_panes)
+            pane.sync_other_requested.connect(self.sync_other_pane)
+            pane.orientation_toggle_requested.connect(self.toggle_split_orientation)
+            pane.close_requested.connect(self._close_split_pane)
+            pane.breadcrumbs.set_spring_hover_config(
+                lambda: bool(self._core.config.get("files.spring_loaded_enabled", True)),
+                lambda: int(self._core.config.get("files.spring_loaded_delay_ms", 650)),
+            )
+            pane.file_area.apply_look(self._core.config)
+            pane.apply_look(self._core.config)
+            pane.set_show_breadcrumbs(bool(self._core.config.get("appearance.show_breadcrumbs", True)))
+            pane.file_area.apply_settings()
+            pane.hide()
+        return self._secondary_pane
+
+    def _built_panes(self) -> tuple:
+        if self._secondary_pane is None:
+            return (self._primary_pane,)
+        return (self._primary_pane, self._secondary_pane)
+
+    def _ensure_terminal_panel(self) -> TerminalPanel:
+        if self.terminal_panel is None:
+            panel = TerminalPanel(self._core, self)
+            panel.hide()
+            panel.closed.connect(lambda: None)
+            panel.apply_look(self._core.config)
+            root = self.centralWidget().layout()
+            root.insertWidget(max(0, root.indexOf(self._status_bar)), panel)
+            self.terminal_panel = panel
+        return self.terminal_panel
+
+    def _ensure_music_bar(self) -> MusicBar:
+        if self.music_bar is None:
+            bar = MusicBar(self._core, self)
+            bar.hide()
+            bar.apply_look(self._core.config)
+            root = self.centralWidget().layout()
+            root.insertWidget(max(0, root.indexOf(self._status_bar)), bar)
+            self.music_bar = bar
+        return self.music_bar
+
     def file_area(self) -> FileAreaWidget:
         return self._active_pane().file_area
 
     def _active_pane(self) -> SplitPaneWidget:
-        if self._split_enabled and self._active_pane_id == "secondary":
+        if self._split_enabled and self._active_pane_id == "secondary" and self._secondary_pane is not None:
             return self._secondary_pane
         return self._primary_pane
 
     def _pane_by_id(self, pane_id: str) -> SplitPaneWidget:
-        return self._secondary_pane if pane_id == "secondary" else self._primary_pane
+        if pane_id == "secondary" and self._secondary_pane is not None:
+            return self._secondary_pane
+        return self._primary_pane
 
     def _session_for_pane(self, pane_id: str) -> Optional[_TabSession]:
         if pane_id == "secondary":
@@ -375,7 +418,8 @@ class MainWindow(QMainWindow):
         self.tab_bar.set_spring_hover_config(enabled_fn, delay_fn)
         self.vertical_tabs.set_spring_hover_config(enabled_fn, delay_fn)
         self._primary_pane.breadcrumbs.set_spring_hover_config(enabled_fn, delay_fn)
-        self._secondary_pane.breadcrumbs.set_spring_hover_config(enabled_fn, delay_fn)
+        if self._secondary_pane is not None:
+            self._secondary_pane.breadcrumbs.set_spring_hover_config(enabled_fn, delay_fn)
 
     def _wire_signals(self) -> None:
         self.toolbar.back_requested.connect(self.go_back)
@@ -395,6 +439,7 @@ class MainWindow(QMainWindow):
         self.toolbar.settings_requested.connect(self.open_settings)
         self.toolbar.palette_requested.connect(self.show_command_palette)
         self.toolbar.layout_edit_requested.connect(self.toggle_layout_edit_mode)
+        self.toolbar.topbar_order_changed.connect(self._on_topbar_order_changed)
         self.toolbar.toggle_inspector_requested.connect(self._toggle_inspector)
         self.toolbar.files_dropped_on_path.connect(self.handle_files_drop)
         self.toolbar.files_dropped_for_convert.connect(self.open_converter)
@@ -433,7 +478,7 @@ class MainWindow(QMainWindow):
         self.sidebar.files_dropped_on_dir.connect(self.handle_files_drop)
         self.sidebar.files_dropped_on_trash.connect(self.trash_paths)
 
-        for pane in (self._primary_pane, self._secondary_pane):
+        for pane in self._built_panes():
             pane.activated.connect(self._set_active_pane)
             pane.navigate_requested.connect(self._navigate_in_pane)
             pane.files_dropped_on_header.connect(self._on_files_dropped_on_pane_header)
@@ -522,15 +567,16 @@ class MainWindow(QMainWindow):
 
     def toggle_terminal_panel(self) -> None:
         """Ctrl+`: the shell appears in the folder you are looking at."""
-        if not self.terminal_panel.isHidden():
+        if self.terminal_panel is not None and not self.terminal_panel.isHidden():
             self.terminal_panel.close_panel()
             return
         if not bool(self._core.config.get("terminal.panel", True)):
             self.toast.show_message("The terminal panel is switched off in Settings", "warning")
             return
-        self.terminal_panel.apply_settings()
-        self.terminal_panel.show()
-        self.terminal_panel.open_in(self.current_dir())
+        terminal = self._ensure_terminal_panel()
+        terminal.apply_settings()
+        terminal.show()
+        terminal.open_in(self.current_dir())
 
     def open_repo_list(self) -> None:
         """Ctrl+Shift+R: every repository by name, plus clone from a URL."""
@@ -686,6 +732,8 @@ class MainWindow(QMainWindow):
         self._layout_edit_active = not self._layout_edit_active
         self.toolbar.btn_layout_edit.setChecked(self._layout_edit_active)
         self._layout_banner.setVisible(self._layout_edit_active)
+        self.toolbar.set_layout_editing(self._layout_edit_active)
+        self.sidebar.set_layout_editing(self._layout_edit_active)
         for region in (self.toolbar, self._left_panel, self._center_box, self.inspector, self._status_bar):
             region.setProperty("layoutEdit", self._layout_edit_active)
             style = region.style()
@@ -734,6 +782,9 @@ class MainWindow(QMainWindow):
         self.apply_sidebar_side()
         self._apply_layout_and_chrome()
         self._refresh_layout_combo()
+
+    def _on_topbar_order_changed(self, order: list) -> None:
+        self._core.config.set("appearance.topbar_order", [str(k) for k in order])
 
     def _apply_selected_layout(self) -> None:
         from nookfm.ui.layout_editor import apply_named_layout
@@ -821,18 +872,25 @@ class MainWindow(QMainWindow):
             compact=spec.compact_toolbar,
         )
         self.toolbar.apply_look(self._core.config)
+        saved_order = self._core.config.get("appearance.topbar_order", [])
+        if isinstance(saved_order, list) and saved_order:
+            self.toolbar.apply_order([str(k) for k in saved_order])
         self.sidebar.apply_look(self._core.config)
         self._primary_pane.file_area.apply_look(self._core.config)
-        self._secondary_pane.file_area.apply_look(self._core.config)
         self._primary_pane.apply_look(self._core.config)
-        self._secondary_pane.apply_look(self._core.config)
+        if self._secondary_pane is not None:
+            self._secondary_pane.file_area.apply_look(self._core.config)
+            self._secondary_pane.apply_look(self._core.config)
         self.inspector.apply_look(self._core.config)
         self._apply_statusbar_look()
-        self.music_bar.apply_look(self._core.config)
-        self.terminal_panel.apply_look(self._core.config)
+        if self.music_bar is not None:
+            self.music_bar.apply_look(self._core.config)
+        if self.terminal_panel is not None:
+            self.terminal_panel.apply_look(self._core.config)
         self.toolbar.set_split_active(self._split_enabled)
         self._primary_pane.set_show_breadcrumbs(show_breadcrumbs)
-        self._secondary_pane.set_show_breadcrumbs(show_breadcrumbs)
+        if self._secondary_pane is not None:
+            self._secondary_pane.set_show_breadcrumbs(show_breadcrumbs)
         self.tab_host.set_auto_collapse(auto_collapse_single, collapse_delay)
         self.vertical_tabs.set_auto_collapse(auto_collapse_single, collapse_delay)
 
@@ -888,7 +946,8 @@ class MainWindow(QMainWindow):
         self._apply_layout_and_chrome()
         self.toolbar.btn_hidden.setChecked(bool(self._core.config.get("files.show_hidden", False)))
         self._primary_pane.file_area.apply_settings()
-        self._secondary_pane.file_area.apply_settings()
+        if self._secondary_pane is not None:
+            self._secondary_pane.file_area.apply_settings()
         if refresh_dir:
             self.refresh()
 
@@ -912,10 +971,12 @@ class MainWindow(QMainWindow):
             self._apply_appearance(refresh_dir=False)
         elif key == "general.click_mode":
             self._primary_pane.file_area.apply_settings()
-            self._secondary_pane.file_area.apply_settings()
+            if self._secondary_pane is not None:
+                self._secondary_pane.file_area.apply_settings()
         elif key.startswith("files."):
             self._primary_pane.file_area.apply_settings()
-            self._secondary_pane.file_area.apply_settings()
+            if self._secondary_pane is not None:
+                self._secondary_pane.file_area.apply_settings()
             self.refresh()
         elif key.startswith("shortcuts"):
             self._bind_shortcuts()
@@ -998,7 +1059,8 @@ class MainWindow(QMainWindow):
     def _set_active_pane(self, pane_id: str) -> None:
         target = "secondary" if (self._split_enabled and pane_id == "secondary") else "primary"
         self._primary_pane.set_active(target == "primary")
-        self._secondary_pane.set_active(target == "secondary")
+        if self._secondary_pane is not None:
+            self._secondary_pane.set_active(target == "secondary")
         if self._active_pane_id != target:
             self._active_pane_id = target
             self._sync_toolbar_to_active_pane()
@@ -1027,18 +1089,20 @@ class MainWindow(QMainWindow):
                     self._secondary_session.history = NavigationHistory(cur)
 
             self._apply_split_orientation_ui()
+            secondary = self._ensure_secondary_pane()
             self._primary_pane.set_header_visible(True)
-            self._secondary_pane.set_header_visible(True)
-            self._secondary_pane.show()
+            secondary.set_header_visible(True)
+            secondary.show()
             total = self._center_splitter.width() if self._split_orientation == "horizontal" else self._center_splitter.height()
             half = max(200, total // 2)
             self._center_splitter.setSizes([half, half])
             self._load_pane("secondary", self._secondary_session)
             self._set_active_pane(self._active_pane_id)
         else:
-            self._secondary_pane.hide()
+            if self._secondary_pane is not None:
+                self._secondary_pane.hide()
+                self._secondary_pane.set_header_visible(False)
             self._primary_pane.set_header_visible(False)
-            self._secondary_pane.set_header_visible(False)
             self._set_active_pane("primary")
             tab = self.current_tab()
             if tab is not None:
@@ -1064,7 +1128,8 @@ class MainWindow(QMainWindow):
         if self._center_splitter.orientation() != qt_orient:
             self._center_splitter.setOrientation(qt_orient)
         self._primary_pane.set_orientation_icon(orient)
-        self._secondary_pane.set_orientation_icon(orient)
+        if self._secondary_pane is not None:
+            self._secondary_pane.set_orientation_icon(orient)
 
     def toggle_split_orientation(self) -> None:
         new_orient = "vertical" if self._split_orientation == "horizontal" else "horizontal"
@@ -1575,8 +1640,9 @@ class MainWindow(QMainWindow):
             return
         if not bool(self._core.config.get("player.restore_on_start", True)):
             return
-        if self.music_bar.restore_last(autoplay=False):
-            self.music_bar.show()
+        bar = self._ensure_music_bar()
+        if bar.restore_last(autoplay=False):
+            bar.show()
 
     def _should_play_in_bar(self, path: Path) -> bool:
         """Audio goes to the music bar, unless the bar is switched off."""
@@ -1601,8 +1667,9 @@ class MainWindow(QMainWindow):
             siblings = []
         audio = [p for p in siblings if self._should_play_in_bar(p)] or [Path(p) for p in paths]
         index = audio.index(first) if first in audio else max(0, int(start))
-        self.music_bar.play_paths(audio, index)
-        self.music_bar.show()
+        bar = self._ensure_music_bar()
+        bar.play_paths(audio, index)
+        bar.show()
 
     def open_entry(self, entry: FileEntry) -> None:
         if entry.is_dir:
@@ -2132,7 +2199,7 @@ class MainWindow(QMainWindow):
         show_badges = bool(self._core.config.get("git.show_badges", True))
         if show_badges and status is not None and getattr(status, "is_repo", False):
             files = {str(p): st for p, st in status.files.items()}
-        for pane in (self._primary_pane, self._secondary_pane):
+        for pane in self._built_panes():
             try:
                 pane.file_area.model.set_git_status(files)
             except Exception:  # noqa: BLE001 - badges are decoration, never fatal

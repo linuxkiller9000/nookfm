@@ -214,6 +214,7 @@ class NookToolbar(QFrame):
     settings_requested = Signal()
     palette_requested = Signal()
     layout_edit_requested = Signal()
+    topbar_order_changed = Signal(list)
     toggle_inspector_requested = Signal()
     hotkeys_requested = Signal()
     files_dropped_on_path = Signal(list, Path, str)
@@ -224,6 +225,8 @@ class NookToolbar(QFrame):
         super().__init__(parent)
         self.setObjectName("ToolbarFrame")
         self._original_icons: dict[int, QIcon] = {}
+        self._layout_editing = False
+        self._reorder_press = None
         self._show_breadcrumbs = True
         layout = QHBoxLayout(self)
         self._toolbar_layout = layout
@@ -552,6 +555,119 @@ class NookToolbar(QFrame):
                 self._original_icons[id(button)] = icon
             size = button.iconSize().width() or 20
             button.setIcon(tint_icon(self._original_icons[id(button)], color, size))
+
+    # ---- layout editing: drag element groups into your own order --------
+    def _order_groups(self) -> dict[str, list]:
+        """The groups a person can shuffle, with their layout stretch."""
+        return {
+            "nav_buttons": [(self.btn_back, 0), (self.btn_forward, 0), (self.btn_up, 0), (self.btn_home, 0), (self.btn_refresh, 0)],
+            "location_bar": [(self._loc_stack, 1), (self.btn_edit_loc, 0)],
+            "view_switcher": [(self._view_buttons[m], 0) for m in ("grid", "detailed", "compact")],
+            "inspector": [(self.btn_inspector, 0)],
+            "search": [(self.btn_search, 0)],
+        }
+
+    def _group_of(self, widget) -> Optional[str]:
+        for key, items in self._order_groups().items():
+            if any(w is widget for w, _s in items):
+                return key
+        return None
+
+    def current_order(self) -> list[str]:
+        """The visual order of the movable groups, left to right."""
+        groups = self._order_groups()
+        first_widget = {key: items[0][0] for key, items in groups.items()}
+        order: list[str] = []
+        for idx in range(self._toolbar_layout.count()):
+            w = self._toolbar_layout.itemAt(idx).widget()
+            for key, fw in first_widget.items():
+                if w is fw and key not in order:
+                    order.append(key)
+        for key in groups:
+            if key not in order:
+                order.append(key)
+        return order
+
+    def apply_order(self, order: list[str]) -> None:
+        """Re-seat the movable groups; unknown and missing keys keep their default place."""
+        groups = self._order_groups()
+        wanted = [k for k in (order or []) if k in groups]
+        wanted += [k for k in groups if k not in wanted]
+        layout = self._toolbar_layout
+        for items in groups.values():
+            for w, _s in items:
+                layout.removeWidget(w)
+        pos = 0
+        for key in wanted:
+            for w, stretch in groups[key]:
+                layout.insertWidget(pos, w, stretch)
+                pos += 1
+
+    def set_layout_editing(self, active: bool) -> None:
+        """While the layout editor is open, top-bar groups become drag handles."""
+        self._layout_editing = active
+        groups = self._order_groups()
+        for items in groups.values():
+            for w, _s in items:
+                if active:
+                    w.installEventFilter(self)
+                    w.setAcceptDrops(True)
+                else:
+                    w.removeEventFilter(self)
+        if active:
+            self._loc_stack.setAcceptDrops(True)
+            for w in (self._loc_stack,):
+                w.installEventFilter(self)
+
+    def _reorder_drag_source(self):
+        return getattr(self, "_reorder_press", None)
+
+    def eventFilter(self, watched, event) -> bool:
+        from PySide6.QtCore import QEvent as _QE
+
+        etype = event.type()
+        if getattr(self, "_layout_editing", False):
+            if etype == _QE.Type.MouseButtonPress:
+                self._reorder_press = (watched, event.position().toPoint())
+            elif etype == _QE.Type.MouseMove and self._reorder_drag_source():
+                source_w, start = self._reorder_drag_source()
+                if watched is source_w and (event.position().toPoint() - start).manhattanLength() > 8:
+                    key = self._group_of(source_w)
+                    if key:
+                        from PySide6.QtCore import QMimeData
+                        from PySide6.QtGui import QDrag
+
+                        self._reorder_press = None
+                        drag = QDrag(source_w)
+                        mime = QMimeData()
+                        mime.setData("application/x-nookfm-topbar-group", key.encode())
+                        drag.setMimeData(mime)
+                        drag.exec()
+                        return True
+            elif etype in (_QE.Type.DragEnter, _QE.Type.DragMove):
+                if event.mimeData().hasFormat("application/x-nookfm-topbar-group"):
+                    event.acceptProposedAction()
+                    return True
+            elif etype == _QE.Type.Drop and event.mimeData().hasFormat("application/x-nookfm-topbar-group"):
+                source_key = bytes(event.mimeData().data("application/x-nookfm-topbar-group")).decode()
+                target_key = self._group_of(watched)
+                self._move_group_before(source_key, target_key)
+                event.acceptProposedAction()
+                return True
+            elif etype == _QE.Type.MouseButtonRelease:
+                self._reorder_press = None
+        return super().eventFilter(watched, event)
+
+    def _move_group_before(self, source_key: str, target_key: Optional[str]) -> None:
+        order = [k for k in self.current_order() if k != source_key]
+        if source_key not in self._order_groups():
+            return
+        if target_key and target_key in order:
+            order.insert(order.index(target_key), source_key)
+        else:
+            order.append(source_key)
+        self.apply_order(order)
+        self.topbar_order_changed.emit(order)
 
     def apply_look(self, config) -> None:
         """Take the toolbar's look from the look registry (Atlas or Classic today)."""

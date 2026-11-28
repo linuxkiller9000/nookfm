@@ -166,9 +166,12 @@ class MusicBarWindowCase(unittest.TestCase):
 
         self.win = MainWindow(self.core, start_path=self.music)
 
-    def test_window_has_a_hidden_bar_by_default(self) -> None:
-        self.assertIsNotNone(self.win.music_bar)
-        self.assertFalse(self.win.music_bar.isVisible())
+    def test_window_builds_the_bar_on_first_use(self) -> None:
+        """The music bar is lazy: startup keeps only its slot."""
+        self.assertIsNone(self.win.music_bar)
+        bar = self.win._ensure_music_bar()
+        self.assertIsNotNone(bar)
+        self.assertFalse(bar.isVisible())
 
     def test_audio_goes_to_the_bar_and_text_does_not(self) -> None:
         self.assertTrue(self.win._should_play_in_bar(self.music / "one.mp3"))
