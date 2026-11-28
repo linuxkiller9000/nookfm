@@ -460,6 +460,7 @@ class MainWindow(QMainWindow):
             "command_palette": self.show_command_palette,
             "toggle_terminal": self.toggle_terminal_panel,
             "git_manager": self.open_git_manager,
+            "connect_server": self.connect_to_server,
         }
         if self._shortcut_manager is None:
             GlobalShortcutManager, _ = create_global_shortcut_manager_qt()
@@ -477,6 +478,15 @@ class MainWindow(QMainWindow):
         self.terminal_panel.apply_settings()
         self.terminal_panel.show()
         self.terminal_panel.open_in(self.current_dir())
+
+    def connect_to_server(self) -> None:
+        """Ctrl+Shift+N: open an SFTP or SMB server as an ordinary folder."""
+        from nookfm.ui.dialogs.network import NetworkDialog
+
+        dialog = NetworkDialog(self._core, self)
+        if dialog.exec() == dialog.DialogCode.Accepted and dialog.opened_path is not None:
+            self.navigate_to(Path(dialog.opened_path))
+            self.toast.show_message(f"Connected: {dialog.opened_path}")
 
     def open_git_manager(self) -> None:
         """Ctrl+Shift+G: changes, history and branches for the repository here."""

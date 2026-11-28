@@ -186,6 +186,17 @@ This file is updated as each feature lands, so it is incomplete until the queue 
 - [ ] Select several `.md` files and convert them at once. Expected: each gets its own output next to the source, and name clashes go through the usual conflict prompt.
 - [ ] With LibreOffice or Pandoc installed, convert a `.docx` to PDF. Expected: the external engine is used and the built-in one does not get in the way.
 
+## Server connections (SFTP and SMB)
+
+- [ ] Press Ctrl+Shift+N (or run "Connect to Server" from Ctrl+K). Expected: a window with saved servers on top and the address form under it.
+- [ ] Type sftp://user@host:22/folder in the Address line and press Tab. Expected: the fields fill themselves in.
+- [ ] Press Connect on a machine with sshfs. Expected: it connects with your existing ssh keys (it never stops to ask for a password), the window closes, and the folder opens in the file list.
+- [ ] Press Connect on a machine without sshfs. Expected: the status line says sshfs is not installed and what to install, and nothing hangs.
+- [ ] Connect with "Remember this server" ticked, reopen the window. Expected: the server is listed by its name.
+- [ ] Select a saved server and press Disconnect. Expected: it unmounts and the folder stops being reachable.
+- [ ] Select a saved server and press Forget. Expected: it leaves the list.
+- [ ] Settings > Network: change the mount folder and add an sshfs option (e.g. Compression=yes). Expected: the next connection uses them.
+
 ## Known gaps at this stage
 
-Still to come: network browsing and the paru PKGBUILD with a local AUR-style repo. Everything above this line has landed on the branch and gets tested in one pass.
+Still to come: the paru PKGBUILD with a local AUR-style repo. Everything above this line has landed on the branch and gets tested in one pass.

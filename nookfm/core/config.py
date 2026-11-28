@@ -55,6 +55,7 @@ DEFAULT_SHORTCUTS: dict[str, str] = {
     "command_palette": "Ctrl+K",
     "toggle_terminal": "Ctrl+`",
     "git_manager": "Ctrl+Shift+G",
+    "connect_server": "Ctrl+Shift+N",
 }
 
 
@@ -138,6 +139,11 @@ def default_config() -> dict[str, Any]:
             "remember_view_per_folder": True,
             "quick_filter_keep_on_navigate": False,
             "max_thumbnail_mb": 25,
+        },
+        "network": {
+            "mount_root": "",  # empty = ~/.local/share/nookfm/mounts
+            "sshfs_options": "",  # extra sshfs -o options, comma separated
+            "remember_locations": True,
         },
         "git": {
             "show_badges": True,

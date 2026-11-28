@@ -493,6 +493,40 @@ def build_git_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     lay.addStretch(1)
     return page
 
+def build_network_page(core: NookCoreApp, parent: QWidget) -> QWidget:
+    """Server connections: where they mount and which extra sshfs options apply."""
+    page = QWidget(parent)
+    lay = QVBoxLayout(page)
+    form = QFormLayout()
+
+    root = QLineEdit(str(core.config.get("network.mount_root", "") or ""))
+    root.setPlaceholderText("empty = ~/.local/share/nookfm/mounts")
+    root.textChanged.connect(lambda v: core.config.set("network.mount_root", v.strip()))
+    form.addRow("Mount folder:", root)
+
+    options = QLineEdit(str(core.config.get("network.sshfs_options", "") or ""))
+    options.setPlaceholderText("e.g. IdentityFile=~/.ssh/work, Compression=yes")
+    options.textChanged.connect(lambda v: core.config.set("network.sshfs_options", v.strip()))
+    form.addRow("Extra sshfs options:", options)
+
+    remember = QCheckBox("Remember servers you connect to")
+    remember.setChecked(bool(core.config.get("network.remember_locations", True)))
+    remember.toggled.connect(lambda v: core.config.set("network.remember_locations", bool(v)))
+    form.addRow("", remember)
+
+    note = QLabel(
+        "SFTP uses sshfs and the ssh keys already on this machine (BatchMode, so it never stops to ask for a password). "
+        "SMB shares open through gio. Ctrl+Shift+N opens the connect window; connected servers open as normal folders."
+    )
+    note.setObjectName("MutedLabel")
+    note.setWordWrap(True)
+
+    lay.addLayout(form)
+    lay.addWidget(note)
+    lay.addStretch(1)
+    return page
+
+
 def build_shortcuts_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     """Entry point to the shortcuts manager, with a live conflict count."""
     page = QWidget(parent)
