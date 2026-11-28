@@ -94,6 +94,26 @@ This file is updated as each feature lands, so it is incomplete until the queue 
 - [ ] Use Up and Down to reorder, Duplicate to copy one, Remove to delete. Save, reopen the editor. Expected: the order and the actions are exactly as you left them.
 - [ ] Leave an action with no command and save. Expected: it is dropped instead of sitting in the menu doing nothing.
 
+## Link and repo cards
+
+- [ ] Put a `.url` file, a `.webloc` file and a `.desktop` shortcut in one folder, next to a folder that is a git repository. Expected: the shortcuts show a card with a chain glyph, and the repo shows a card with a branch glyph and a dot (accent when clean, orange when something is uncommitted).
+- [ ] Raise Grid Icon Size in Settings > Appearance past 84 px. Expected: the cards gain text, the shortcut's name over the site and path, and the repo's name over its branch plus a "clean" or "N changed" badge.
+- [ ] Right-click a shortcut. Expected: it opens the site in your browser, as before; the card is only a thumbnail.
+- [ ] Select a repo folder and look at the side panel. Expected: Branch, Uncommitted and Upstream instead of just a folder summary.
+- [ ] Settings > Appearance > Link and Repository Cards: turn link cards off, then repo cards off. Expected: the plain icons come back and the preview panel stops reporting repo facts.
+
+## Music bar
+
+- [ ] Double-click a song. Expected: the bar appears at the bottom above the status bar with the track title, artist, cover if the file has one, transport buttons, a seek bar and a volume slider, and the folder's other songs queue behind it.
+- [ ] While it plays, navigate to another folder, open a tab and open a preview. Expected: the music keeps playing and the bar stays.
+- [ ] Press next and previous. Expected: it moves through the folder's songs in order.
+- [ ] Let a track end. Expected: the next one starts; with Repeat set to "Repeat the queue" the last track wraps to the first, and with "Repeat one track" it repeats itself.
+- [ ] Press the shuffle button, then the repeat button. Expected: the queue shuffles and the repeat mode cycles off, all, one, and both choices survive a restart.
+- [ ] Drag the seek bar. Expected: playback jumps and the time label follows.
+- [ ] Press the × on the bar. Expected: the bar hides and playback stops; the next song you open brings it back.
+- [ ] Settings > Files > Music Bar: untick "Show the persistent music bar". Expected: double-clicking a song opens it the old way instead.
+- [ ] Restart the app after playing something. Expected: the bar comes back with the last queue, paused, at the same track.
+
 ## Known gaps at this stage
 
-Group-by, the Open With redesign, sidebar customization, link and repo cards, the music bar, the shortcuts manager, the command palette, the bulk toolkit, the terminal panel, the media player upgrade, the Git manager, document conversion, network browsing and packaging are still to come. The keyboard shortcuts manager, the Git manager, link-file previews, the upgraded media player, Open With redesign, sidebar customization, the music bar, the bulk toolkit, document conversion and the UX polish pass are not built yet. They get their own checklist lines as they land.
+Group-by, the Open With redesign, sidebar customization, the shortcuts manager, the command palette, the bulk toolkit, the terminal panel, the media player upgrade, the Git manager, document conversion, network browsing and packaging are still to come. The keyboard shortcuts manager, the Git manager, link-file previews, the upgraded media player, Open With redesign, sidebar customization, the music bar, the bulk toolkit, document conversion and the UX polish pass are not built yet. They get their own checklist lines as they land.

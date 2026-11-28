@@ -487,6 +487,39 @@ def build_files_page(core: NookCoreApp, parent: QWidget) -> QWidget:
         cb.setChecked(col_id in vis)
         cb.toggled.connect(lambda checked, cid=col_id: _toggle_list_item(core, "files.visible_columns", cid, checked))
         cols_lay.addWidget(cb)
+    bar_box = QGroupBox("Music Bar")
+    bar_form = QFormLayout(bar_box)
+    cb_bar = QCheckBox("Show the persistent music bar")
+    cb_bar.setChecked(bool(core.config.get("player.music_bar", True)))
+    cb_bar.toggled.connect(lambda v: core.config.set("player.music_bar", v))
+
+    cb_bar_open = QCheckBox("Double-clicking a song plays it in the music bar")
+    cb_bar_open.setChecked(bool(core.config.get("player.open_audio_in_bar", True)))
+    cb_bar_open.toggled.connect(lambda v: core.config.set("player.open_audio_in_bar", v))
+
+    cb_bar_restore = QCheckBox("Bring back the last queue when the app starts (paused)")
+    cb_bar_restore.setChecked(bool(core.config.get("player.restore_on_start", True)))
+    cb_bar_restore.toggled.connect(lambda v: core.config.set("player.restore_on_start", v))
+
+    combo_repeat = QComboBox()
+    for label, value in (("No repeat", "off"), ("Repeat the queue", "all"), ("Repeat one track", "one")):
+        combo_repeat.addItem(label, value)
+    combo_repeat.setCurrentIndex(max(0, combo_repeat.findData(str(core.config.get("player.repeat", "off")))))
+    combo_repeat.currentIndexChanged.connect(
+        lambda i: core.config.set("player.repeat", str(combo_repeat.itemData(i) or "off"))
+    )
+
+    cb_shuffle = QCheckBox("Shuffle the queue")
+    cb_shuffle.setChecked(bool(core.config.get("player.shuffle", False)))
+    cb_shuffle.toggled.connect(lambda v: core.config.set("player.shuffle", v))
+
+    bar_form.addRow("", cb_bar)
+    bar_form.addRow("", cb_bar_open)
+    bar_form.addRow("", cb_bar_restore)
+    bar_form.addRow("On track end:", combo_repeat)
+    bar_form.addRow("", cb_shuffle)
+
+    lay.addWidget(bar_box)
     lay.addWidget(cols_box)
     lay.addStretch(1)
     return page

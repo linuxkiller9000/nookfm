@@ -87,6 +87,8 @@ class ContextMenuBuilder:
 
     def _build_file_menu(self, menu: QMenu, entry: FileEntry, current_dir: Path, split_active: bool = False) -> None:
         menu.addAction("Open", lambda: self._h.open_entry(entry))
+        if str(getattr(entry, "mime_type", "")).startswith("audio/") and hasattr(self._h, "play_in_music_bar"):
+            menu.addAction("Play in Music Bar", lambda: self._h.play_in_music_bar([entry.path]))
 
         open_with = menu.addMenu("Open With")
         apps = self._core.mime.apps_for_mime(entry.mime_type)

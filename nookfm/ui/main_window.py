@@ -45,6 +45,7 @@ from nookfm.ui.dialogs.zoxide_dialog import ZoxideQuickJumpDialog
 from nookfm.ui.dnd import can_drop_onto_directory, resolve_drop_operation
 from nookfm.ui.file_view import FileAreaWidget
 from nookfm.ui.inspector import InspectorSidebar
+from nookfm.ui.music_bar import MusicBar
 from nookfm.ui.layouts import (
     DEFAULT_TOPBAR_ELEMENTS,
     normalize_split_orientation,
@@ -207,6 +208,11 @@ class MainWindow(QMainWindow):
         self.splitter.setStretchFactor(0, 0)
         self.splitter.setStretchFactor(1, 1)
         self.splitter.setStretchFactor(2, 0)
+
+        # Persistent music bar, above the status bar so browsing never stops playback
+        self.music_bar = MusicBar(core, self)
+        self.music_bar.hide()
+        root_lay.addWidget(self.music_bar)
 
         # Status bar
         self._status_bar = QFrame()
@@ -538,6 +544,13 @@ class MainWindow(QMainWindow):
         self.inspector.setVisible(insp_vis)
         self.toolbar.btn_inspector.setChecked(insp_vis)
         self._status_bar.setVisible(bool(self._core.config.get("appearance.show_statusbar", True)))
+        bar = getattr(self, "music_bar", None)
+        if bar is not None:
+            bar.apply_settings()
+            if not bool(self._core.config.get("player.music_bar", True)):
+                bar.hide()
+            elif bar.current_path() is not None:
+                bar.show()
 
         if spec.framed_canvas:
             self._root_layout.setContentsMargins(6, 4, 6, 6)
@@ -1232,6 +1245,41 @@ class MainWindow(QMainWindow):
         self.handle_files_drop(sources, target, op)
 
     # --- File Actions ---
+    def _restore_music_bar(self) -> None:
+        """Bring back last session's queue, paused, when the bar is enabled."""
+        if not bool(self._core.config.get("player.music_bar", True)):
+            return
+        if not bool(self._core.config.get("player.restore_on_start", True)):
+            return
+        if self.music_bar.restore_last(autoplay=False):
+            self.music_bar.show()
+
+    def _should_play_in_bar(self, path: Path) -> bool:
+        """Audio goes to the music bar, unless the bar is switched off."""
+        if not bool(self._core.config.get("player.music_bar", True)):
+            return False
+        if not bool(self._core.config.get("player.open_audio_in_bar", True)):
+            return False
+        try:
+            mime = self._core.mime.detect_mime(path)
+        except Exception:
+            return False
+        return mime.startswith("audio/")
+
+    def play_in_music_bar(self, paths: list[Path], start: int = 0) -> None:
+        """Queue audio in the persistent bar, with the rest of the folder behind it."""
+        if not paths:
+            return
+        first = Path(paths[0])
+        try:
+            siblings = [e.path for e in self._core.browser.list_directory(first.parent) if not e.is_dir]
+        except Exception:
+            siblings = []
+        audio = [p for p in siblings if self._should_play_in_bar(p)] or [Path(p) for p in paths]
+        index = audio.index(first) if first in audio else max(0, int(start))
+        self.music_bar.play_paths(audio, index)
+        self.music_bar.show()
+
     def open_entry(self, entry: FileEntry) -> None:
         if entry.is_dir:
             self.navigate_to(entry.path)
@@ -1251,6 +1299,10 @@ class MainWindow(QMainWindow):
 
         if path.is_dir():
             self.navigate_to(path)
+            return
+
+        if self._should_play_in_bar(path):
+            self.play_in_music_bar([path])
             return
 
         plan = opening.classify(path)
@@ -2274,7 +2326,7 @@ class MainWindow(QMainWindow):
             except Exception:
                 pass
         self._event_unsubs.clear()
-        for child_name in ("inspector", "sidebar", "_primary_pane", "_secondary_pane", "search_panel"):
+        for child_name in ("music_bar", "inspector", "sidebar", "_primary_pane", "_secondary_pane", "search_panel"):
             ch = getattr(self, child_name, None)
             if ch is not None and hasattr(ch, "cleanup"):
                 try:

@@ -197,6 +197,16 @@ def default_config() -> dict[str, Any]:
             "use_custom_icons": True,  # per-path icons set from the context menu
             "custom": {},  # fallback store when gio metadata is unavailable
         },
+        "player": {
+            "music_bar": True,  # the persistent bar under the file area
+            "restore_on_start": True,  # bring back the last queue, paused
+            "remember_queue": True,
+            "shuffle": False,
+            "repeat": "off",  # "off", "all", "one"
+            "open_audio_in_bar": True,  # double-clicking a song plays it in the bar
+            "last_track": "",
+            "last_queue": [],
+        },
         "media": {
             "autoplay": False,  # start video/audio playback as soon as a preview opens
             "quick_look_autoplay": False,  # same, but only in the Space quick-look window
