@@ -10,10 +10,11 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Optional
 
-from PySide6.QtCore import QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtCore import QEvent, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (
     QComboBox,
+    QSizePolicy,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -57,6 +58,17 @@ class SideViewMediaPlayer(QFrame):
 
         self._qt_player: Any = None
         self._qt_audio: Any = None
+        self._qt_video_out: Any = None
+        self._video_widget: Any = None
+        self._fullscreen = False
+        self._label_locked = False  # set once the in-app player owns the surface
+        # Playback preferences (filled from settings by apply_prefs)
+        self._pref_autoplay = False
+        self._pref_loop = False
+        self._pref_volume = 75
+        self._pref_muted = False
+        self._pref_backend = "auto"
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.destroyed.connect(self._on_destroyed)
 
         self._seeking = False
@@ -158,20 +170,22 @@ class SideViewMediaPlayer(QFrame):
 
         self._btn_stop = QPushButton("■")
         self._btn_stop.setObjectName("GhostButton")
-        self._btn_stop.setFixedWidth(28)
+        self._btn_stop.setFixedWidth(30)
+        self._btn_stop.setMinimumHeight(24)
         self._btn_stop.setToolTip("Stop preview")
         self._btn_stop.clicked.connect(self.stop_playback)
 
         self._speed_combo = QComboBox()
         self._speed_combo.addItems(["0.75x", "1.0x", "1.25x", "1.5x", "2.0x"])
         self._speed_combo.setCurrentText("1.0x")
-        self._speed_combo.setMaximumWidth(68)
+        self._speed_combo.setMinimumWidth(64)
+        self._speed_combo.setMaximumWidth(76)
         self._speed_combo.setToolTip("Preview Speed")
         self._speed_combo.currentTextChanged.connect(self._on_speed_changed)
 
         self._btn_mute = QPushButton("🔊")
         self._btn_mute.setObjectName("GhostButton")
-        self._btn_mute.setFixedWidth(28)
+        self._btn_mute.setFixedWidth(30)
         self._btn_mute.setToolTip("Mute / Unmute Audio")
         self._btn_mute.clicked.connect(self._toggle_mute)
 
@@ -182,13 +196,155 @@ class SideViewMediaPlayer(QFrame):
         self._vol_slider.setToolTip("Audio Volume")
         self._vol_slider.valueChanged.connect(self._on_volume_changed)
 
+        self._btn_loop = QPushButton("⟲")
+        self._btn_loop.setObjectName("GhostButton")
+        self._btn_loop.setCheckable(True)
+        self._btn_loop.setFixedWidth(30)
+        self._btn_loop.setToolTip("Loop playback")
+        self._btn_loop.toggled.connect(self._on_loop_toggled)
+
+        self._btn_full = QPushButton("⛶")
+        self._btn_full.setObjectName("GhostButton")
+        self._btn_full.setFixedWidth(30)
+        self._btn_full.setToolTip("Fullscreen (F, Esc to leave)")
+        self._btn_full.clicked.connect(self.toggle_fullscreen)
+
         ctrl_row.addWidget(self._btn_play)
         ctrl_row.addWidget(self._btn_stop)
+        ctrl_row.addWidget(self._btn_loop)
         ctrl_row.addWidget(self._speed_combo)
         ctrl_row.addStretch(1)
         ctrl_row.addWidget(self._btn_mute)
         ctrl_row.addWidget(self._vol_slider)
+        ctrl_row.addWidget(self._btn_full)
         lay.addLayout(ctrl_row)
+
+    def apply_prefs(
+        self,
+        *,
+        autoplay: Optional[bool] = None,
+        loop: Optional[bool] = None,
+        volume: Optional[int] = None,
+        muted: Optional[bool] = None,
+        backend: Optional[str] = None,
+    ) -> None:
+        """Apply playback settings (media.* in the config) to this player."""
+        if autoplay is not None:
+            self._pref_autoplay = bool(autoplay)
+        if loop is not None:
+            self._pref_loop = bool(loop)
+            self._btn_loop.blockSignals(True)
+            self._btn_loop.setChecked(self._pref_loop)
+            self._btn_loop.blockSignals(False)
+            self._apply_loop_to_player()
+        if volume is not None:
+            self._pref_volume = max(0, min(100, int(volume)))
+            self._vol_slider.blockSignals(True)
+            self._vol_slider.setValue(self._pref_volume)
+            self._vol_slider.blockSignals(False)
+            if self._qt_audio is not None:
+                self._qt_audio.setVolume(self._pref_volume / 100.0)
+        if muted is not None:
+            self._pref_muted = bool(muted)
+            self._muted = self._pref_muted
+            self._btn_mute.setText("🔇" if self._muted else "🔊")
+            if self._qt_audio is not None:
+                self._qt_audio.setMuted(self._muted)
+        if backend is not None:
+            self._pref_backend = str(backend or "auto")
+
+    def _apply_loop_to_player(self) -> None:
+        if self._qt_player is None:
+            return
+        try:
+            from PySide6.QtMultimedia import QMediaPlayer
+
+            loops = QMediaPlayer.Loops.Infinite if self._pref_loop else QMediaPlayer.Loops.Once
+            self._qt_player.setLoops(loops)
+        except Exception:
+            pass
+
+    def _on_loop_toggled(self, checked: bool) -> None:
+        self._pref_loop = bool(checked)
+        self._apply_loop_to_player()
+
+    def _ensure_video_widget(self) -> Any:
+        """Create (once) the surface that shows live video frames."""
+        if self._video_widget is not None:
+            return self._video_widget
+        try:
+            from PySide6.QtMultimediaWidgets import QVideoWidget
+
+            widget = QVideoWidget(self)
+            widget.setMinimumHeight(140 if self._compact else 260)
+            widget.setStyleSheet("background-color: #05070c; border-radius: 6px;")
+            widget.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            widget.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+            # place it directly under the thumbnail label, inside the same layout
+            lay = self.layout()
+            idx = lay.indexOf(self._frame_lbl)
+            lay.insertWidget(idx if idx >= 0 else 1, widget)
+            widget.hide()
+            self._video_widget = widget
+            return widget
+        except Exception as exc:
+            self._err_sig.emit(f"In-app video unavailable ({exc.__class__.__name__}); use ↗ Open Player.")
+            return None
+
+    def toggle_fullscreen(self) -> None:
+        widget = self._video_widget
+        if widget is None or not widget.isVisible():
+            # nothing playing video: fall back to the window that hosts us
+            win = self.window()
+            if win is None:
+                return
+            if win.isFullScreen():
+                win.showNormal()
+                self._fullscreen = False
+            else:
+                win.showFullScreen()
+                self._fullscreen = True
+            return
+        if widget.isFullScreen():
+            widget.setFullScreen(False)
+            self._fullscreen = False
+        else:
+            widget.setFullScreen(True)
+            self._fullscreen = True
+            widget.setFocus()
+
+    def keyPressEvent(self, event: Any) -> None:  # noqa: N802 (Qt naming)
+        key = event.key()
+        if key == Qt.Key.Key_Space:
+            self.toggle_play()
+            event.accept()
+            return
+        if key in (Qt.Key.Key_Left, Qt.Key.Key_Right):
+            step = 5000 if not (event.modifiers() & Qt.KeyboardModifier.ShiftModifier) else 30000
+            delta = -step if key == Qt.Key.Key_Left else step
+            target = max(0, min(self._duration_ms, self._current_pos_ms + delta))
+            self._seek_slider.setValue(target)
+            self._on_seek_end()
+            event.accept()
+            return
+        if key in (Qt.Key.Key_Up, Qt.Key.Key_Down):
+            delta = 5 if key == Qt.Key.Key_Up else -5
+            self._vol_slider.setValue(max(0, min(100, self._vol_slider.value() + delta)))
+            event.accept()
+            return
+        if key == Qt.Key.Key_M:
+            self._toggle_mute()
+            event.accept()
+            return
+        if key == Qt.Key.Key_F:
+            self.toggle_fullscreen()
+            event.accept()
+            return
+        if key == Qt.Key.Key_Escape and self._fullscreen:
+            self.toggle_fullscreen()
+            event.accept()
+            return
+        super().keyPressEvent(event)
 
     def set_thumbnail_cache(self, cache: Optional[ThumbnailCache]) -> None:
         self._thumbnails = cache
@@ -214,8 +370,18 @@ class SideViewMediaPlayer(QFrame):
                 continue
         self._on_backend_error("No desktop opener (`gio` / `xdg-open`) found.")
 
+    def _video_is_live(self) -> bool:
+        """True while the in-app video surface is on screen (thumbnails stay out of its way)."""
+        w = self._video_widget
+        try:
+            return w is not None and w.isVisible()
+        except Exception:
+            return False
+
     def _show_frame_pixmap(self, img_path: Optional[Path]) -> None:
         if img_path is None or not img_path.is_file():
+            return
+        if self._video_is_live():
             return
         pix = QPixmap(str(img_path))
         if pix.isNull():
@@ -235,7 +401,7 @@ class SideViewMediaPlayer(QFrame):
                 w.hide()
                 w.setParent(None)
                 w.deleteLater()
-        if not frames:
+        if not frames or self._video_is_live():
             self._strip_host.hide()
             return
         for ts, thumb_p in frames:
@@ -288,6 +454,7 @@ class SideViewMediaPlayer(QFrame):
 
         caps = detect_ffmpeg_hwaccel()
         hw_tag = caps.preferred_hwaccel if caps.has_ffmpeg else "static"
+        self._label_locked = False
         self._backend_lbl.setText(f"ffmpeg ({hw_tag}) · thumbnails")
 
         self._duration_sec = max(0.0, float(duration_sec))
@@ -303,11 +470,16 @@ class SideViewMediaPlayer(QFrame):
             self._frame_lbl.hide()
 
         # Enable controls cleanly without loading any persistent streaming decoder
-        audio_only = not is_video
-        self._btn_mute.setEnabled(audio_only)
-        self._vol_slider.setEnabled(audio_only)
+        self._btn_mute.setEnabled(True)
+        self._vol_slider.setEnabled(True)
+        self._btn_full.setEnabled(True)
         for w in (self._btn_play, self._btn_stop, self._seek_slider, self._speed_combo, self._btn_external):
             w.setEnabled(True)
+        if self._video_widget is not None:
+            self._video_widget.hide()
+            self._fullscreen = False
+        if self._pref_autoplay and not self._pref_backend == "external":
+            QTimer.singleShot(0, self.toggle_play)
 
         if is_video and self._thumbnails is not None and caps.has_ffmpeg:
             self._start_storyboard_worker(token, path, self._duration_sec)
@@ -384,7 +556,10 @@ class SideViewMediaPlayer(QFrame):
             self._show_frame_pixmap(self._storyboard[0][1])
             self._rebuild_strip(self._storyboard)
             caps = detect_ffmpeg_hwaccel()
-            self._backend_lbl.setText(f"ffmpeg ({caps.preferred_hwaccel}) · {len(self._storyboard)} frames ({elapsed_ms:.0f}ms)")
+            if not self._label_locked:
+                self._backend_lbl.setText(
+                    f"ffmpeg ({caps.preferred_hwaccel}) · {len(self._storyboard)} frames ({elapsed_ms:.0f}ms)"
+                )
 
     def _on_frame_ready(self, token: int, pos_sec: float, thumb_path: object) -> None:
         if token != self._load_token:
@@ -405,8 +580,17 @@ class SideViewMediaPlayer(QFrame):
         ts, thumb_p = self._storyboard[self._storyboard_idx]
         self._jump_to_storyboard_frame(ts, thumb_p)
 
-    def _init_qt_audio_only(self) -> bool:
+    def _init_qt_media(self, with_video: bool = False) -> bool:
+        """Create the QtMultimedia player (audio always, video output on request)."""
         if self._qt_player is not None:
+            if with_video and self._qt_video_out is None:
+                widget = self._ensure_video_widget()
+                if widget is not None:
+                    try:
+                        self._qt_player.setVideoOutput(widget)
+                        self._qt_video_out = widget
+                    except Exception:
+                        return False
             return True
         try:
             from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
@@ -419,23 +603,64 @@ class SideViewMediaPlayer(QFrame):
             player.positionChanged.connect(self._on_qt_position)
             player.durationChanged.connect(self._on_qt_duration)
             player.playbackStateChanged.connect(self._on_qt_state)
+            player.errorOccurred.connect(self._on_qt_error)
+            if with_video:
+                widget = self._ensure_video_widget()
+                if widget is None:
+                    return False
+                player.setVideoOutput(widget)
+                self._qt_video_out = widget
             self._qt_player = player
             self._qt_audio = audio
+            self._apply_loop_to_player()
             return True
         except Exception as exc:
-            self._err_sig.emit(f"Audio preview unavailable ({exc.__class__.__name__}); use ↗ Open Player.")
+            self._err_sig.emit(f"Media playback unavailable ({exc.__class__.__name__}); use ↗ Open Player.")
             return False
+
+    def _init_qt_audio_only(self) -> bool:
+        return self._init_qt_media(with_video=False)
+
+    def _on_qt_error(self, *_args: Any) -> None:
+        msg = ""
+        try:
+            msg = self._qt_player.errorString() if self._qt_player is not None else ""
+        except Exception:
+            msg = ""
+        self._status_lbl.setText(f"In-app playback failed{(': ' + msg) if msg else ''}. Use ↗ Open Player.")
+        self._status_lbl.show()
+        self._btn_play.setText("▶")
 
     def toggle_play(self) -> None:
         if self._current_path is None:
             return
         if self._is_video:
+            if self._pref_backend == "external":
+                self._launch_external_player()
+                return
+            if self._init_qt_media(with_video=True) and self._qt_player is not None:
+                from PySide6.QtMultimedia import QMediaPlayer
+
+                if self._qt_player.source().isEmpty():
+                    self._qt_player.setSource(QUrl.fromLocalFile(str(self._current_path)))
+                self._backend_lbl.setText("in-app player · QtMultimedia")
+                self._label_locked = True
+                widget = self._video_widget
+                if widget is not None:
+                    widget.show()
+                    self._frame_lbl.hide()
+                    self._strip_host.hide()
+                if self._qt_player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
+                    self._qt_player.pause()
+                else:
+                    self._qt_player.play()
+                return
+            # QtMultimedia refused: fall back to the keyframe slideshow
             self._playing = not self._playing
             self._btn_play.setText("⏸" if self._playing else "▶")
             if self._playing:
                 self._update_cycle_interval()
                 if not self._storyboard:
-                    # Fallback single keyframe if storyboard wasn't generated yet
                     self._dispatch_seek_frame()
                 else:
                     self._cycle_timer.start()
@@ -449,6 +674,8 @@ class SideViewMediaPlayer(QFrame):
 
             if self._qt_player.source().isEmpty():
                 self._qt_player.setSource(QUrl.fromLocalFile(str(self._current_path)))
+            self._backend_lbl.setText("in-app player · QtMultimedia")
+            self._label_locked = True
             if self._qt_player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
                 self._qt_player.pause()
             else:
@@ -466,6 +693,9 @@ class SideViewMediaPlayer(QFrame):
         self._current_pos_ms = 0
         self._seek_slider.setValue(0)
         self._time_lbl.setText(f"00:00 / {_format_ms(self._duration_ms)}")
+        if self._video_widget is not None and self._video_widget.isVisible():
+            self._video_widget.hide()
+            self._frame_lbl.show()
         if self._storyboard:
             self._storyboard_idx = 0
             self._show_frame_pixmap(self._storyboard[0][1])
@@ -479,10 +709,12 @@ class SideViewMediaPlayer(QFrame):
         audio = self._qt_audio
         self._qt_player = None
         self._qt_audio = None
+        self._qt_video_out = None
         if player is not None:
             try:
                 player.stop()
                 player.setSource(QUrl())
+                player.setVideoOutput(None)
                 player.setAudioOutput(None)
                 player.deleteLater()
             except Exception:
@@ -515,6 +747,11 @@ class SideViewMediaPlayer(QFrame):
         if is_qt_valid(self):
             self._frame_lbl.hide()
             self._strip_host.hide()
+            if self._video_widget is not None:
+                try:
+                    self._video_widget.hide()
+                except Exception:
+                    pass
             self._btn_play.setText("▶")
         self._current_path = None
 
@@ -560,11 +797,12 @@ class SideViewMediaPlayer(QFrame):
         self._seeking = False
         pos_ms = self._seek_slider.value()
         self._current_pos_ms = pos_ms
-        if self._is_video:
+        if self._qt_player is not None:
+            self._seek_debounce.stop()
+            self._qt_player.setPosition(pos_ms)
+        elif self._is_video:
             self._seek_debounce.stop()
             self._dispatch_seek_frame()
-        elif self._qt_player is not None:
-            self._qt_player.setPosition(pos_ms)
 
     def _dispatch_seek_frame(self) -> None:
         if not self._is_video or self._current_path is None or self._thumbnails is None:

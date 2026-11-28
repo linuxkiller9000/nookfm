@@ -187,6 +187,60 @@ def build_operations_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     return page
 
 
+def build_media_page(core: NookCoreApp, parent: QWidget) -> QWidget:
+    """Video and audio playback: autoplay, volume, looping and the backend."""
+    page = QWidget(parent)
+    lay = QVBoxLayout(page)
+    form = QFormLayout()
+
+    def add_check(key: str, label: str, default: bool) -> None:
+        cb = QCheckBox(label)
+        cb.setChecked(bool(core.config.get(key, default)))
+        cb.toggled.connect(lambda v, k=key: core.config.set(k, bool(v)))
+        form.addRow("", cb)
+
+    add_check("media.autoplay", "Play video and audio as soon as a preview opens", False)
+    add_check("media.quick_look_autoplay", "Play as soon as the Space quick look opens", False)
+    add_check("media.loop", "Loop playback", False)
+    add_check("media.muted", "Start muted", False)
+
+    vol = QSpinBox()
+    vol.setRange(0, 100)
+    vol.setSuffix(" %")
+    vol.setValue(int(core.config.get("media.volume", 75) or 0))
+    vol.valueChanged.connect(lambda v: core.config.set("media.volume", int(v)))
+    form.addRow("Volume:", vol)
+
+    backend = QComboBox()
+    backend.addItem("In-app player (QtMultimedia)", "auto")
+    backend.addItem("System player (external window)", "external")
+    current = str(core.config.get("media.video_backend", "auto") or "auto")
+    backend.setCurrentIndex(max(0, backend.findData(current)))
+    backend.currentIndexChanged.connect(
+        lambda _i, b=backend: core.config.set("media.video_backend", str(b.currentData()))
+    )
+    form.addRow("Video playback:", backend)
+
+    note = QLabel(
+        "Playback uses QtMultimedia, which is part of the Qt build NookFM already ships with. "
+        "If a codec is missing, the preview says so and the ↗ Open Player button hands the file to the system player."
+    )
+    note.setObjectName("MutedLabel")
+    note.setWordWrap(True)
+
+    keys = QLabel(
+        "Keys while a preview has focus: Space play/pause · ←/→ seek 5s (Shift 30s) · ↑/↓ volume · M mute · F fullscreen · Esc leave fullscreen."
+    )
+    keys.setObjectName("MutedLabel")
+    keys.setWordWrap(True)
+
+    lay.addLayout(form)
+    lay.addWidget(note)
+    lay.addWidget(keys)
+    lay.addStretch(1)
+    return page
+
+
 def build_zoxide_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     page = QWidget(parent)
     lay = QVBoxLayout(page)

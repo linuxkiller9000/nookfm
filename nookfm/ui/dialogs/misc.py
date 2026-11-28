@@ -248,6 +248,17 @@ class QuickPreviewDialog(QDialog):
 
         if data.kind in ("audio", "video"):
             player = SideViewMediaPlayer(compact=False, parent=self)
+            quick_autoplay = bool(
+                self._core.config.get("media.quick_look_autoplay", False)
+                or self._core.config.get("media.autoplay", False)
+            )
+            player.apply_prefs(
+                autoplay=quick_autoplay,
+                loop=bool(self._core.config.get("media.loop", False)),
+                volume=int(self._core.config.get("media.volume", 75) or 0),
+                muted=bool(self._core.config.get("media.muted", False)),
+                backend=str(self._core.config.get("media.video_backend", "auto") or "auto"),
+            )
             player.load_media(
                 data.path,
                 is_video=(data.kind == "video"),
@@ -258,6 +269,7 @@ class QuickPreviewDialog(QDialog):
             player.media_dropped.connect(self._on_media_dropped)
             self._player = player
             self._body_lay.addWidget(player, 1 if data.kind == "video" else 0)
+            player.setFocus()
             if data.kind == "audio" and data.metadata:
                 info = "\n".join(f"{k}: {v}" for k, v in data.metadata.items())
                 ed = QPlainTextEdit()

@@ -671,6 +671,13 @@ class InspectorSidebar(QFrame):
 
         if data.kind in ("audio", "video"):
             self._media_player.show()
+            self._media_player.apply_prefs(
+                autoplay=bool(self._core.config.get("media.autoplay", False)),
+                loop=bool(self._core.config.get("media.loop", False)),
+                volume=int(self._core.config.get("media.volume", 75) or 0),
+                muted=bool(self._core.config.get("media.muted", False)),
+                backend=str(self._core.config.get("media.video_backend", "auto") or "auto"),
+            )
             self._media_player.load_media(
                 data.path,
                 is_video=(data.kind == "video"),

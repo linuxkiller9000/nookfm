@@ -153,6 +153,14 @@ def default_config() -> dict[str, Any]:
             "save_history": True,
             "history": [],
         },
+        "media": {
+            "autoplay": False,  # start video/audio playback as soon as a preview opens
+            "quick_look_autoplay": False,  # same, but only in the Space quick-look window
+            "volume": 75,
+            "muted": False,
+            "loop": False,
+            "video_backend": "auto",  # "auto" (QtMultimedia in-app) or "external" (system player)
+        },
         "conversion": {
             "default_output_dir": "",  # empty = same as source
             "quality_preset": "balanced",  # "fast", "balanced", "high"
