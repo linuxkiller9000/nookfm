@@ -29,6 +29,7 @@ from nookfm.design.components import NiceToast
 from nookfm.filesystem.archives import create_archive, extract_archive, resolve_extract_here_dir
 from nookfm.filesystem.browser import FileEntry, format_size
 from nookfm.filesystem.operations import ConflictAction
+from nookfm.ui.conflict_prompt import ConflictPrompt
 from nookfm.filesystem.trash import TrashedItem
 from nookfm.navigation.history import NavigationHistory
 from nookfm.settings.window import SettingsWindow
@@ -1353,28 +1354,74 @@ class MainWindow(QMainWindow):
     def paste_into_current(self) -> None:
         self.paste_into_folder(self.current_dir())
 
+    def _conflict_policy(self) -> ConflictAction:
+        policy = str(self._core.config.get("operations.default_conflict_action", "ask"))
+        try:
+            return ConflictAction(policy)
+        except ValueError:
+            return ConflictAction.RENAME
+
+    def _conflict_prompt_for(self, sources: list[Path], dest_dir: Path) -> ConflictPrompt | None:
+        """Ask only when something really clashes and the user asked to be asked."""
+        if str(self._core.config.get("operations.default_conflict_action", "ask")) != "ask":
+            return None
+        if not any((dest_dir / src.name).exists() for src in sources):
+            return None
+        return ConflictPrompt(self)
+
+    def _report_transfer(
+        self,
+        rec,
+        verb: str,
+        requested: int,
+        created: list[Path],
+        prompt: ConflictPrompt | None,
+    ) -> None:
+        """Never leave a copy or move silent: failures, skips and no-ops all say so."""
+        if rec.status.value == "cancelled":
+            self.toast.show_message(f"{verb.lower().rstrip('d')} cancelled", "info")
+            return
+        if rec.status.value != "completed":
+            detail = rec.error or rec.message or "unknown error"
+            self.toast.show_message(f"{verb} {requested} item(s) failed: {detail}", "error")
+            return
+        skipped = prompt.skipped if prompt is not None else max(0, requested - len(created))
+        if not created:
+            reason = f" Skipped {skipped} existing item(s)." if skipped else ""
+            self.toast.show_message(f"{verb}: nothing changed.{reason}", "warning")
+            return
+        if skipped:
+            self.toast.show_message(
+                f"{verb} {len(created)} item(s); skipped {skipped} existing one(s)", "warning"
+            )
+
     def paste_into_folder(self, dest_dir: Path) -> None:
         payload = self._core.clipboard.get_paths()
         if not payload.paths:
             return
-        policy = str(self._core.config.get("operations.default_conflict_action", "ask"))
-        conflict_act = ConflictAction.RENAME if policy == "ask" else ConflictAction(policy)
+        prompt = self._conflict_prompt_for(payload.paths, dest_dir)
+        conflict_act = ConflictAction.RENAME if prompt is not None else self._conflict_policy()
         op_name = "Move" if payload.is_cut else "Copy"
 
         def _work(ctx: TaskContext):
             if payload.is_cut:
-                return self._core.operations.move_items(payload.paths, dest_dir, conflict_action=conflict_act, ctx=ctx)
-            return self._core.operations.copy_items(payload.paths, dest_dir, conflict_action=conflict_act, ctx=ctx)
+                return self._core.operations.move_items(
+                    payload.paths, dest_dir, conflict_action=conflict_act, resolver=prompt, ctx=ctx
+                )
+            return self._core.operations.copy_items(
+                payload.paths, dest_dir, conflict_action=conflict_act, resolver=prompt, ctx=ctx
+            )
 
         def _done(rec, res):
+            created = [Path(p) for p in (res or [])]
             if payload.is_cut and rec.status.value == "completed":
                 self._core.clipboard.clear_cut_state()
-            if rec.status.value == "completed" and res:
-                created = [Path(p) for p in res]
+            if rec.status.value == "completed" and created:
                 if payload.is_cut:
                     self._core.undo.push(MoveAction(list(zip(payload.paths, created))))
                 else:
                     self._core.undo.push(CopyAction(created))
+            self._report_transfer(rec, "Moved" if payload.is_cut else "Copied", len(payload.paths), created, prompt)
             self._schedule_refresh()
 
         self._core.tasks.submit(
@@ -1471,23 +1518,28 @@ class MainWindow(QMainWindow):
                 self._schedule_refresh()
             return
 
-        policy = str(self._core.config.get("operations.default_conflict_action", "ask"))
-        conflict_act = ConflictAction.RENAME if policy == "ask" else ConflictAction(policy)
+        prompt = self._conflict_prompt_for(sources, target_dir)
+        conflict_act = ConflictAction.RENAME if prompt is not None else self._conflict_policy()
         is_move = op == "move"
         op_label = "Move" if is_move else "Copy"
 
         def _work(ctx: TaskContext):
             if is_move:
-                return self._core.operations.move_items(sources, target_dir, conflict_action=conflict_act, ctx=ctx)
-            return self._core.operations.copy_items(sources, target_dir, conflict_action=conflict_act, ctx=ctx)
+                return self._core.operations.move_items(
+                    sources, target_dir, conflict_action=conflict_act, resolver=prompt, ctx=ctx
+                )
+            return self._core.operations.copy_items(
+                sources, target_dir, conflict_action=conflict_act, resolver=prompt, ctx=ctx
+            )
 
         def _done(rec, res):
-            if rec.status.value == "completed" and res:
-                created = [Path(p) for p in res]
+            created = [Path(p) for p in (res or [])]
+            if rec.status.value == "completed" and created:
                 if is_move:
                     self._core.undo.push(MoveAction(list(zip(sources, created))))
                 else:
                     self._core.undo.push(CopyAction(created))
+            self._report_transfer(rec, "Moved" if is_move else "Copied", len(sources), created, prompt)
             self._schedule_refresh()
 
         self._core.tasks.submit(

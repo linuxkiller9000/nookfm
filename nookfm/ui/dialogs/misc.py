@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFormLayout,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -22,7 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 from nookfm.core.application import NookCoreApp
-from nookfm.filesystem.browser import FileEntry, format_size
+from nookfm.filesystem.browser import FileEntry, format_size, human_modified
 from nookfm.filesystem.operations import ConflictAction
 from nookfm.ui.dnd import extract_local_paths_from_mime
 from nookfm.ui.media_player import SideViewMediaPlayer
@@ -30,31 +31,51 @@ from nookfm.ui.qt_safety import clear_focus_safely, mark_destroyed
 
 
 class ConflictDialog(QDialog):
-    """Interactive copy/move conflict prompt (Skip / Replace / Rename / Cancel)."""
+    """Ask what to do when a name clashes: Replace, Skip, Keep both, or Cancel."""
 
-    def __init__(self, src: Path, dst: Path, parent: QWidget | None = None) -> None:
+    def __init__(self, src: Path, dst: Path, parent: QWidget | None = None, remaining: int = 0) -> None:
         super().__init__(parent)
-        self.setWindowTitle("File Conflict")
+        self.setWindowTitle("Item already exists")
         self.action = ConflictAction.CANCEL
         self.apply_to_all = False
 
         lay = QVBoxLayout(self)
-        lay.addWidget(QLabel(f"Destination already exists:\n{dst}"))
-        lay.addWidget(QLabel(f"Source: {src}"))
+        lay.setSpacing(10)
+        heading = QLabel(f"<b>{dst.name}</b> already exists in <b>{dst.parent.name or dst.parent}</b>.")
+        heading.setWordWrap(True)
+        lay.addWidget(heading)
 
-        self._all_cb = QCheckBox("Apply choice to remaining conflicts in this operation")
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(14)
+        grid.setVerticalSpacing(4)
+        grid.addWidget(QLabel(""), 0, 0)
+        grid.addWidget(QLabel("<b>Existing</b>"), 0, 1)
+        grid.addWidget(QLabel("<b>Incoming</b>"), 0, 2)
+        grid.addWidget(QLabel("Size"), 1, 0)
+        grid.addWidget(QLabel(_describe_size(dst)), 1, 1)
+        grid.addWidget(QLabel(_describe_size(src)), 1, 2)
+        grid.addWidget(QLabel("Modified"), 2, 0)
+        grid.addWidget(QLabel(_describe_modified(dst)), 2, 1)
+        grid.addWidget(QLabel(_describe_modified(src)), 2, 2)
+        lay.addLayout(grid)
+
+        self._all_cb = QCheckBox(
+            f"Do this for all {remaining} remaining conflicts" if remaining > 0
+            else "Do this for all remaining conflicts"
+        )
         lay.addWidget(self._all_cb)
 
         btns = QHBoxLayout()
-        for label, act in (
-            ("Skip", ConflictAction.SKIP),
-            ("Rename", ConflictAction.RENAME),
-            ("Replace", ConflictAction.REPLACE),
-            ("Cancel", ConflictAction.CANCEL),
+        btns.addStretch(1)
+        for label, act, primary in (
+            ("Replace", ConflictAction.REPLACE, True),
+            ("Skip", ConflictAction.SKIP, False),
+            ("Keep both", ConflictAction.RENAME, False),
+            ("Cancel", ConflictAction.CANCEL, False),
         ):
             b = QPushButton(label)
-            if act == ConflictAction.RENAME:
-                b.setObjectName("PrimaryButton")
+            b.setObjectName("PrimaryButton" if primary else "GhostButton")
+            b.setDefault(primary)
             b.clicked.connect(lambda _=False, a=act: self._choose(a))
             btns.addWidget(b)
         lay.addLayout(btns)
@@ -68,6 +89,22 @@ class ConflictDialog(QDialog):
         mark_destroyed(self)
         clear_focus_safely(self)
         super().done(result)
+
+
+def _describe_size(path: Path) -> str:
+    try:
+        if path.is_dir():
+            return "folder"
+        return format_size(path.stat().st_size)
+    except OSError:
+        return "unknown"
+
+
+def _describe_modified(path: Path) -> str:
+    try:
+        return human_modified(path.stat().st_mtime)
+    except OSError:
+        return "unknown"
 
 
 class BatchRenameDialog(QDialog):
