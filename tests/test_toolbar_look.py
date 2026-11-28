@@ -35,6 +35,36 @@ class TestToolbarLook(unittest.TestCase):
         self.assertIn("TopBar", self.bar.styleSheet())
         self.assertGreaterEqual(self.bar.minimumHeight(), 44)
 
+    def test_atlas_bar_matches_a_dark_theme(self) -> None:
+        self.core.config.set("appearance.theme", "Atlas Dark")
+        self.bar.apply_look(self.core.config)
+        sheet = self.bar.styleSheet()
+        self.assertIn("#1c1c1b", sheet)
+        self.assertNotIn("#fbfbfa", sheet)
+
+    def test_atlas_bar_matches_a_light_theme(self) -> None:
+        self.core.config.set("appearance.theme", "Atlas Light")
+        self.bar.apply_look(self.core.config)
+        sheet = self.bar.styleSheet()
+        self.assertIn("#ffffff", sheet)
+        self.assertNotIn("#1c1c1b", sheet)
+
+    def test_theme_darkness_comes_from_the_theme(self) -> None:
+        from nookfm.design.parts import theme_is_dark
+
+        self.core.config.set("appearance.theme", "Atlas Dark")
+        self.assertTrue(theme_is_dark(self.core.config))
+        self.core.config.set("appearance.theme", "Atlas Light")
+        self.assertFalse(theme_is_dark(self.core.config))
+
+    def test_tint_keeps_a_null_icon_alone(self) -> None:
+        from PySide6.QtGui import QIcon
+
+        from nookfm.design.parts import tint_icon
+
+        blank = QIcon()
+        self.assertTrue(tint_icon(blank, "#ffffff").isNull())
+
     def test_classic_restores_the_old_bar(self) -> None:
         set_all_parts(self.core.config, ATLAS)
         self.bar.apply_look(self.core.config)

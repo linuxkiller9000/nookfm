@@ -222,6 +222,7 @@ class NookToolbar(QFrame):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("ToolbarFrame")
+        self._original_icons: dict[int, QIcon] = {}
         self._show_breadcrumbs = True
         layout = QHBoxLayout(self)
         self._toolbar_layout = layout
@@ -525,21 +526,40 @@ class NookToolbar(QFrame):
 
         self._rebuild_overflow_menu()
 
+    def _tint_toolbar_icons(self, color: Optional[str], tint_icon) -> None:
+        """Pack icons are drawn in one color per look, so they never wash out on a dark bar."""
+        for button in self.findChildren(QToolButton) + self.findChildren(QPushButton):
+            icon = button.icon()
+            if icon is None or icon.isNull():
+                continue
+            if color is None:
+                button.setIcon(self._original_icons.get(id(button), icon))
+                continue
+            if id(button) not in self._original_icons:
+                self._original_icons[id(button)] = icon
+            size = button.iconSize().width() or 20
+            button.setIcon(tint_icon(self._original_icons[id(button)], color, size))
+
     def apply_look(self, config) -> None:
         """Take the toolbar's look from the look registry (Atlas or Classic today)."""
-        from nookfm.design.parts import atlas_qss, part_style
+        from nookfm.design.parts import ATLAS_COLORS, ATLAS_COLORS_DARK, atlas_qss_for, part_style, theme_is_dark, tint_icon
 
         look = part_style(config, "toolbar")
         if look == "atlas":
+            dark = theme_is_dark(config)
+            colors = ATLAS_COLORS_DARK if dark else ATLAS_COLORS
             self.setObjectName("TopBar")
-            self.setStyleSheet(atlas_qss("toolbar"))
+            self.setAttribute(Qt.WA_StyledBackground, True)
+            self.setStyleSheet(atlas_qss_for(config, "toolbar"))
             self._toolbar_layout.setContentsMargins(10, 6, 10, 6)
             self._toolbar_layout.setSpacing(8)
             self.setMinimumHeight(44)
+            self._tint_toolbar_icons(colors["text"], tint_icon)
         else:
             self.setObjectName("ToolbarFrame")
             self.setStyleSheet("")
             self.setMinimumHeight(0)
+            self._tint_toolbar_icons(None, tint_icon)
         style = self.style()
         style.unpolish(self)
         style.polish(self)

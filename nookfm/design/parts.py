@@ -159,21 +159,100 @@ def atlas_count(config: Any) -> int:
     return sum(1 for part in PART_IDS if is_atlas(config, part))
 
 
+def theme_is_dark(config: Any) -> bool:
+    """Whether the active theme is a dark one, so the Atlas look can match it."""
+    name = str(config.get("appearance.theme", "Atlas Dark") or "Atlas Dark")
+    custom = config.get("appearance.custom_themes", {}) or {}
+    try:
+        from nookfm.design.themes import PRESET_THEMES
+
+        if name in custom:
+            entry = custom[name] or {}
+            colors = entry.get("colors") if isinstance(entry, dict) else None
+            if isinstance(colors, dict) and "is_dark" in colors:
+                return bool(colors["is_dark"])
+        preset = PRESET_THEMES.get(name)
+        if preset is not None:
+            return bool(preset.colors.is_dark)
+    except Exception:
+        pass
+    window = str(config.get("appearance.bg_color", "") or "")
+    if window.startswith("#") and len(window) in (7, 4):
+        try:
+            text = window[1:]
+            if len(text) == 3:
+                text = "".join(ch * 2 for ch in text)
+            r, g, b = (int(text[i : i + 2], 16) for i in (0, 2, 4))
+            return (0.299 * r + 0.587 * g + 0.114 * b) < 128
+        except Exception:
+            pass
+    return True
+
+
+def atlas_qss_for(config: Any, part: str) -> str:
+    """The Atlas fragment for one part, matched to the light or dark theme in use."""
+    return atlas_qss(part, theme_is_dark(config))
+
+
+def tint_icon(icon: Any, color: str, size: int = 20) -> Any:
+    """Recolor a pack icon to one color, so it stays legible on any surface."""
+    if icon is None:
+        return icon
+    try:
+        if icon.isNull():
+            return icon
+        from PySide6.QtCore import QSize, Qt
+        from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
+
+        source = icon.pixmap(QSize(size, size))
+        if source.isNull():
+            return icon
+        tinted = QPixmap(source.size())
+        tinted.fill(Qt.transparent)
+        painter = QPainter(tinted)
+        try:
+            painter.drawPixmap(0, 0, source)
+            painter.setCompositionMode(QPainter.CompositionMode.SourceIn)
+            painter.fillRect(tinted.rect(), QColor(color))
+        finally:
+            painter.end()
+        return QIcon(tinted)
+    except Exception:
+        return icon
+
+
 def atlas_qss(part: str, dark: bool = False) -> str:
     """The stylesheet fragment one Atlas part applies to itself."""
     colors = ATLAS_COLORS_DARK if dark else ATLAS_COLORS
     m = ATLAS_METRICS
     if part == "toolbar":
         return f"""
-        QFrame#TopBar {{ background: {colors['window']}; border-bottom: 1px solid {colors['hairline']}; }}
+        QFrame#TopBar {{ background: {colors['surface']}; border-bottom: 1px solid {colors['hairline']}; }}
+        QFrame#TopBar QLabel {{ color: {colors['secondary']}; background: transparent; }}
         QFrame#TopBar QToolButton, QFrame#TopBar QPushButton {{
             padding: 4px 8px; border-radius: {m['radius'] - 2}px; color: {colors['text']};
             background: transparent; border: none;
         }}
-        QFrame#TopBar QToolButton:hover, QFrame#TopBar QPushButton:hover {{ background: {colors['hover']}; }}
+        QFrame#TopBar QToolButton:hover, QFrame#TopBar QPushButton:hover {{
+            background: {colors['hover']}; color: {colors['text']};
+        }}
+        QFrame#TopBar QToolButton:pressed, QFrame#TopBar QPushButton:pressed {{
+            background: {colors['hairline']};
+        }}
+        QFrame#TopBar QToolButton:checked, QFrame#TopBar QPushButton:checked {{
+            background: {colors['selected']}; color: {colors['text']};
+        }}
+        QFrame#TopBar QToolButton#PaletteButton {{
+            border: 1px solid {colors['hairline']}; color: {colors['secondary']};
+            padding: 3px 10px; font-size: {m['secondary_pt']}pt;
+        }}
+        QFrame#TopBar QToolButton#PaletteButton:hover {{
+            color: {colors['text']}; border-color: {colors['muted']}; background: {colors['hover']};
+        }}
         QFrame#TopBar QLineEdit {{
-            background: {colors['surface']}; border: 1px solid {colors['hairline']};
+            background: {colors['window']}; border: 1px solid {colors['hairline']};
             border-radius: {m['radius'] - 2}px; padding: 5px 10px; color: {colors['text']};
+            selection-background-color: {colors['selected']};
         }}
         """
     if part == "sidebar":
