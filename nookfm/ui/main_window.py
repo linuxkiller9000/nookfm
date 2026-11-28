@@ -399,8 +399,8 @@ class MainWindow(QMainWindow):
         self.inspector.custom_command_requested.connect(self._run_overview_custom_command)
         self.inspector.navigate_requested.connect(self.navigate_to)
 
-        self.search_panel.open_result_requested.connect(self._open_path)
-        self.search_panel.reveal_requested.connect(self.navigate_to)
+        self.search_panel.open_result_requested.connect(self._reveal_search_result)
+        self.search_panel.reveal_requested.connect(self._reveal_search_result)
         self.search_panel.convert_requested.connect(self.open_converter)
         self.search_panel.batch_requested.connect(lambda srcs: self.open_batch_actions(srcs))
 
@@ -1141,6 +1141,13 @@ class MainWindow(QMainWindow):
             self.navigate_to(entry.path)
         else:
             self._open_path(entry.path)
+
+    def _reveal_search_result(self, path: Path) -> None:
+        """A search hit means: open its folder with the file selected."""
+        target = path if path.is_dir() else path.parent
+        self.navigate_to(target)
+        if not path.is_dir():
+            QTimer.singleShot(250, lambda: self._select_path(path))
 
     def _open_path(self, path: Path) -> None:
         if path.is_dir():

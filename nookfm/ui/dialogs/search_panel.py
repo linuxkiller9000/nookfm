@@ -79,7 +79,7 @@ class SearchPanel(QFrame):
         self.query_edit = QLineEdit()
         self.query_edit.setPlaceholderText("s-search filenames or file contents...")
         self.query_edit.textChanged.connect(self._schedule_search)
-        self.query_edit.returnPressed.connect(self.run_search)
+        self.query_edit.returnPressed.connect(self._activate_first_result)
 
         self.mode_combo = QComboBox()
         self.mode_combo.addItem("Filenames (fd)", SearchMode.FILENAME)
@@ -106,9 +106,15 @@ class SearchPanel(QFrame):
         self.btn_close.setFixedWidth(28)
         self.btn_close.clicked.connect(self._close)
 
-        for w in (self.query_edit, self.mode_combo, self.scope_combo, self.btn_search, self.btn_save, self.btn_saved, self.btn_close):
+        self.btn_more = QPushButton("More")
+        self.btn_more.setObjectName("GhostButton")
+        self.btn_more.setCheckable(True)
+        self.btn_more.setToolTip("Show filters: type, size, date, hidden, case, regex")
+
+        for w in (self.query_edit, self.btn_more, self.mode_combo, self.scope_combo, self.btn_search, self.btn_save, self.btn_saved, self.btn_close):
             r1.addWidget(w, 1 if w is self.query_edit else 0)
         lay.addLayout(r1)
+        self._advanced_widgets = [self.mode_combo, self.scope_combo, self.btn_search, self.btn_save, self.btn_saved]
 
         # Row 2: extensions, exclusions, size/date filters, flags
         r2 = QHBoxLayout()
@@ -140,6 +146,10 @@ class SearchPanel(QFrame):
             r2.addWidget(w)
         r2.addStretch(1)
         lay.addLayout(r2)
+        self._advanced_widgets.extend(
+            [self.ext_edit, self.excl_edit, self.min_kb, self.days_spin, self.cb_hidden, self.cb_case, self.cb_regex, self.cb_exact]
+        )
+        self._filter_row = r2
 
         # Results list + status
         self._status = QLabel("Ready")
@@ -148,6 +158,7 @@ class SearchPanel(QFrame):
         self._results.setMaximumHeight(210)
         self._results.setSelectionMode(QListWidget.SelectionMode.ExtendedSelection)
         self._results.itemDoubleClicked.connect(self._open_item)
+        self._results.itemClicked.connect(self._open_item)
         self._results.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self._results.customContextMenuRequested.connect(self._on_result_menu)
 
@@ -159,6 +170,8 @@ class SearchPanel(QFrame):
         self._debounce.timeout.connect(self.run_search)
 
         self._report_ready.connect(self._flush_report)
+        self.btn_more.toggled.connect(self.set_advanced_visible)
+        self.set_advanced_visible(bool(core.config.get("search.show_advanced", False)))
         self.destroyed.connect(self.cleanup)
 
     def cleanup(self) -> None:
@@ -178,6 +191,26 @@ class SearchPanel(QFrame):
     def set_context_dirs(self, current_dir: Path, selected_dir: Optional[Path] = None) -> None:
         self._current_dir = current_dir
         self._selected_dir = selected_dir
+
+
+    def set_advanced_visible(self, visible: bool) -> None:
+        """Quick search shows one box; the filters wait behind More."""
+        for widget in getattr(self, "_advanced_widgets", []):
+            widget.setVisible(bool(visible))
+        if hasattr(self, "btn_more"):
+            self.btn_more.setChecked(bool(visible))
+        self.query_edit.setPlaceholderText(
+            "Search files and folders..."
+            if not visible
+            else "s-search filenames or file contents..."
+        )
+
+    def _activate_first_result(self) -> None:
+        """Enter means: take me to the best match."""
+        if self._results.count():
+            self._open_item(self._results.item(0))
+        else:
+            self.run_search()
 
     def open_and_focus(self, root_dir: Optional[Path] = None) -> None:
         if root_dir is not None:

@@ -138,6 +138,7 @@ def default_config() -> dict[str, Any]:
             "overview_shortcuts": [],
         },
         "search": {
+            "show_advanced": False,  # quick search hides filters until asked
             "fd_path": "",
             "rg_path": "",
             "default_scope": "current",  # "current", "home"
