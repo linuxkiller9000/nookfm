@@ -34,6 +34,17 @@ This file is updated as each feature lands, so it is incomplete until the queue 
 - [ ] Move a tagged file to another folder with NookFM, then open its Tags. Expected: the tag survives the move (it is stored in the file's own metadata; on a filesystem without metadata support it is remembered by path instead).
 - [ ] Settings > Files > turn off "Tags and stars". Expected: the Tags column empties and the sidebar Tags section disappears.
 
+## Sidebar and right panel
+
+- [ ] Settings > Sidebars: move Tags above Places with Move Up. Expected: the sidebar reorders immediately, without a restart.
+- [ ] Rename "Library" to "Quick Access". Expected: the section header shows the new name and the rows inside stay as they were.
+- [ ] Untick a section, then tick it back. Expected: it disappears and returns.
+- [ ] Switch Density to compact. Expected: rows get tighter; back to comfortable makes them roomier again.
+- [ ] Turn off "Show icons next to sidebar entries". Expected: text only, and icons return when re-enabled.
+- [ ] Set Side to right. Expected: the navigation sidebar moves to the right of the file area and the right panel takes the left side.
+- [ ] Right Panel Tabs: untick Changes and Activity. Expected: those tabs disappear. Pick "Always show tab: history" and untick History. Expected: History still shows because it is pinned.
+- [ ] Press Reset sidebar layout. Expected: every sidebar setting returns to the default.
+
 ## Open With
 
 - [ ] Right-click a file > Open With > Choose Application. Expected: a proper dialog, not a plain list: file name and type at the top, a search box, programs with their real icons, the ones that handle this type marked "recommended" and first, and the current default marked "default".

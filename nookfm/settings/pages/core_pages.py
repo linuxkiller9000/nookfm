@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox,
     QColorDialog,
@@ -18,6 +19,8 @@ from PySide6.QtWidgets import (
     QInputDialog,
     QLabel,
     QLineEdit,
+    QListWidget,
+    QListWidgetItem,
     QMessageBox,
     QPushButton,
     QSpinBox,
@@ -470,55 +473,197 @@ def build_sidebars_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     lay = QVBoxLayout(page)
     form = QFormLayout()
 
-    cb_left = QCheckBox("Show Left Navigation Sidebar")
+    cb_left = QCheckBox("Show the navigation sidebar")
     cb_left.setChecked(bool(core.config.get("sidebars.left_visible", True)))
     cb_left.toggled.connect(lambda v: core.config.set("sidebars.left_visible", v))
 
+    combo_side = QComboBox()
+    combo_side.addItems(["left", "right"])
+    combo_side.setCurrentText(str(core.config.get("sidebars.left_side", "left")))
+    combo_side.setToolTip("Which side the navigation sidebar sits on")
+    combo_side.currentTextChanged.connect(lambda v: core.config.set("sidebars.left_side", v))
+
     spin_lw = QSpinBox()
     spin_lw.setRange(150, 420)
+    spin_lw.setSuffix(" px")
     spin_lw.setValue(int(core.config.get("sidebars.left_width", 220)))
     spin_lw.valueChanged.connect(lambda v: core.config.set("sidebars.left_width", v))
 
-    cb_right = QCheckBox("Show Right Inspector Sidebar")
+    combo_density = QComboBox()
+    combo_density.addItems(["comfortable", "compact"])
+    combo_density.setCurrentText(str(core.config.get("sidebars.density", "comfortable")))
+    combo_density.currentTextChanged.connect(lambda v: core.config.set("sidebars.density", v))
+
+    cb_icons = QCheckBox("Show icons next to sidebar entries")
+    cb_icons.setChecked(bool(core.config.get("sidebars.show_icons", True)))
+    cb_icons.toggled.connect(lambda v: core.config.set("sidebars.show_icons", v))
+
+    cb_right = QCheckBox("Show the right panel")
     cb_right.setChecked(bool(core.config.get("sidebars.right_visible", True)))
     cb_right.toggled.connect(lambda v: core.config.set("sidebars.right_visible", v))
 
     spin_rw = QSpinBox()
     spin_rw.setRange(200, 520)
+    spin_rw.setSuffix(" px")
     spin_rw.setValue(int(core.config.get("sidebars.right_width", 290)))
     spin_rw.valueChanged.connect(lambda v: core.config.set("sidebars.right_width", v))
 
     combo_rtab = QComboBox()
-    combo_rtab.addItems(["overview", "activity", "history"])
+    combo_rtab.addItems(["overview", "changes", "activity", "history"])
     combo_rtab.setCurrentText(str(core.config.get("sidebars.default_right_tab", "overview")))
     combo_rtab.currentTextChanged.connect(lambda v: core.config.set("sidebars.default_right_tab", v))
 
-    form.addRow("Left Sidebar:", cb_left)
-    form.addRow("Left Width (px):", spin_lw)
-    form.addRow("Right Inspector:", cb_right)
-    form.addRow("Right Width (px):", spin_rw)
-    form.addRow("Default Inspector Tab:", combo_rtab)
+    form.addRow("Navigation sidebar:", cb_left)
+    form.addRow("Side:", combo_side)
+    form.addRow("Width:", spin_lw)
+    form.addRow("Density:", combo_density)
+    form.addRow("Icons:", cb_icons)
+    form.addRow("Right panel:", cb_right)
+    form.addRow("Right width:", spin_rw)
+    form.addRow("Right panel opens on:", combo_rtab)
     lay.addLayout(form)
 
-    sec_box = QGroupBox("Visible Left Sidebar Sections")
-    sec_lay = QVBoxLayout(sec_box)
-    vis = set(core.config.get("sidebars.visible_sections", ["places", "library", "favorites", "bookmarks", "devices", "custom"]) or [])
-    for sid, label in (
-        ("places", "Places (Home, Desktop, Documents, Downloads...)"),
-        ("library", "Library (Recent Files, Trash)"),
-        ("favorites", "Starred / Favorites"),
-        ("bookmarks", "Bookmarks"),
-        ("devices", "Mounted Drives & Removable Devices"),
-        ("custom", "Custom Shortcuts"),
-        ("tags", "Tags (Starred and your tags)"),
-    ):
+    order_box = QGroupBox("Sidebar Sections (tick to show, order and names below)")
+    order_lay = QVBoxLayout(order_box)
+    section_list = QListWidget()
+    section_list.setObjectName("SidebarSectionList")
+    section_list.setFixedHeight(170)
+    labels = {
+        "places": "Places (Home, Desktop, Documents...)",
+        "library": "Library (Recent Files, Trash)",
+        "favorites": "Starred / Favorites",
+        "bookmarks": "Bookmarks",
+        "devices": "Drives & Network",
+        "tags": "Tags",
+        "custom": "Custom Shortcuts",
+    }
+    visible_sections = set(core.config.get("sidebars.visible_sections", list(labels)) or [])
+    order = [s for s in (core.config.get("sidebars.section_order", []) or []) if s in labels]
+    for sid in labels:
+        if sid not in order:
+            order.append(sid)
+
+    def refresh_list() -> None:
+        section_list.blockSignals(True)
+        section_list.clear()
+        titles = core.config.get("sidebars.section_titles", {}) or {}
+        for sid in order:
+            name = str((titles or {}).get(sid, "") or "").strip() or labels[sid]
+            item = QListWidgetItem(name)
+            item.setData(Qt.ItemDataRole.UserRole, sid)
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Checked if sid in visible_sections else Qt.CheckState.Unchecked)
+            section_list.addItem(item)
+        section_list.blockSignals(False)
+
+    def save_order() -> None:
+        core.config.set("sidebars.section_order", list(order))
+
+    def save_visible() -> None:
+        core.config.set("sidebars.visible_sections", [sid for sid in order if sid in visible_sections])
+
+    def on_item_changed(item) -> None:
+        sid = item.data(Qt.ItemDataRole.UserRole)
+        if item.checkState() == Qt.CheckState.Checked:
+            visible_sections.add(sid)
+        else:
+            visible_sections.discard(sid)
+        save_visible()
+
+    refresh_list()
+    section_list.itemChanged.connect(on_item_changed)
+    order_lay.addWidget(section_list)
+
+    btn_row = QHBoxLayout()
+    btn_up = QPushButton("Move Up")
+    btn_down = QPushButton("Move Down")
+    btn_rename = QPushButton("Rename...")
+    btn_row.addWidget(btn_up)
+    btn_row.addWidget(btn_down)
+    btn_row.addWidget(btn_rename)
+    btn_row.addStretch(1)
+    order_lay.addLayout(btn_row)
+
+    def move(delta: int) -> None:
+        row = section_list.currentRow()
+        target = row + delta
+        if row < 0 or not (0 <= target < len(order)):
+            return
+        order[row], order[target] = order[target], order[row]
+        save_order()
+        refresh_list()
+        section_list.setCurrentRow(target)
+
+    def rename() -> None:
+        item = section_list.currentItem()
+        if item is None:
+            return
+        sid = item.data(Qt.ItemDataRole.UserRole)
+        titles = dict(core.config.get("sidebars.section_titles", {}) or {})
+        current = str(titles.get(sid, "") or labels[sid])
+        text, ok = QInputDialog.getText(order_box, "Rename section", "Section name:", text=current)
+        if not ok:
+            return
+        value = str(text).strip()
+        if not value or value == labels[sid]:
+            titles.pop(sid, None)
+        else:
+            titles[sid] = value
+        core.config.set("sidebars.section_titles", titles)
+        refresh_list()
+
+    btn_up.clicked.connect(lambda: move(-1))
+    btn_down.clicked.connect(lambda: move(1))
+    btn_rename.clicked.connect(rename)
+    lay.addWidget(order_box)
+
+    tabs_box = QGroupBox("Right Panel Tabs")
+    tabs_lay = QHBoxLayout(tabs_box)
+    right_tabs = set(core.config.get("sidebars.right_tabs", ["overview", "changes", "activity", "history"]) or [])
+    for tid, label in (("overview", "Overview"), ("changes", "Changes"), ("activity", "Activity"), ("history", "History")):
         cb = QCheckBox(label)
-        cb.setChecked(sid in vis)
-        cb.toggled.connect(lambda checked, s=sid: _toggle_list_item(core, "sidebars.visible_sections", s, checked))
-        sec_lay.addWidget(cb)
-    lay.addWidget(sec_box)
+        cb.setChecked(tid in right_tabs)
+        cb.toggled.connect(lambda checked, t=tid: _toggle_list_item(core, "sidebars.right_tabs", t, checked))
+        tabs_lay.addWidget(cb)
+    lay.addWidget(tabs_box)
+
+    combo_pin = QComboBox()
+    combo_pin.addItems(["", "overview", "changes", "activity", "history"])
+    combo_pin.setCurrentText(str(core.config.get("sidebars.right_pinned_tab", "") or ""))
+    combo_pin.setToolTip("A tab that stays visible even when its box above is unticked")
+    combo_pin.currentTextChanged.connect(lambda v: core.config.set("sidebars.right_pinned_tab", v))
+    pin_row = QHBoxLayout()
+    pin_row.addWidget(QLabel("Always show tab:"))
+    pin_row.addWidget(combo_pin, 1)
+    lay.addLayout(pin_row)
+
+    btn_reset = QPushButton("Reset sidebar layout")
+    btn_reset.setObjectName("GhostButton")
+    btn_reset.clicked.connect(lambda: _reset_sidebars(core))
+    lay.addWidget(btn_reset)
     lay.addStretch(1)
     return page
+
+
+def _reset_sidebars(core: NookCoreApp) -> None:
+    defaults = {
+        "sidebars.left_visible": True,
+        "sidebars.left_width": 220,
+        "sidebars.left_side": "left",
+        "sidebars.density": "comfortable",
+        "sidebars.show_icons": True,
+        "sidebars.right_visible": True,
+        "sidebars.right_width": 290,
+        "sidebars.default_right_tab": "overview",
+        "sidebars.visible_sections": ["places", "library", "bookmarks", "devices", "tags"],
+        "sidebars.collapsed_sections": [],
+        "sidebars.section_order": ["places", "library", "favorites", "bookmarks", "devices", "tags", "custom"],
+        "sidebars.section_titles": {},
+        "sidebars.right_tabs": ["overview", "changes", "activity", "history"],
+        "sidebars.right_pinned_tab": "",
+    }
+    for key, value in defaults.items():
+        core.config.set(key, value)
 
 
 def _pick_dir(parent: QWidget, line_edit: QLineEdit, on_change) -> None:

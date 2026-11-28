@@ -553,11 +553,35 @@ class NavigationSidebar(QFrame):
             except Exception:
                 pass
 
+        self._apply_section_order()
         self._layout.addStretch(1)
         self._refresh_bookmarks()
 
+    def _section_title(self, sec_id: str, default: str) -> str:
+        titles = self._core.config.get("sidebars.section_titles", {}) or {}
+        if isinstance(titles, dict):
+            custom = str(titles.get(sec_id, "") or "").strip()
+            if custom:
+                return custom
+        return default
+
+    def _apply_section_order(self) -> None:
+        """Reorder the section widgets to the configured order."""
+        order = self._core.config.get("sidebars.section_order", []) or []
+        if not isinstance(order, list) or not order:
+            return
+        present = [sid for sid in order if sid in self._sections]
+        for sid in self._sections:
+            if sid not in present:
+                present.append(sid)
+        for index, sid in enumerate(present):
+            widget = self._sections[sid]
+            self._layout.removeWidget(widget)
+            self._layout.insertWidget(index, widget)
+        self._sections = {sid: self._sections[sid] for sid in present}
+
     def _make_section(self, sec_id: str, title: str, collapsed: bool) -> _CollapsibleSection:
-        sec = _CollapsibleSection(sec_id, title, collapsed)
+        sec = _CollapsibleSection(sec_id, self._section_title(sec_id, title), collapsed)
         sec.toggled.connect(self._on_section_toggled)
         self._sections[sec_id] = sec
         self._layout.addWidget(sec)
@@ -580,6 +604,8 @@ class NavigationSidebar(QFrame):
         icon_names: tuple[str, ...] = (),
     ) -> _SidebarDropButton:
         btn = _SidebarDropButton(text)
+        if not bool(self._core.config.get("sidebars.show_icons", True)):
+            icon_names = ()
         if icon_names:
             icon = named_icon(icon_names[0], size=18, fallbacks=icon_names[1:])
             if icon is None:
@@ -594,7 +620,8 @@ class NavigationSidebar(QFrame):
                 btn.setIconSize(QSize(18, 18))
         btn.setObjectName("GhostButton")
         btn.setToolTip(tip)
-        btn.setStyleSheet("text-align: left; padding: 4px 8px;")
+        pad = "2px 8px" if str(self._core.config.get("sidebars.density", "comfortable")) == "compact" else "4px 8px"
+        btn.setStyleSheet(f"text-align: left; padding: {pad};")
         btn.clicked.connect(slot)
         if drop_dir is not None:
             btn.dropped_paths.connect(lambda srcs, mods, dst=drop_dir: self._emit_dir_drop(srcs, mods, dst))

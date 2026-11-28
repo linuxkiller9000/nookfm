@@ -203,6 +203,7 @@ class MainWindow(QMainWindow):
         lw = int(core.config.get("sidebars.left_width", 220))
         rw = int(core.config.get("sidebars.right_width", 290))
         self.splitter.setSizes([lw, max(450, 1260 - lw - rw), rw])
+        self.apply_sidebar_side()
         self.splitter.setStretchFactor(0, 0)
         self.splitter.setStretchFactor(1, 1)
         self.splitter.setStretchFactor(2, 0)
@@ -1040,6 +1041,21 @@ class MainWindow(QMainWindow):
         cur = self.current_dir()
         if cur.parent != cur:
             self.navigate_to(cur.parent)
+
+    def apply_sidebar_side(self) -> None:
+        """Put the navigation sidebar on the left or the right of the file area."""
+        right = str(self._core.config.get("sidebars.left_side", "left")) == "right"
+        order = [self.inspector, self._center_box, self._left_panel] if right else [
+            self._left_panel, self._center_box, self.inspector
+        ]
+        for widget in order:
+            self.splitter.addWidget(widget)
+        self._left_panel.setVisible(bool(self._core.config.get("sidebars.left_visible", True)))
+        self.inspector.setVisible(bool(self._core.config.get("sidebars.right_visible", True)))
+        lw = int(self._core.config.get("sidebars.left_width", 220))
+        rw = int(self._core.config.get("sidebars.right_width", 290))
+        middle = max(450, 1260 - lw - rw)
+        self.splitter.setSizes([rw, middle, lw] if right else [lw, middle, rw])
 
     def set_group_by(self, key: str) -> None:
         """Group the detailed list by type, date, size or first letter."""
@@ -2180,6 +2196,11 @@ class MainWindow(QMainWindow):
             from nookfm.ui.icons import apply_from_config
 
             apply_from_config(self._core.config)
+            try:
+                self.apply_sidebar_side()
+                self.sidebar.rebuild()
+            except Exception:
+                pass
             try:
                 self.toolbar.apply_pack_icons()
             except Exception:

@@ -310,6 +310,15 @@ class InspectorSidebar(QFrame):
         self.tabs.addTab(self.activity_panel, "Activity")
         self.tabs.addTab(self.history_panel, "History")
 
+        wanted = core.config.get("sidebars.right_tabs", ["overview", "changes", "activity", "history"]) or []
+        wanted = {str(w) for w in wanted} if isinstance(wanted, (list, tuple, set)) else set()
+        pinned = str(core.config.get("sidebars.right_pinned_tab", "") or "")
+        for index in range(self.tabs.count()):
+            label = self.tabs.tabText(index).strip().lower()
+            if label in wanted or label == pinned:
+                continue
+            self.tabs.setTabVisible(index, False)
+
         default_tab = core.config.get("sidebars.default_right_tab", "overview")
         tab_idx = {"overview": 0, "changes": 1, "activity": 2, "history": 3}.get(str(default_tab), 0)
         self.tabs.setCurrentIndex(tab_idx)
