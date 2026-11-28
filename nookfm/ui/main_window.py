@@ -1690,6 +1690,16 @@ class MainWindow(QMainWindow):
             self.toast.show_message("Cannot drop items onto that destination", "warning")
             return
 
+        # Dropping a file back into its own folder is a no-op, the way Thunar
+        # behaves. Without this the clash dialog pops up asking about a copy of
+        # a file onto itself.
+        if op in ("copy", "move"):
+            kept = [src for src in sources if src.parent != target_dir]
+            if len(kept) != len(sources):
+                if not kept:
+                    return
+                sources = kept
+
         if op == "symlink":
             created = 0
             for src in sources:
