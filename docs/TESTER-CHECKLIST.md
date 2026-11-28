@@ -272,6 +272,12 @@ This file is updated as each feature lands, so it is incomplete until the queue 
 - [ ] Shuffle and repeat fill in gently when they are on.
 - [ ] Switch "Music bar" to Classic in Settings > Appearance. Expected: the old bar returns.
 
+## Atlas look, part 10: terminal panel
+
+- [ ] Toggle the built-in terminal (Ctrl+\`). Expected: a flat strip with a hairline above, the output on a slightly lifted surface with a hairline border, and an input box that shows an accent edge when focused.
+- [ ] The Clear / Ctrl+C / close buttons read as quiet text until hovered.
+- [ ] Switch "Terminal" to Classic in Settings > Appearance. Expected: the old panel returns.
+
 ## Known gaps at this stage
 
 Still to come: the paru PKGBUILD with a local AUR-style repo. Everything above this line has landed on the branch and gets tested in one pass.

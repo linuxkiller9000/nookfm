@@ -525,11 +525,27 @@ def atlas_qss(part: str, dark: bool = False) -> str:
         """
     if part == "terminal":
         return f"""
-        QFrame#TerminalPanel {{ background: {colors['surface']}; border-top: 1px solid {colors['hairline']}; }}
-        QFrame#TerminalPanel QPlainTextEdit {{
-            background: {colors['window']}; color: {colors['text']}; border: none;
-            font-family: monospace; font-size: {m['secondary_pt']}pt;
+        QFrame#TerminalPanel {{ background: {colors['window']}; border: none; border-top: 1px solid {colors['hairline']}; }}
+        QFrame#TerminalPanel QLabel {{ color: {colors['text']}; background: transparent; }}
+        QFrame#TerminalPanel QLabel#MutedLabel {{ color: {colors['muted']}; }}
+        QFrame#TerminalPanel QLabel#MusicBarTitle {{ font-weight: 600; }}
+        QFrame#TerminalPanel QPushButton {{
+            background: transparent; border: none; color: {colors['secondary']};
+            padding: 4px 10px; border-radius: {m['radius'] - 4}px;
         }}
+        QFrame#TerminalPanel QPushButton:hover {{ background: {colors['hover']}; color: {colors['text']}; }}
+        QFrame#TerminalPanel QPushButton:pressed {{ background: {colors['hairline']}; }}
+        QFrame#TerminalPanel QPlainTextEdit#TerminalOutput {{
+            background: {colors['surface']}; color: {colors['text']};
+            border: 1px solid {colors['hairline']}; border-radius: {m['radius'] - 2}px;
+            selection-background-color: {colors['selected']};
+        }}
+        QFrame#TerminalPanel QLineEdit#TerminalInput {{
+            background: {colors['surface']}; color: {colors['text']};
+            border: 1px solid {colors['hairline']}; border-radius: {m['radius'] - 4}px;
+            padding: 6px 10px;
+        }}
+        QFrame#TerminalPanel QLineEdit#TerminalInput:focus {{ border: 1px solid {colors['accent']}; }}
         """
     if part == "settings":
         return f"""

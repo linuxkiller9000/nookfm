@@ -664,6 +664,7 @@ class MainWindow(QMainWindow):
         self.inspector.apply_look(self._core.config)
         self._apply_statusbar_look()
         self.music_bar.apply_look(self._core.config)
+        self.terminal_panel.apply_look(self._core.config)
         self.toolbar.set_split_active(self._split_enabled)
         self._primary_pane.set_show_breadcrumbs(show_breadcrumbs)
         self._secondary_pane.set_show_breadcrumbs(show_breadcrumbs)

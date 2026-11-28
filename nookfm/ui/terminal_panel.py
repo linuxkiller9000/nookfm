@@ -294,6 +294,18 @@ class TerminalPanel(QFrame):
 
         self.apply_settings()
 
+    def apply_look(self, config) -> None:
+        """Take the panel's look from the registry and match the theme palette."""
+        from nookfm.design.parts import atlas_qss_for, part_style
+
+        if part_style(config, "terminal") == "atlas":
+            self.setStyleSheet(atlas_qss_for(config, "terminal"))
+        else:
+            self.setStyleSheet("")
+        style = self.style()
+        style.unpolish(self)
+        style.polish(self)
+
     # ---- settings --------------------------------------------------
     def apply_settings(self) -> None:
         font_family = str(self._core.config.get("terminal.font_family", "") or "")
