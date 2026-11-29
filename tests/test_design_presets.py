@@ -150,3 +150,27 @@ class SidebarCurrentTests(unittest.TestCase):
             sb.mark_current(home)
             self.assertFalse([b for b in sb.findChildren(type(marked[0])) if b.property("current") == "true"])
             sb.cleanup()
+
+
+class OverlayTests(unittest.TestCase):
+    def test_rgba_and_overlays(self):
+        import tempfile as _t
+
+        from nookfm.design.presets import _rgba, apply_preset, files_overlay_qss, sidebar_overlay_qss
+
+        self.assertEqual(_rgba("#3daee9", 0.2), "rgba(61,174,233,0.2)")
+        self.assertEqual(_rgba("#fff", 0.5), "rgba(255,255,255,0.5)")
+        self.assertTrue(_rgba("zzz", 0.5).startswith("rgba("))
+        with _t.TemporaryDirectory() as tmp:
+            QApplication.instance() or QApplication([])
+            core = NookCoreApp(base_dir_override=Path(tmp), load_plugins=False)
+            self.assertEqual(files_overlay_qss(core.config), "")
+            self.assertEqual(sidebar_overlay_qss(core.config), "")
+            for pid in ("jux", "finder", "thunar", "dolphin", "explorer", "mix"):
+                apply_preset(core.config, pid)
+                css = files_overlay_qss(core.config)
+                self.assertIn("FileList::item:selected", css, pid)
+                self.assertNotIn("#3daee933", css)
+                self.assertIn("SidebarPanel", sidebar_overlay_qss(core.config), pid)
+            core.config.set("design.presets", False)
+            self.assertEqual(files_overlay_qss(core.config), "")

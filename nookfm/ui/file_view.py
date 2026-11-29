@@ -1362,18 +1362,19 @@ class FileAreaWidget(QWidget):
     def apply_look(self, config) -> None:
         """Take the file area's look from the look registry and match the theme's palette."""
         from nookfm.design.parts import atlas_qss_for, part_style, set_style_if_changed
+        from nookfm.design.presets import files_overlay_qss
 
         if part_style(config, "files") == "atlas":
             self.setObjectName("FileArea")
             self.setAttribute(Qt.WA_StyledBackground, True)
-            set_style_if_changed(self, atlas_qss_for(config, "files"))
+            set_style_if_changed(self, atlas_qss_for(config, "files") + files_overlay_qss(config))
             self._detail_view.setAlternatingRowColors(False)
             self._detail_view.header().setHighlightSections(False)
             for view in (self._grid_view, self._detail_view, self._compact_view, self._gallery_strip, self._tree_nav):
                 view.setFrameShape(QFrame.Shape.NoFrame)
         else:
             self.setObjectName("")
-            set_style_if_changed(self, "")
+            set_style_if_changed(self, files_overlay_qss(config))
             self._detail_view.setAlternatingRowColors(True)
             self._detail_view.header().setHighlightSections(True)
         style = self.style()

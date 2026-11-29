@@ -388,3 +388,51 @@ def sidebar_overlay_qss(config: Any) -> str:
     QFrame#Sidebar QListWidget::item, QFrame#SidebarPanel QListWidget::item {{ border-radius: {radius}px; }}
     QFrame#Sidebar QListWidget::item:selected, QFrame#SidebarPanel QListWidget::item:selected {{ {selected} }}
     """
+
+
+def _rgba(color: str, alpha: float) -> str:
+    """A #rrggbb color as rgba(), since Qt reads 8-digit hex as #aarrggbb."""
+    text = color.lstrip("#")
+    if len(text) == 3:
+        text = "".join(ch * 2 for ch in text)
+    try:
+        r, g, b = (int(text[i : i + 2], 16) for i in (0, 2, 4))
+    except Exception:
+        r, g, b = 111, 155, 255
+    return f"rgba({r},{g},{b},{alpha})"
+
+
+def files_overlay_qss(config: Any) -> str:
+    """Extra list, grid and header rules for the active preset (empty for Atlas Dark or when off)."""
+    if not bool(config.get(ENABLED_KEY, True)):
+        return ""
+    vid = settings_variant(config).variant_id
+    if vid == "atlas":
+        return ""
+    from nookfm.design.parts import theme_is_dark
+
+    dark = theme_is_dark(config)
+    accent = str(config.get("appearance.accent_color", "") or "") or "#3584e4"
+    idle = "rgba(255,255,255,0.10)" if dark else "rgba(0,0,0,0.07)"
+    hover = "rgba(255,255,255,0.05)" if dark else "rgba(0,0,0,0.04)"
+    soft = "rgba(255,255,255,0.16)" if dark else "rgba(0,0,0,0.10)"
+    tint = _rgba(accent, 0.20)
+    tint_edge = _rgba(accent, 0.45)
+    # (item radius, selected item rule, header weight, header uppercase)
+    spec = {
+        "jux": (12, f"background: {tint}; color: inherit;", 700, "none", f"border: 1px solid {accent};"),
+        "mix": (10, f"background: {tint}; color: inherit;", 700, "none", f"border: 1px solid {accent};"),
+        "finder": (6, f"background: {soft}; color: inherit;", 500, "none", f"border: 1px solid {accent};"),
+        "thunar": (0, f"background: {accent}; color: #ffffff;", 600, "none", ""),
+        "dolphin": (3, f"background: {tint}; color: inherit;", 600, "none", f"border: 1px solid {accent};"),
+        "explorer": (2, f"background: {tint}; color: inherit;", 400, "none", f"border: 1px solid {tint_edge};"),
+    }.get(vid)
+    if spec is None:
+        return ""
+    radius, selected, weight, _upper, grid_edge = spec
+    return f"""
+    QTreeView#FileList::item:selected, QListView#CompactList::item:selected {{ {selected} border-radius: {radius}px; }}
+    QListView#FileGrid::item:selected {{ {selected} {grid_edge} border-radius: {radius + 4}px; }}
+    QTreeView#FileList::item:hover, QListView#FileGrid::item:hover, QListView#CompactList::item:hover {{ background: {hover}; border-radius: {radius}px; }}
+    QTreeView#FileList QHeaderView::section {{ font-weight: {weight}; }}
+    """
