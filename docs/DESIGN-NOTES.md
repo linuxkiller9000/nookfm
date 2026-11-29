@@ -1,54 +1,40 @@
-# Design notes: the VLC redesign theme
+# Design notes: what we take from Jux
 
-Source: Juxtopposed, "I Redesigned VLC After 25 Years" (youtu.be/ERFeOgqk324).
-The palette is not published in the description; the rules below come from the
-narration, and the exact hexes come from us until a Figma export arrives.
+Sources read (free, public): the transcript of "world's shortest UI/UX design course" (pickscribe.com/v/wIuVvCuiJhU), the description and transcript of "I Redesigned VLC After 25 Years" (youtube.com/watch?v=ERFeOgqk324), the chapter list of "I Redesigned the ENTIRE YouTube UI from Scratch" (gridvids.com), and juxtopposed.com (which only links out). I could not read the YouTube redesign transcript, so nothing below is claimed from it beyond its chapters (Branding, Layout, Explore, Home, Video). These are notes from text, not from watching the videos, so motion is inferred from her written points only.
 
-## What the design says
+## Her method, in her words
+Main idea first, then user flow, wireframes, design system (colours, type scale, icons, components), then the six principles: hierarchy, contrast, balance, consistency, simplicity, interaction feedback. Colours: mostly neutral, one vivid accent, semantic colours with shade and transparent variants. Type: a small scale (about 14 small, 18 body, 32 title in her example).
 
-- One accent: traffic-cone orange. Everything else is neutral gray on near-black.
-- Two-tone icons (gray + orange) where a menu icon is not clickable; a monochrome
-  set everywhere else.
-- Rectangular, but less sharp than old VLC. Nothing circular.
-- The player is one thin control row: play/pause slightly larger, prev/next either
-  side, fullscreen and settings on the right, subtitle and audio track menus at the
-  bottom right, a thick seek bar, a volume control that reads as a cone.
-- In fullscreen the top bar with the title appears when you hover near it.
-- Settings are one clean list with an info icon per setting, grouped into a dozen
-  categories, hotkeys in their own window.
+## Principles she applies in the VLC redesign
+1. Keep the product's personality. Keep the accent, keep the shape language (rectangular, slightly softer corners), do not copy the round look of every other player.
+2. Put controls where people already look. Fullscreen and settings on the right, tracks (subtitles, audio) on the bottom right, title at the top.
+3. One path per job. Menu bar and right-click menu repeated each other: merge them into one menu and one right-click menu, and remove duplicates.
+4. Never make users leave what they are doing. Library opens in a side panel while the video plays; drag from library to queue.
+5. Make the important thing big and findable. Thick seek bar, a continue prompt next to the playback controls instead of far away.
+6. Settings live near the thing they affect, not in an "advanced" labyrinth. Replace typed numbers with sliders; offer relative and precise values.
+7. Presets and memory: save per-show/per-folder settings so users do not redo them every episode.
+8. Show feedback with the cause: the toast should also show the shortcut that was pressed, not only the action.
+9. Home page: pinned items, recent files, continue where you left off, instead of an empty screen.
+10. Chrome that gets out of the way: top and bottom bars appear on hover and vanish when the pointer leaves.
+11. Distinct concepts stay distinct (queue vs playlist). Name things by what the user thinks, not what the code calls them.
+12. Standard controls where users expect them: view mode, sort and search together in one toolbar; a sort option for the thing people actually want (unwatched first).
 
-## What we shipped
+## What we steal for NookFM (each as an opt-in Atlas option, with a setting to go back)
+| # | Idea | NookFM form | Setting |
+|---|------|-------------|---------|
+| 1 | Feedback shows the shortcut | Toasts for actions triggered by a shortcut append the key, e.g. "Moved to Trash (Del)" | design.toast_shows_shortcut |
+| 2 | Continue where you left off + pinned + recent | Home page on new tab: Pinned, Recent folders, Recent files | design.home_page |
+| 3 | One menu path | Already done: compact context menu; menu-bar duplicates audit next | files.context_menu_style |
+| 4 | Side library without leaving the view | Media inspector panel keeps playing while you browse (exists for video; extend to audio queue) | existing inspector setting |
+| 5 | Hover chrome | Optional auto-hide for the status bar and toolbar in zen mode | design.hover_chrome |
+| 6 | Presets per folder | Remember view mode, sort, grouping per folder (partly exists) | existing per-folder memory |
+| 7 | Thicker, easier seek bar with hover thumbnails | Music/video bar seek bar height option, waveform for audio later | design.thick_seek |
+| 8 | Density and type scale | Comfortable / Compact density using a fixed scale (small 12, body 14, title 20) | design.density |
 
-- `appearance.theme` = "VLC Redesign Dark" or "VLC Redesign Light" (presets in
-  `nookfm/design/themes.py`), with the same token names as every other theme, so
-  every colour stays configurable.
-- Accent override still works: `appearance.accent_color` replaces the orange
-  everywhere without touching the rest of the palette.
-- Radii are softened, not round: 3 / 5 / 8 / 12.
+## What we adapt rather than copy
+- Her VLC orange cone accent does not apply. Atlas keeps its own calm dark palette with one accent.
+- Big centred play buttons are not used: she argues against them, and a file manager should stay quiet.
+- No chat, no network-stream factory, no heavy dialogs.
 
-## Atlas: the working doctrine
-
-- Dark first. "Atlas Dark" is the default theme and every part starts on the Atlas look;
-  "Classic everywhere" in Settings > Appearance puts the old interface back exactly.
-- Calm, direct, no decoration for its own sake. Hairlines instead of boxes, air instead
-  of borders, one accent, no gradients or shadows except the floating right panel and menus.
-- Keyboard first. Ctrl+K sits in the top bar with its key printed beside it; every row
-  that can be reached by a key shows the key; shortcut hints are visible, not hidden.
-- Common actions are one click or one key away, and the next step is always obvious.
-- Dense but not cramped: path, selection count and size, and free space stay visible at
-  all times in the status bar.
-- Quick filter and search are always one keystroke away (Ctrl+F filter, Ctrl+K palette).
-- Sensible defaults that save clicks, and every option is still a setting.
-- New looks are added to the registry in `nookfm/design/parts.py`; each part picks its
-  look from that list, so nothing here is all-or-nothing.
-
-## Still open
-
-- Exact hexes, spacing scale, type scale and frame images need a Figma export
-  (PNG or SVG) or a personal access token; the community file refuses anonymous
-  fetches, and a `.fig` is a kiwi-encoded binary inside a zip that needs a parser
-  plus access to the file.
-- Converting `.fig` into Qt `.ui` later: there is no reliable converter. A
-  realistic path is to read the node tree (colours, text styles, box geometry) and
-  generate a stylesheet plus a rough widget tree, then fix it by hand. Frames as
-  images are the honest fallback for pixel accuracy.
+## Icons
+Atlas uses MonoSlate. No new icons are required for items 1, 2 (reuses folder, clock, pin), 5, 7, 8. Item 2 would use existing "pin" and "clock"; if MonoSlate lacks a "home" glyph, the one extra icon needed is: name `home`, use: new-tab Home page tab icon and toolbar Home entry.
