@@ -111,6 +111,31 @@ class WebTabWindowTests(unittest.TestCase):
         self.assertIn("qt6-webengine", toast.call_args[0][0])
 
     @unittest.skipUnless(web_tab.webengine_available(), "QtWebEngine not installed")
+    def test_themed_and_switching(self):
+        win = self._win(**{"browser.builtin": True})
+        win.open_web_address("about:blank")
+        _spin(1.0)
+        panel = win._web_panel
+        tokens = win._core.themes.current_tokens()
+        self.assertIn(tokens.colors.bg_surface, panel.styleSheet())
+        win._core.config.set("appearance.theme", "Hearth Light", save=False)
+        win._apply_web_look()
+        self.assertIn(win._core.themes.current_tokens().colors.bg_surface, panel.styleSheet())
+        # Files button keeps the web tab, shortcut brings it back
+        panel.files_requested.emit()
+        _spin(0.2)
+        self.assertFalse(panel.isVisible())
+        self.assertEqual(panel.tab_count(), 1)
+        win.toggle_web_view()
+        _spin(0.2)
+        self.assertTrue(panel.isVisible())
+        # clicking the file tab goes to the files
+        win.tab_bar.tabBarClicked.emit(0)
+        _spin(0.2)
+        self.assertFalse(panel.isVisible())
+        self.assertTrue(win._center_splitter.isVisible())
+
+    @unittest.skipUnless(web_tab.webengine_available(), "QtWebEngine not installed")
     def test_builtin_tab_opens_and_closes(self):
         win = self._win(**{"browser.builtin": True})
         win.open_web_address("about:blank")

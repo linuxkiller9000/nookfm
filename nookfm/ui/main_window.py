@@ -494,6 +494,8 @@ class MainWindow(QMainWindow):
         self.tab_bar.files_dropped_on_tab.connect(self._on_drop_on_tab)
 
         self.vertical_tabs.tab_selected.connect(self.tab_bar.setCurrentIndex)
+        self.vertical_tabs.tab_selected.connect(lambda _i: self.show_files_view())
+        self.tab_bar.tabBarClicked.connect(lambda _i: self.show_files_view())
         self.vertical_tabs.new_tab_requested.connect(lambda: self.open_in_new_tab(self.current_dir()))
         self.vertical_tabs.duplicate_tab_requested.connect(self._duplicate_tab)
         self.vertical_tabs.close_tab_requested.connect(self._close_tab)
@@ -592,6 +594,7 @@ class MainWindow(QMainWindow):
             "shortcut_overlay": self.show_shortcuts_overlay,
             "command_palette": self.show_command_palette,
             "layout_editor": self.toggle_layout_edit_mode,
+            "toggle_web": self.toggle_web_view,
             "toggle_terminal": self.toggle_terminal_panel,
             "git_manager": self.open_git_manager,
             "connect_server": self.connect_to_server,
@@ -920,6 +923,7 @@ class MainWindow(QMainWindow):
             self._secondary_pane.file_area.apply_look(self._core.config)
             self._secondary_pane.apply_look(self._core.config)
         self.inspector.apply_look(self._core.config)
+        self._apply_web_look()
         self._apply_statusbar_look()
         if self.music_bar is not None:
             self.music_bar.apply_look(self._core.config)
@@ -2988,6 +2992,8 @@ class MainWindow(QMainWindow):
                 web_tab.prepare_for_webengine(MainWindow._all_windows)
                 self._web_panel = web_tab.WebBrowserPanel(self._center_box)
                 self._web_panel.closed.connect(self._close_web_panel)
+                self._web_panel.files_requested.connect(self.show_files_view)
+                self._apply_web_look()
                 self._center_layout.insertWidget(1, self._web_panel, 1)
             if self._web_panel.open_url(url):
                 self._center_splitter.hide()
@@ -2997,6 +3003,33 @@ class MainWindow(QMainWindow):
             self.toast.show_message("The built-in browser could not start. Opening in your default browser.", "warning")
         if not web_tab.open_external(url):
             self.toast.show_message("Could not open the address in your default browser (xdg-open failed)", "error")
+
+    def _apply_web_look(self) -> None:
+        panel = self._web_panel
+        if panel is None:
+            return
+        try:
+            panel.apply_theme(self._core.themes.current_tokens())
+        except Exception:
+            pass
+
+    def show_files_view(self) -> None:
+        """Leave the web view for the files. The web tabs stay open."""
+        if self._web_panel is not None and self._web_panel.isVisible():
+            self._web_panel.hide()
+            self._center_splitter.show()
+
+    def toggle_web_view(self) -> None:
+        """Ctrl+Shift+B: switch between the files and the open web tabs."""
+        panel = self._web_panel
+        if panel is not None and panel.isVisible():
+            self.show_files_view()
+        elif panel is not None and panel.tab_count() > 0:
+            self._center_splitter.hide()
+            panel.show()
+            self.search_panel.hide()
+        else:
+            self.toast.show_message("No web tab is open. Type a web address in the address bar to open one.", "info")
 
     def _close_web_panel(self) -> None:
         if self._web_panel is not None:

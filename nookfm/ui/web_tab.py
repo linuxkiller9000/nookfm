@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from typing import Any, Optional
 
-from PySide6.QtCore import QUrl, Signal
+from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLineEdit, QPushButton, QStackedWidget, QTabBar, QVBoxLayout, QWidget
 
@@ -76,10 +76,33 @@ def open_external(url: str) -> bool:
         return False
 
 
+def _close_icon_path(color: str) -> str:
+    """A small themed x for the tab close buttons, drawn once per colour into the temp folder."""
+    import os
+    import tempfile
+
+    from PySide6.QtCore import QPointF
+    from PySide6.QtGui import QColor, QPainter, QPen, QPixmap
+
+    path = os.path.join(tempfile.gettempdir(), f"nookfm_tabclose_{color.lstrip('#')}.png")
+    if not os.path.exists(path):
+        pm = QPixmap(12, 12)
+        pm.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pm)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(QPen(QColor(color), 1.5))
+        painter.drawLine(QPointF(3, 3), QPointF(9, 9))
+        painter.drawLine(QPointF(9, 3), QPointF(3, 9))
+        painter.end()
+        pm.save(path, "PNG")
+    return path.replace("\\", "/")
+
+
 class WebBrowserPanel(QFrame):
     """Tabs of web pages shown in place of the file area. Closing the last tab goes back to the files."""
 
     closed = Signal()
+    files_requested = Signal()
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -101,11 +124,11 @@ class WebBrowserPanel(QFrame):
         self.btn_reload = QPushButton("Reload")
         self.url_edit = QLineEdit()
         self.url_edit.setPlaceholderText("Web address")
-        self.url_edit.setMinimumWidth(320)
+        self.url_edit.setMinimumWidth(120)
         self.btn_external = QPushButton("Browser")
         self.btn_files = QPushButton("Files")
         self.btn_external.setToolTip("Open this page in your default browser")
-        self.btn_files.setToolTip("Close the web tabs and go back to the files")
+        self.btn_files.setToolTip("Back to the files. The web tabs stay open (Ctrl+Shift+B brings them back)")
         for b in (self.btn_back, self.btn_fwd, self.btn_reload):
             row.addWidget(b)
         row.addWidget(self.url_edit, 1)
@@ -119,8 +142,39 @@ class WebBrowserPanel(QFrame):
         self.btn_fwd.clicked.connect(lambda: self._cur_call("forward"))
         self.btn_reload.clicked.connect(lambda: self._cur_call("reload"))
         self.btn_external.clicked.connect(lambda: open_external(self.url_edit.text()))
-        self.btn_files.clicked.connect(self.closed.emit)
+        self.btn_files.clicked.connect(self.files_requested.emit)
         self.url_edit.returnPressed.connect(lambda: self.open_url(self.url_edit.text(), new_tab=False))
+
+    def apply_theme(self, tokens) -> None:
+        """Colour the tab strip, address row and buttons from the active theme."""
+        c = tokens.colors
+        close_icon = _close_icon_path(c.text_secondary)
+        self.setObjectName("WebBrowserPanel")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        qss = f"""
+QFrame#WebBrowserPanel {{ background-color: {c.bg_window}; }}
+QFrame#WebBrowserPanel QTabBar {{ background: {c.bg_window}; }}
+QFrame#WebBrowserPanel QTabBar::tab {{
+    background: {c.bg_surface}; color: {c.text_secondary}; border: 1px solid {c.border_subtle};
+    border-bottom: none; padding: 5px 10px; margin-right: 2px; border-top-left-radius: 6px; border-top-right-radius: 6px;
+}}
+QFrame#WebBrowserPanel QTabBar::tab:selected {{ background: {c.bg_selected}; color: {c.text_primary}; border-color: {c.border_strong}; }}
+QFrame#WebBrowserPanel QTabBar::tab:hover {{ background: {c.bg_hover}; }}
+QFrame#WebBrowserPanel QTabBar::close-button {{ subcontrol-position: right; margin: 2px; image: url("{close_icon}"); }}
+QFrame#WebBrowserPanel QLineEdit {{
+    background: {c.bg_input}; color: {c.text_primary}; border: 1px solid {c.border_subtle}; border-radius: 6px; padding: 4px 8px;
+    selection-background-color: {c.accent};
+}}
+QFrame#WebBrowserPanel QLineEdit:focus {{ border-color: {c.accent}; }}
+QFrame#WebBrowserPanel QPushButton {{
+    background: {c.bg_surface}; color: {c.text_primary}; border: 1px solid {c.border_subtle}; border-radius: 6px; padding: 4px 12px;
+}}
+QFrame#WebBrowserPanel QPushButton:hover {{ background: {c.bg_hover}; border-color: {c.border_strong}; }}
+QFrame#WebBrowserPanel QPushButton:pressed {{ background: {c.bg_selected}; }}
+"""
+        if qss != getattr(self, "_last_qss", None):
+            self._last_qss = qss
+            self.setStyleSheet(qss)
 
     def _cur_call(self, name: str) -> None:
         v = self.stack.currentWidget()

@@ -56,6 +56,7 @@ DEFAULT_SHORTCUTS: dict[str, str] = {
     "shortcut_overlay": "Ctrl+/",
     "command_palette": "Ctrl+K",
     "layout_editor": "Ctrl+Shift+E",
+    "toggle_web": "Ctrl+Shift+B",
     "toggle_terminal": "Ctrl+`",
     "git_manager": "Ctrl+Shift+G",
     "connect_server": "Ctrl+Shift+N",

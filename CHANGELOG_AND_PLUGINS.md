@@ -122,6 +122,9 @@ Every major milestone, feature addition, refactor, removal, and stability fix ac
   - Added executable root `./build.sh` supporting one-command local AUR build & install via `paru -Bi packaging/arch` (`--pkg-only`, `--srcinfo`, `--check`/`--dry-run`, `--noconfirm`, `--all`) AND portable AppImage generation via `./build.sh --appimage` (`packaging/appimage/build_appimage.sh`, with `--download-tool` / `--appdir-only` and `--portable` sidecar config mode).
   - Organized Arch packaging cleanly under `packaging/arch/` (`PKGBUILD`, `.SRCINFO`), AppImage tooling under `packaging/appimage/`, and desktop assets under `packaging/xdg/` (`nookfm.desktop`, `nookfm.svg`).
 
+### v2.3.4 (unreleased) — Web tab follows the theme
+- The web tab strip (tabs, Back/Forward/Reload, address, Browser/Files) is coloured from the active theme and themed close buttons. Files button and clicking a file tab leave the web view without closing the web tabs; Ctrl+Shift+B (Files / Web in Shortcuts) switches back.
+
 ### v2.3.3 — Web addresses in the address bar
 - Bug sweep: the Variant picker now follows Apply Design and Restore Previous, and Restore Previous resets the variant.
 - A web address typed or pasted in the address bar opens in the web tab (if on and installed) or the default browser, instead of "Path does not exist". Setting: Files & Folders > Address bar. A missing qt6-webengine now shows a clear toast, and a failed browser hand-over falls back to xdg-open.
