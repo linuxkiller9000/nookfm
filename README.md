@@ -1,6 +1,12 @@
 # NookFM
 
-**NookFM (v2.1.0)** is a modular, lightweight, offline-first Linux file manager pairing a **native Rust core & backend (`nookfm._nookfm_rs` via PyO3)** with a **Python + PySide6 (Qt6) UI**, engineered specifically for **Arch Linux** across both **XFCE (X11)** and **Niri (Wayland)** on modest hardware (tested against Dell Inspiron N5010 targets: Intel Core i3-M 370, 6 GB RAM, integrated graphics, 1366x768 display).
+**NookFM (v2.3.1)** is a modular, lightweight, offline-first Linux file manager pairing a **native Rust core & backend (`nookfm._nookfm_rs` via PyO3)** with a **Python + PySide6 (Qt6) UI**, engineered specifically for **Arch Linux** across both **XFCE (X11)** and **Niri (Wayland)** on modest hardware (tested against Dell Inspiron N5010 targets: Intel Core i3-M 370, 6 GB RAM, integrated graphics, 1366x768 display).
+
+## Showcase
+
+<video src="https://github.com/linuxkiller9000/nookfm/raw/main/docs/nookfm_showcase.mp4" controls muted width="720"></video>
+
+If the player does not load, open the [showcase video](docs/nookfm_showcase.mp4) directly (62 s, under 1 MB, with narration and music).
 
 ## Architecture Split
 
@@ -33,7 +39,7 @@
 # Build & install NookFM as a local Arch Linux AUR package using paru:
 ./build.sh
 
-# Or build a standalone portable AppImage (dist/NookFM-2.1.0-<arch>.AppImage):
+# Or build a standalone portable AppImage (dist/NookFM-2.3.1-<arch>.AppImage):
 ./build.sh --appimage --download-tool
 
 # Inspect / dry-run build configuration:

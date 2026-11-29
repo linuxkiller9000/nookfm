@@ -16,7 +16,7 @@ import re
 from pathlib import Path
 txt = (Path("${REPO_ROOT}") / "nookfm" / "__init__.py").read_text(encoding="utf-8")
 m = re.search(r'__version__\s*=\s*"([^"]+)"', txt)
-print(m.group(1) if m else "2.3.0")
+print(m.group(1) if m else "2.3.1")
 PY
 )"
 
