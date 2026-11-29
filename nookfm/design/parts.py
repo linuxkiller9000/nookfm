@@ -345,7 +345,10 @@ def atlas_qss(part: str, dark: bool = False) -> str:
         QTreeView#FileList::item:hover, QListView#FileGrid::item:hover, QListView#CompactList::item:hover {{
             background: {colors['hover']};
         }}
-        QTreeView#FileList::item:selected, QListView#CompactList::item:selected {{
+        QTreeView#FileList::item:selected {{
+            background: {colors['selected']}; color: {colors['text']};
+        }}
+        QListView#CompactList::item:selected {{
             background: {colors['selected']}; color: {colors['text']};
             border-radius: {m['card_radius']}px;
         }}

@@ -122,6 +122,12 @@ Every major milestone, feature addition, refactor, removal, and stability fix ac
   - Added executable root `./build.sh` supporting one-command local AUR build & install via `paru -Bi packaging/arch` (`--pkg-only`, `--srcinfo`, `--check`/`--dry-run`, `--noconfirm`, `--all`) AND portable AppImage generation via `./build.sh --appimage` (`packaging/appimage/build_appimage.sh`, with `--download-tool` / `--appdir-only` and `--portable` sidecar config mode).
   - Organized Arch packaging cleanly under `packaging/arch/` (`PKGBUILD`, `.SRCINFO`), AppImage tooling under `packaging/appimage/`, and desktop assets under `packaging/xdg/` (`nookfm.desktop`, `nookfm.svg`).
 
+### v2.2.2 — Design Presets and Restyled Settings
+- **Design presets** (`nookfm/design/presets.py`): Settings > Appearance > Design picks a whole look in one step: Atlas Dark (default), Jux, Source List (Finder-style), Compact GTK (Thunar-style), Panels (Dolphin-style), Navigation Pane (Explorer-style) and Mix (Jux plus source list). A preset only writes ordinary settings (theme, accent, density, icon sizes, default view, window layout, toolbar elements, sidebar, per-part looks), so everything stays editable and Restore Previous returns your own values. Original looks from public docs, no trademarks or assets; research notes are in `docs/DESIGN-NOTES.md`.
+- **Settings window follows the preset**: left list or top tab strip, navigation width, row padding and selection style, with search unchanged. Switch: `design.presets`.
+- **Per-preset sidebar, list, grid and header styling**, and the sidebar now highlights the place that matches the current folder (`sidebars.highlight_current`, default on).
+- **Fixed**: pack icons were never recolored on light themes (a missing enum name in `tint_icon`), so toolbar icons were nearly invisible on light themes. Detail-list selection no longer rounds each cell.
+
 ### v2.2.1 — Start Page, Disk Usage, Safer Replace & Robustness Pass
 - **Start Page** (`design.home_page`): optional productivity-first home with recent, pinned and quick actions; off by default-safe toggle in Settings.
 - **Disk Usage view** (`files.disk_usage`): per-folder size breakdown.

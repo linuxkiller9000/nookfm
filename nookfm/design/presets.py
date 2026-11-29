@@ -431,8 +431,10 @@ def files_overlay_qss(config: Any) -> str:
         return ""
     radius, selected, weight, _upper, grid_edge = spec
     return f"""
-    QTreeView#FileList::item:selected, QListView#CompactList::item:selected {{ {selected} border-radius: {radius}px; }}
+    QTreeView#FileList::item:selected {{ {selected} }}
+    QListView#CompactList::item:selected {{ {selected} border-radius: {radius}px; }}
     QListView#FileGrid::item:selected {{ {selected} {grid_edge} border-radius: {radius + 4}px; }}
-    QTreeView#FileList::item:hover, QListView#FileGrid::item:hover, QListView#CompactList::item:hover {{ background: {hover}; border-radius: {radius}px; }}
+    QTreeView#FileList::item:hover {{ background: {hover}; }}
+    QListView#FileGrid::item:hover, QListView#CompactList::item:hover {{ background: {hover}; border-radius: {radius}px; }}
     QTreeView#FileList QHeaderView::section {{ font-weight: {weight}; }}
     """
