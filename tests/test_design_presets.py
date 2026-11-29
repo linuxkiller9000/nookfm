@@ -39,6 +39,8 @@ class DesignPresetTests(unittest.TestCase):
         for pr in P.PRESETS:
             self.assertIn(pr.values["appearance.theme"], PRESET_THEMES, pr.preset_id)
             for key in pr.values:
+                if key == "inspector.actions":  # None means the full default action set
+                    continue
                 self.assertIsNot(self.core.config.get(key, "__missing__"), None, key)
             self.assertIn(pr.values["files.default_view"], {"grid", "detailed", "compact", "gallery", "column", "tree"})
 

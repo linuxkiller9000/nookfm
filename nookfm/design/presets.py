@@ -192,6 +192,29 @@ for _p in PRESETS:
     _p.values["sidebars.icons_only"] = False
 
 
+# Right panel defaults per design (inspector.* keys; also editable in Settings > Sidebars).
+# None for actions means the full default set. Order [] means the built-in order.
+def _core(*ids: str) -> list[dict[str, Any]]:
+    from nookfm.ui.inspector_layout import LABELS
+
+    return [{"id": f"core_{i}", "kind": "core", "action": i, "label": LABELS[i]} for i in ids]
+
+
+_PRESET_INSPECTOR: dict[str, dict[str, Any]] = {
+    "jux": {"inspector.actions": _core("open", "copy", "delete"), "inspector.preview_height": 300,
+            "inspector.action_columns": 3, "inspector.show_add_button": False},
+    "dolphin": {"inspector.section_order": ["title", "preview", "details", "actions", "extra"],
+                "inspector.preview_height": 180, "inspector.action_columns": 4},
+    "explorer": {"inspector.section_order": ["actions", "preview", "title", "details", "extra"],
+                 "inspector.preview_height": 200, "inspector.action_columns": 4},
+}
+for _p in PRESETS:
+    _d = {"inspector.section_order": [], "inspector.hidden_sections": [], "inspector.preview_height": 240,
+          "inspector.action_columns": 3, "inspector.actions": None, "inspector.show_add_button": True}
+    _d.update(_PRESET_INSPECTOR.get(_p.preset_id, {}))
+    _p.values.update(_d)
+
+
 def _compact_rail() -> DesignPreset:
     """Atlas look with the address bar at the bottom and a narrow icons-only left sidebar."""
     atlas = PRESETS[0]

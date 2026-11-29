@@ -122,6 +122,12 @@ Every major milestone, feature addition, refactor, removal, and stability fix ac
   - Added executable root `./build.sh` supporting one-command local AUR build & install via `paru -Bi packaging/arch` (`--pkg-only`, `--srcinfo`, `--check`/`--dry-run`, `--noconfirm`, `--all`) AND portable AppImage generation via `./build.sh --appimage` (`packaging/appimage/build_appimage.sh`, with `--download-tool` / `--appdir-only` and `--portable` sidecar config mode).
   - Organized Arch packaging cleanly under `packaging/arch/` (`PKGBUILD`, `.SRCINFO`), AppImage tooling under `packaging/appimage/`, and desktop assets under `packaging/xdg/` (`nookfm.desktop`, `nookfm.svg`).
 
+### v2.3.0 — Right Panel, Full Names, Built-in Browser
+- **Right panel fits its content.** Previews (image, GIF, video, text, cards) and metadata scale and wrap to the panel width, with soft breaks in long names. The panel itself keeps its fixed size and scrolls when needed.
+- **Editable right panel.** Sections (preview, title, actions, details, extra), their order, visibility and preview height are settings and part of saved layouts (`inspector.*`). Quick-action buttons are editable: add, remove, drag to reorder, any core action, any built-in action, custom command. Designs set sensible defaults. Settings > Sidebars and the layout banner open the editor.
+- **Full file names on hover.** `files.name_display`: expand over neighbours (default), tooltip, wrap to 3 lines, or middle elision keeping the extension. Optional tooltip and delay. Nothing else moves.
+- **Select on hover, open on single click** (`files.hover_open`, off by default): all views.
+
 ### v2.2.3 — Compact Rail Polish
 - Compact Rail: drive and network entries now get a drive or network icon instead of a letter; the preset was re-checked at real size (56 px icons-only rail, address bar at the bottom, files visible).
 - Rail is now 40 px with 18 px icons and tight spacing by default; `sidebars.rail_width` (32-72) and `sidebars.rail_icon_size` (14-28) are settings.
