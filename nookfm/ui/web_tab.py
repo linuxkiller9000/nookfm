@@ -87,7 +87,7 @@ class WebBrowserPanel(QFrame):
         self.btn_reload = QPushButton("Reload")
         self.url_edit = QLineEdit()
         self.url_edit.setPlaceholderText("Web address")
-        self.url_edit.setMinimumWidth(180)
+        self.url_edit.setMinimumWidth(320)
         self.btn_external = QPushButton("Browser")
         self.btn_files = QPushButton("Files")
         self.btn_external.setToolTip("Open this page in your default browser")
@@ -137,14 +137,18 @@ class WebBrowserPanel(QFrame):
         self.tabs.setCurrentIndex(idx)
         return True
 
+    def _show_url(self, text: str) -> None:
+        self.url_edit.setText(text)
+        self.url_edit.setCursorPosition(0)  # show the start of the address, not the end
+
     def _on_tab(self, idx: int) -> None:
         if 0 <= idx < self.stack.count():
             self.stack.setCurrentIndex(idx)
-            self.url_edit.setText(self.stack.currentWidget().url().toString())
+            self._show_url(self.stack.currentWidget().url().toString())
 
     def _url_changed(self, view, url) -> None:
         if view is self.stack.currentWidget():
-            self.url_edit.setText(url.toString())
+            self._show_url(url.toString())
 
     def _title_changed(self, view, title: str) -> None:
         i = self.stack.indexOf(view)
