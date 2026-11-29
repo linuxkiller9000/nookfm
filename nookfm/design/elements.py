@@ -142,4 +142,10 @@ QScrollBar::handle:vertical, QScrollBar::handle:horizontal {{
 }}
 QScrollBar::handle:vertical:hover, QScrollBar::handle:horizontal:hover {{ background-color: {c.accent}; }}
 QGroupBox {{ border: 1px solid {edge}; border-radius: {s.menu_radius}px; }}
+QFrame#Card {{ border: 1px solid {edge}; border-radius: {s.menu_radius}px; {"background-color: " + veil + ";" if st.fill == "glass" else ""} }}
+QTabWidget::pane {{ border: 1px solid {edge}; border-radius: {s.tab_radius}px; }}
+QFrame#StatusBar, QFrame#StatusBarFrame {{ border-top: 1px solid {edge}; }}
+QFrame#StatusBar QLabel, QFrame#StatusBarFrame QLabel {{ padding: {max(0, s.pad_v - 3)}px {max(2, s.pad_h - 6)}px; }}
+QDialog QPushButton {{ min-width: {56 if s.pad_v <= 3 else 72}px; }}
+QDialogButtonBox QPushButton {{ border-radius: {s.radius}px; }}
 """
