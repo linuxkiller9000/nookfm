@@ -38,6 +38,23 @@ class LinkInfo:
         return self.title.strip() or self.path.stem or self.host or self.url
 
     @property
+    def forge(self) -> str:
+        """Name of a code host when the link points at a repository ("" otherwise)."""
+        names = {"github.com": "GitHub", "gitlab.com": "GitLab", "codeberg.org": "Codeberg"}
+        return names.get(self.host, "") if self.repo_slug else ""
+
+    @property
+    def repo_slug(self) -> str:
+        """owner/name for github.com, gitlab.com and codeberg.org repository links."""
+        if self.host not in ("github.com", "gitlab.com", "codeberg.org"):
+            return ""
+        parts = [p for p in urlsplit(self.url).path.split("/") if p]
+        if len(parts) < 2:
+            return ""
+        name = parts[1][:-4] if parts[1].endswith(".git") else parts[1]
+        return f"{parts[0]}/{name}"
+
+    @property
     def target(self) -> str:
         """The path part of the URL, shortened so it fits on a card."""
         parts = urlsplit(self.url)

@@ -167,3 +167,26 @@ class TestLinkItems(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestRepoLinks(unittest.TestCase):
+    def test_repo_slug_and_forge(self) -> None:
+        from nookfm.previews.cards import LinkInfo
+
+        a = LinkInfo(path=Path("x.desktop"), url="https://github.com/linuxkiller9000/nookfm.git")
+        self.assertEqual(a.repo_slug, "linuxkiller9000/nookfm")
+        self.assertEqual(a.forge, "GitHub")
+        b = LinkInfo(path=Path("x.desktop"), url="https://github.com/linuxkiller9000")
+        self.assertEqual((b.repo_slug, b.forge), ("", ""))
+        c = LinkInfo(path=Path("x.desktop"), url="https://example.com/a/b")
+        self.assertEqual(c.forge, "")
+
+    def test_card_renders_for_repo_link(self) -> None:
+        from PySide6.QtWidgets import QApplication
+
+        from nookfm.previews.cards import LinkInfo
+        from nookfm.ui.cards import link_card_pixmap
+
+        QApplication.instance() or QApplication([])
+        info = LinkInfo(path=Path("x.desktop"), url="https://github.com/a/b")
+        self.assertFalse(link_card_pixmap(info, 160).isNull())

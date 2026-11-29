@@ -232,7 +232,7 @@ def link_card_pixmap(
     painter.drawText(
         QRectF(title_left, top, title_width, glyph_px),
         int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
-        _elide(painter, info.label, title_width),
+        _elide(painter, (getattr(info, "repo_slug", "").split("/")[-1]) or info.label, title_width),
     )
     sub_font = QFont(painter.font())
     sub_font.setPixelSize(max(8, int(size * 0.092)))
@@ -241,6 +241,9 @@ def link_card_pixmap(
     painter.setPen(QColor(colors["muted"]))
     detail = info.target if info.target and info.target != info.host else ""
     line = f"{info.host}{detail}" if info.host else info.url
+    forge = getattr(info, "forge", "")
+    if forge:
+        line = forge
     painter.drawText(
         QRectF(rect.left() + pad, glyph_box.bottom() + pad * 0.35, rect.width() - 2 * pad, size * 0.14),
         int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),

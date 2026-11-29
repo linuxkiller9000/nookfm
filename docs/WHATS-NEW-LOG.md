@@ -19,3 +19,4 @@ Every item has a setting to turn it off. Newest first.
 
 ## Opt-in design options (see docs/DESIGN-NOTES.md)
 - Settings > General > Notifications: show the shortcut in notifications (off by default).
+- Link items pointing at GitHub, GitLab or Codeberg repositories show a repo-style card (repo name, forge). Offline only: no stars or description (that would need a network call). Shares the existing 'link cards' setting.
