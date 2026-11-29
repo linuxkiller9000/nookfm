@@ -76,6 +76,7 @@ def default_config() -> dict[str, Any]:
             "hover_chrome": False,  # the status bar shows only when the pointer reaches the bottom edge
             "thick_seek": False,  # a thicker music bar seek slider (Hearth look)
             "toast_shows_shortcut": False,  # toasts name the key that triggered them
+            "variants": True,  # offer dark, light and accent variants of each design
             "presets": True,  # design presets restyle the Settings window too; off keeps the plain Hearth one
         },
         "music": {
@@ -167,6 +168,7 @@ def default_config() -> dict[str, Any]:
             "context_menu_style": "compact",  # "compact" groups rarely used actions into submenus
             "group_by": "none",
             "remember_open_with": False,
+            "open_with_commands": [],  # saved custom Open With command lines
             "open_with": {},  # none, type, date, size, name
             "per_folder": {},
             "calculate_folder_sizes": True,
@@ -443,7 +445,15 @@ class ConfigManager:
         except Exception:
             logger.exception("Failed to read config file; falling back to defaults")
             self._data = defaults
-        if _rename_old_theme_names(self._data):
+        restored = False
+        app = self._data.get("appearance")
+        if isinstance(app, dict) and not app.get("layout_editor_restored"):
+            elems = app.get("topbar_elements")
+            if isinstance(elems, dict) and elems.get("layout_editor") is False:
+                elems["layout_editor"] = True
+            app["layout_editor_restored"] = True
+            restored = True
+        if _rename_old_theme_names(self._data) or restored:
             try:
                 self.save()
             except Exception:

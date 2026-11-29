@@ -2004,17 +2004,14 @@ class MainWindow(QMainWindow):
 
         if not entries:
             return
-        apps = self._core.mime.list_applications()
-        if not apps:
-            self.toast.show_message("No .desktop applications discovered", "warning")
-            return
+        apps = self._core.mime.list_all_applications()
+        saved_commands = [str(c) for c in (self._core.config.get("files.open_with_commands", []) or [])]
         mime = str(getattr(entries[0], "mime_type", "") or "")
         targets = [e.path for e in entries]
         remembered = self._remembered_app_for(mime)
         default_app = remembered or self._system_default_for(mime)
         recommended = self._core.mime.apps_for_mime(mime) if mime else []
-        usable = [a for a in apps if a in recommended or self._takes_files(a)]
-        ordered = recommended + [a for a in usable if a not in recommended]
+        ordered = recommended + [a for a in apps if a not in recommended]
         dialog = OpenWithDialog(
             self,
             ordered,
@@ -2022,14 +2019,19 @@ class MainWindow(QMainWindow):
             default_id=getattr(default_app, "desktop_id", "") if default_app else "",
             targets=targets,
             remember=bool(self._core.config.get("files.remember_open_with", False)),
+            custom_commands=saved_commands,
         )
         if dialog.exec() != OpenWithDialog.DialogCode.Accepted or dialog.chosen is None:
             return
         chosen = dialog.chosen
+        from nookfm.filesystem.mime import is_custom_app
+
+        if is_custom_app(chosen) and chosen.exec_cmd not in saved_commands:
+            self._core.config.set("files.open_with_commands", (saved_commands + [chosen.exec_cmd])[-12:])
         self._core.mime.launch_app(chosen, targets)
         if dialog.remember_for_type or dialog.set_as_default:
             self._store_open_with(mime, chosen.desktop_id)
-        if dialog.set_as_default:
+        if dialog.set_as_default and not is_custom_app(chosen):
             self._register_default(mime, chosen.desktop_id)
 
     @staticmethod
@@ -2047,7 +2049,11 @@ class MainWindow(QMainWindow):
         desktop_id = mapping.get(mime) if isinstance(mapping, dict) else None
         if not desktop_id:
             return None
-        for app in self._core.mime.list_applications():
+        if str(desktop_id).startswith("custom:"):
+            from nookfm.filesystem.mime import custom_app
+
+            return custom_app(str(desktop_id)[len("custom:"):])
+        for app in self._core.mime.list_all_applications():
             if app.desktop_id == desktop_id:
                 return app
         return None
@@ -2080,7 +2086,7 @@ class MainWindow(QMainWindow):
                 break
         if not desktop_id:
             return None
-        for app in self._core.mime.list_applications():
+        for app in self._core.mime.list_all_applications():
             if app.desktop_id == desktop_id:
                 return app
         return None

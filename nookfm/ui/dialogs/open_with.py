@@ -68,11 +68,15 @@ class OpenWithDialog(QDialog):
         default_id: str = "",
         targets: list[Path] | None = None,
         remember: bool = False,
+        custom_commands: list[str] | None = None,
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle("Open With")
         self.resize(560, 520)
-        self._apps = [a for a in apps if _takes_files(a) or a.desktop_id == default_id] or list(apps)
+        self._default_id = default_id
+        self._all_apps = list(apps)
+        self._custom_commands = [c for c in (custom_commands or []) if c.strip()]
+        self._apps = self._visible_apps(False)
         self._default_id = default_id
         self._mime = mime
         self._remember_default = remember
@@ -114,6 +118,21 @@ class OpenWithDialog(QDialog):
         self.list.currentItemChanged.connect(self._on_current_changed)
         layout.addWidget(self.list, 1)
 
+        self.show_all_box = QCheckBox("Show all programs")
+        self.show_all_box.setToolTip("Also list programs that do not declare this file type, and hidden ones such as imv")
+        self.show_all_box.toggled.connect(self._toggle_show_all)
+        layout.addWidget(self.show_all_box)
+
+        custom_row = QHBoxLayout()
+        self.custom_edit = QLineEdit()
+        self.custom_edit.setPlaceholderText("Custom command, for example: imv-dir %f   (the file is added when there is no %f)")
+        self.custom_edit.returnPressed.connect(self._accept_custom)
+        custom_row.addWidget(self.custom_edit, 1)
+        self.custom_btn = QPushButton("Use command")
+        self.custom_btn.clicked.connect(self._accept_custom)
+        custom_row.addWidget(self.custom_btn)
+        layout.addLayout(custom_row)
+
         self.remember_box = QCheckBox("Remember this choice for files of this type")
         self.remember_box.setChecked(bool(remember))
         layout.addWidget(self.remember_box)
@@ -134,8 +153,37 @@ class OpenWithDialog(QDialog):
         self.search.setFocus()
 
     # ---- list ------------------------------------------------------
+    def _visible_apps(self, show_all: bool) -> list:
+        if show_all:
+            return list(self._all_apps)
+        picked = [a for a in self._all_apps if _takes_files(a) or a.desktop_id == self._default_id]
+        return picked or list(self._all_apps)
+
+    def _toggle_show_all(self, checked: bool) -> None:
+        self._apps = self._visible_apps(checked)
+        self._populate()
+        self._filter(self.search.text())
+
+    def _accept_custom(self) -> None:
+        cmd = self.custom_edit.text().strip()
+        if not cmd:
+            return
+        from nookfm.filesystem.mime import custom_app
+
+        self.chosen = custom_app(cmd)
+        self.remember_for_type = self.remember_box.isChecked()
+        self.accept()
+
     def _populate(self) -> None:
         self.list.clear()
+        from nookfm.filesystem.mime import custom_app
+
+        for cmd in self._custom_commands:
+            item = QListWidgetItem(cmd)
+            item.setIcon(QIcon.fromTheme("utilities-terminal"))
+            item.setToolTip("Saved custom command")
+            item.setData(Qt.ItemDataRole.UserRole, custom_app(cmd))
+            self.list.addItem(item)
         preferred = [a for a in self._apps if self._mime and self._mime in getattr(a, "mime_types", ())]
         others = [a for a in self._apps if a not in preferred]
         for app in preferred + others:
@@ -146,6 +194,8 @@ class OpenWithDialog(QDialog):
                 tags.append("default")
             if app in preferred:
                 tags.append("recommended")
+            if getattr(app, "hidden", False):
+                tags.append("hidden entry")
             if tags:
                 item.setText(f"{app.name}    [{', '.join(tags)}]")
             item.setToolTip(f"{app.exec_cmd}\n{getattr(app, 'desktop_id', '')}")

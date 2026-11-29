@@ -91,7 +91,6 @@ def build_general_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     combo_click.setCurrentText(str(core.config.get("general.click_mode", "double")))
     combo_click.currentTextChanged.connect(lambda v: core.config.set("general.click_mode", v))
 
-    combo_hover, spin_hover_delay = _make_hover_select_controls(core)
 
     cb_confirm_trash = QCheckBox("Ask confirmation before moving items to Trash")
     cb_confirm_trash.setChecked(bool(core.config.get("general.confirm_trash", False)))
@@ -120,14 +119,12 @@ def build_general_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     form.addRow("Split View Session:", cb_restore_split)
     form.addRow("Background Mode:", cb_background)
     form.addRow("Music:", cb_stop_music)
-    form.addRow("Notifications:", cb_toast_key)
+    form.addRow("Toast text:", cb_toast_key)
     form.addRow("Music Bar:", cb_thick)
     form.addRow("Status Bar:", cb_hover)
     form.addRow("Start Page:", cb_home)
     form.addRow("", btn_clear_home)
     form.addRow("Open Items On:", combo_click)
-    form.addRow("Hover Selection:", combo_hover)
-    form.addRow("Hover Select Delay:", spin_hover_delay)
     form.addRow("Trash Prompt:", cb_confirm_trash)
     form.addRow("Delete Prompt:", cb_confirm_del)
     form.addRow("Language:", combo_lang)
@@ -191,11 +188,25 @@ def _add_look_group(core: NookCoreApp, form: QFormLayout) -> None:
     preset_row.addWidget(btn_apply_preset)
     preset_row.addWidget(btn_restore_preset)
     form.addRow("Design:", preset_row)
+    from nookfm.design.presets import VARIANT_KEY, VARIANTS_ENABLED_KEY, apply_variant, variant_choices
+
+    variant_combo = QComboBox()
+    for vid, vlabel in variant_choices():
+        variant_combo.addItem(vlabel, vid)
+    variant_combo.setCurrentIndex(max(0, variant_combo.findData(str(core.config.get(VARIANT_KEY, "default")))))
+    variant_combo.setToolTip("Show the current design in its own colours, dark, light, or with another accent")
+    variant_combo.setEnabled(bool(core.config.get(VARIANTS_ENABLED_KEY, True)))
+    variant_combo.activated.connect(lambda _i: apply_variant(core.config, str(variant_combo.currentData())))
+    form.addRow("Variant:", variant_combo)
     form.addRow("", preset_note)
     cb_presets = QCheckBox("Restyle this Settings window to match the design")
     cb_presets.setChecked(bool(core.config.get("design.presets", True)))
     cb_presets.toggled.connect(lambda v: core.config.set("design.presets", bool(v)))
     form.addRow("", cb_presets)
+    cb_variants = QCheckBox("Offer design variants (dark, light, accents)")
+    cb_variants.setChecked(bool(core.config.get(VARIANTS_ENABLED_KEY, True)))
+    cb_variants.toggled.connect(lambda v: (core.config.set(VARIANTS_ENABLED_KEY, bool(v)), variant_combo.setEnabled(bool(v))))
+    form.addRow("", cb_variants)
 
     from nookfm.design.elements import ELEMENT_KEY, element_choices, get_element_style
 
@@ -870,7 +881,7 @@ def build_sidebars_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     form.addRow("Width:", spin_lw)
     form.addRow("Density:", combo_density)
     form.addRow("Icons:", cb_icons)
-    form.addRow("Right panel:", cb_right)
+    form.addRow("Show right panel:", cb_right)
     form.addRow("Right width:", spin_rw)
     form.addRow("Right panel opens on:", combo_rtab)
     lay.addLayout(form)

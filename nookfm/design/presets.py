@@ -29,7 +29,8 @@ _ALL_ELEMENTS = (
 
 
 def _elements(*on: str) -> dict[str, bool]:
-    return {key: key in on for key in _ALL_ELEMENTS}
+    # The Layout Editor button always stays: a preset must never hide the way back to the editor.
+    return {key: (key in on or key == "layout_editor") for key in _ALL_ELEMENTS}
 
 
 def _parts(style: str) -> dict[str, str]:
@@ -290,6 +291,7 @@ def apply_preset(config: Any, preset_id: str) -> int:
         config.set("appearance.topbar_order", [], save=False)
         config.set(SETTINGS_VARIANT_KEY, preset.settings.variant_id, save=False)
         config.set(PRESET_KEY, preset.preset_id, save=False)
+        config.set("appearance.design_variant", "default", save=False)
         config.set("appearance.ui_style", overall_style(config), save=False)
         config.set("appearance.ui_style", overall_style(config), save=True)
     return len(preset.values)
@@ -495,3 +497,55 @@ def files_overlay_qss(config: Any) -> str:
     QListView#FileGrid::item:hover, QListView#CompactList::item:hover {{ background: {hover}; border-radius: {radius}px; }}
     QTreeView#FileList QHeaderView::section {{ font-weight: {weight}; }}
     """
+
+
+# ---- variants ----------------------------------------------------------------
+# Every design can be shown in a few variants: its own colours, a dark or a light
+# version, or one of five accent colours. A variant only writes the theme and the
+# accent; layout, density and parts stay as the design set them.
+VARIANT_KEY = "appearance.design_variant"
+VARIANTS_ENABLED_KEY = "design.variants"
+
+_DARK_THEME = {"thunar": "Graphite", "dolphin": "Nook Dark", "explorer": "Nook Dark"}
+_LIGHT_THEME = {"thunar": "Nook Light", "dolphin": "Nook Light", "explorer": "Arctic"}
+_ACCENTS = (
+    ("blue", "Blue accent", "#4c8dff"),
+    ("green", "Green accent", "#3fb27f"),
+    ("violet", "Violet accent", "#9b7bff"),
+    ("rose", "Rose accent", "#f0668a"),
+    ("amber", "Amber accent", "#f2a33a"),
+)
+
+
+def variant_choices() -> list[tuple[str, str]]:
+    return [("default", "Design colours"), ("dark", "Dark"), ("light", "Light")] + [(i, label) for i, label, _c in _ACCENTS]
+
+
+def variant_values(preset_id: str, variant_id: str) -> dict[str, Any]:
+    """The theme and accent a variant writes for a design. Empty for an unknown id."""
+    preset = get_preset(preset_id)
+    if preset is None:
+        return {}
+    base_theme = preset.values.get("appearance.theme", "Hearth Dark")
+    base_accent = preset.values.get("appearance.accent_color", "")
+    if variant_id == "default":
+        return {"appearance.theme": base_theme, "appearance.accent_color": base_accent}
+    if variant_id == "dark":
+        return {"appearance.theme": _DARK_THEME.get(preset_id, "Hearth Dark"), "appearance.accent_color": base_accent}
+    if variant_id == "light":
+        return {"appearance.theme": _LIGHT_THEME.get(preset_id, "Hearth Light"), "appearance.accent_color": base_accent}
+    for ident, _label, colour in _ACCENTS:
+        if ident == variant_id:
+            return {"appearance.theme": base_theme, "appearance.accent_color": colour}
+    return {}
+
+
+def apply_variant(config: Any, variant_id: str, preset_id: str | None = None) -> int:
+    values = variant_values(preset_id or current_preset(config), variant_id)
+    if not values:
+        return 0
+    with _batch(config):
+        for key, value in values.items():
+            config.set(key, value, save=False)
+        config.set(VARIANT_KEY, variant_id, save=True)
+    return len(values)

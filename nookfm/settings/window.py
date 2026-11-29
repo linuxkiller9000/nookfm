@@ -167,7 +167,6 @@ class SettingsWindow(QDialog):
             ("Icons", build_icons_page),
             ("Zoxide", build_zoxide_page),
             ("Plugins", build_plugins_page),
-            ("Keyboard", build_keyboard_page),
             ("Advanced", build_advanced_page),
         ]
 

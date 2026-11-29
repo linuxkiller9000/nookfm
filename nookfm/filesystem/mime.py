@@ -66,6 +66,49 @@ class DesktopApp:
     mime_types: tuple[str, ...]
     terminal: bool
     desktop_file: Path
+    hidden: bool = False  # NoDisplay entries (imv, imv-dir, ...): not in menus, but fine for Open With
+
+CUSTOM_PREFIX = "custom:"
+
+
+def custom_app(command: str) -> "DesktopApp":
+    """A program given as a plain command line, for example `imv-dir %f` or `mpv --fs`."""
+    cmd = command.strip()
+    return DesktopApp(
+        desktop_id=CUSTOM_PREFIX + cmd,
+        name=cmd,
+        exec_cmd=cmd,
+        icon="",
+        mime_types=(),
+        terminal=False,
+        desktop_file=Path(""),
+    )
+
+
+def is_custom_app(app) -> bool:
+    return str(getattr(app, "desktop_id", "")).startswith(CUSTOM_PREFIX)
+
+
+def application_dirs() -> list[Path]:
+    """Every folder that can hold .desktop files: user, system, XDG_DATA_DIRS, Flatpak and Snap exports."""
+    dirs: list[Path] = []
+    data_home = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+    dirs.append(data_home / "applications")
+    for raw in (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":"):
+        if raw.strip():
+            dirs.append(Path(raw) / "applications")
+    dirs += [
+        Path("/usr/local/share/applications"),
+        Path("/usr/share/applications"),
+        Path.home() / ".local/share/flatpak/exports/share/applications",
+        Path("/var/lib/flatpak/exports/share/applications"),
+        Path("/var/lib/snapd/desktop/applications"),
+    ]
+    out: list[Path] = []
+    for d in dirs:
+        if d not in out:
+            out.append(d)
+    return out
 
 
 class MimeService:
@@ -73,6 +116,7 @@ class MimeService:
 
     def __init__(self) -> None:
         self._apps_cache: Optional[list[DesktopApp]] = None
+        self._all_apps_cache: Optional[list[DesktopApp]] = None
 
     def detect_mime(self, path: Path, sniff_bytes: bool = True) -> str:
         rs = load_rust_core()
@@ -149,11 +193,7 @@ class MimeService:
     def list_applications(self, refresh: bool = False) -> list[DesktopApp]:
         if self._apps_cache is not None and not refresh:
             return self._apps_cache
-        search_dirs = [
-            Path.home() / ".local/share/applications",
-            Path("/usr/local/share/applications"),
-            Path("/usr/share/applications"),
-        ]
+        search_dirs = application_dirs()
         rs = load_rust_core()
         if rs is not None:
             parsed = rs.parse_desktop_files([str(d) for d in search_dirs])
@@ -187,14 +227,35 @@ class MimeService:
         self._apps_cache = sorted(seen.values(), key=lambda a: a.name.lower())
         return self._apps_cache
 
-    def apps_for_mime(self, mime: str) -> list[DesktopApp]:
-        apps = self.list_applications()
+    def list_all_applications(self) -> list[DesktopApp]:
+        """Every program that has a .desktop entry, including hidden (NoDisplay) ones such as imv."""
+        if self._all_apps_cache is not None:
+            return self._all_apps_cache
+        seen: dict[str, DesktopApp] = {a.desktop_id: a for a in self.list_applications()}
+        for directory in application_dirs():
+            if not directory.is_dir():
+                continue
+            try:
+                files = sorted(directory.glob("*.desktop"))
+            except OSError:
+                continue
+            for desktop_file in files:
+                if desktop_file.name in seen:
+                    continue
+                app = self._parse_desktop_file(desktop_file, allow_hidden=True)
+                if app is not None:
+                    seen[desktop_file.name] = app
+        self._all_apps_cache = sorted(seen.values(), key=lambda a: a.name.lower())
+        return self._all_apps_cache
+
+    def apps_for_mime(self, mime: str, include_hidden: bool = True) -> list[DesktopApp]:
+        apps = self.list_all_applications() if include_hidden else self.list_applications()
         major = mime.split("/", 1)[0] + "/*" if "/" in mime else ""
         exact = [a for a in apps if mime in a.mime_types]
         wildcard = [a for a in apps if major and major in a.mime_types and a not in exact]
         return exact + wildcard
 
-    def _parse_desktop_file(self, path: Path) -> Optional[DesktopApp]:
+    def _parse_desktop_file(self, path: Path, allow_hidden: bool = False) -> Optional[DesktopApp]:
         cp = configparser.ConfigParser(interpolation=None)
         try:
             cp.read(path, encoding="utf-8")
@@ -205,7 +266,8 @@ class MimeService:
         entry = cp["Desktop Entry"]
         if entry.get("Type", "") != "Application":
             return None
-        if entry.get("NoDisplay", "false").lower() == "true":
+        no_display = entry.get("NoDisplay", "false").lower() == "true"
+        if no_display and not allow_hidden:
             return None
         if entry.get("Hidden", "false").lower() == "true":
             return None
@@ -222,6 +284,7 @@ class MimeService:
             mime_types=mimes,
             terminal=entry.get("Terminal", "false").lower() == "true",
             desktop_file=path,
+            hidden=no_display,
         )
 
     def open_file(self, path: Path) -> bool:
@@ -246,7 +309,7 @@ class MimeService:
     def launch_app(self, app: DesktopApp, targets: list[Path]) -> bool:
         """Launch a specific .desktop application with target file paths."""
         gio = shutil.which("gio")
-        if gio and len(targets) == 1:
+        if gio and len(targets) == 1 and not is_custom_app(app):
             try:
                 subprocess.Popen(
                     [gio, "launch", str(app.desktop_file), str(targets[0])],
