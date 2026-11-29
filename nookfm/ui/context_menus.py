@@ -96,6 +96,8 @@ class ContextMenuBuilder:
             more.addAction("Open in New Window", lambda: self._h.open_new_window(single.path))
             more.addAction("Search Inside Folder...", lambda: self._h.search_inside(single.path))
             more.addAction("Calculate Folder Size", lambda: self._h.calculate_folder_size(single))
+            if bool(self._core.config.get("files.disk_usage", True)):
+                more.addAction("Disk Usage...", lambda: self._h.show_disk_usage(single.path))
             if bool(self._core.config.get("files.duplicate_finder", True)):
                 more.addAction("Find Duplicate Files...", lambda: self._h.find_duplicates(single.path))
         if split_active:
@@ -405,6 +407,8 @@ class ContextMenuBuilder:
         menu.addAction("Select All", self._h.select_all)
         menu.addAction("Invert Selection", self._h.invert_selection)
         menu.addAction("Select by Pattern...", self._h.select_by_pattern)
+        if bool(self._core.config.get("files.disk_usage", True)):
+            menu.addAction("Disk Usage Here...", lambda: self._h.show_disk_usage(current_dir))
         if bool(self._core.config.get("files.duplicate_finder", True)):
             menu.addAction("Find Duplicate Files Here...", lambda: self._h.find_duplicates(current_dir))
 

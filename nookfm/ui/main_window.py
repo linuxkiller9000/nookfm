@@ -2892,6 +2892,15 @@ class MainWindow(QMainWindow):
         dlg = DuplicatesDialog(Path(directory), self.trash_paths, self)
         dlg.show()
 
+    def show_disk_usage(self, directory: Path) -> None:
+        if not bool(self._core.config.get("files.disk_usage", True)):
+            self.toast.show_message("Disk Usage is switched off in Settings", "warning")
+            return
+        from nookfm.ui.dialogs.diskusage import DiskUsageDialog
+
+        dlg = DiskUsageDialog(Path(directory), self.navigate_to, self.trash_paths, self)
+        dlg.show()
+
     def select_by_pattern(self) -> None:
         from PySide6.QtWidgets import QInputDialog
 
