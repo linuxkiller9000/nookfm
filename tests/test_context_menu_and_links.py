@@ -219,3 +219,30 @@ class TestQuickActions(unittest.TestCase):
     def test_setting_turns_them_off(self) -> None:
         top = self._menu("a.png", "image/png", on=False)
         self.assertNotIn("Copy Image", top)
+
+
+class TestQueueAdd(unittest.TestCase):
+    def test_enqueue_appends_and_keeps_current(self) -> None:
+        from nookfm.ui.music_bar import PlayQueue
+
+        q = PlayQueue([Path("a.mp3"), Path("b.mp3")])
+        self.assertEqual(q.enqueue([Path("c.mp3")]), 1)
+        self.assertEqual(len(q), 3)
+        self.assertEqual(q.current(), Path("a.mp3"))
+        self.assertEqual(q.next_track(), Path("b.mp3"))
+        self.assertEqual(q.next_track(), Path("c.mp3"))
+        self.assertEqual(q.enqueue([]), 0)
+
+    def test_enqueue_in_shuffle_keeps_every_track_reachable(self) -> None:
+        from nookfm.ui.music_bar import PlayQueue
+
+        q = PlayQueue([Path(f"{i}.mp3") for i in range(3)], shuffle=True)
+        q.enqueue([Path("x.mp3"), Path("y.mp3")])
+        seen = {q.current()}
+        for _ in range(4):
+            seen.add(q.next_track())
+        self.assertEqual(len(seen), 5)
+
+    def test_audio_gets_add_to_queue_in_menu(self) -> None:
+        TestQuickActions.setUpClass()
+        self.assertIn("Add to Queue", TestQuickActions()._menu("a.flac", "audio/flac"))

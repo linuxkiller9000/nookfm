@@ -56,6 +56,16 @@ class PlayQueue:
             self._reshuffle(keep=start)
         self.index = max(0, min(start, len(self.tracks) - 1)) if self.tracks else 0
 
+    def enqueue(self, paths: Iterable[Path]) -> int:
+        """Add tracks at the end. Returns how many were added (duplicates are kept on purpose)."""
+        added = [Path(p) for p in paths]
+        if not added:
+            return 0
+        start = len(self.tracks)
+        self.tracks.extend(added)
+        self._order.extend(range(start, start + len(added)))
+        return len(added)
+
     def set_shuffle(self, shuffle: bool, keep_current: bool = True) -> None:
         if bool(shuffle) == self.shuffle:
             return
@@ -276,6 +286,16 @@ class MusicBar(QFrame):
         self._queue.set_tracks(tracks, start)
         self.show()
         self._load_current(autoplay=True)
+
+    def enqueue_paths(self, paths: Iterable[Path]) -> int:
+        """Add to the end of the queue; starts playing when nothing is queued yet."""
+        tracks = [Path(p) for p in paths if Path(p).is_file()]
+        if not tracks:
+            return 0
+        if len(self._queue) == 0:
+            self.play_paths(tracks, 0)
+            return len(tracks)
+        return self._queue.enqueue(tracks)
 
     def play_file(self, path: Path, siblings: Optional[Iterable[Path]] = None) -> None:
         """Play one file, with the rest of its folder queued behind it."""

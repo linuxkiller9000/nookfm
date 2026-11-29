@@ -514,7 +514,7 @@ def build_files_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     spin_list_icon.valueChanged.connect(lambda v: core.config.set("files.list_icon_size", int(v)))
     form.addRow("List icon size:", spin_list_icon)
     form.addRow("Context Menu:", combo_menu)
-    cb_quick = QCheckBox("Show a quick action by file type (Extract Here for archives, Copy Image for pictures)")
+    cb_quick = QCheckBox("Show a quick action by file type (Extract Here, Copy Image, Add to Queue)")
     cb_quick.setChecked(bool(core.config.get("files.quick_actions", True)))
     cb_quick.toggled.connect(lambda v: core.config.set("files.quick_actions", v))
     form.addRow("Quick Actions:", cb_quick)

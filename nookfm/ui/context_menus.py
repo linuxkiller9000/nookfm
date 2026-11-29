@@ -77,6 +77,8 @@ class ContextMenuBuilder:
                 f"Extract Here ({archive_folder_name(arc)}/)",
                 lambda: self._h.extract_archive_here(arc, current_dir),
             )
+        elif mime.startswith("audio/") and hasattr(self._h, "add_to_music_queue"):
+            menu.addAction("Add to Queue", lambda: self._h.add_to_music_queue([entry.path]))
         elif mime.startswith("image/") and hasattr(self._h, "copy_image_to_clipboard"):
             menu.addAction("Copy Image", lambda: self._h.copy_image_to_clipboard(entry))
 

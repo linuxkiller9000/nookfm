@@ -1709,6 +1709,13 @@ class MainWindow(QMainWindow):
             return False
         return mime.startswith("audio/")
 
+    def add_to_music_queue(self, paths: list[Path]) -> None:
+        bar = self._ensure_music_bar()
+        count = bar.enqueue_paths(paths)
+        bar.show()
+        if count:
+            self.toast.show_message(f"Added {count} track{'s' if count != 1 else ''} to the queue")
+
     def play_in_music_bar(self, paths: list[Path], start: int = 0) -> None:
         """Queue audio in the persistent bar, with the rest of the folder behind it."""
         if not paths:

@@ -21,3 +21,4 @@ Every item has a setting to turn it off. Newest first.
 - Settings > General > Notifications: show the shortcut in notifications (off by default).
 - Link items pointing at GitHub, GitLab or Codeberg repositories show a repo-style card (repo name, forge). Offline only: no stars or description (that would need a network call). Shares the existing 'link cards' setting.
 - Quick action by file type at the top of the file menu: Extract Here for archives, Copy Image (puts the picture on the clipboard) for images. Setting: Settings > Files > Quick Actions.
+- Audio files: Add to Queue at the top of the file menu (appends to the music bar queue, starts playing if it is empty). Same Quick Actions setting.
