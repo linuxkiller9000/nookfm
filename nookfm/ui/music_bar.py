@@ -228,7 +228,7 @@ class MusicBar(QFrame):
             colors = ATLAS_COLORS_DARK if dark else ATLAS_COLORS
             sheet = atlas_qss_for(config, "musicbar")
             if bool(config.get("design.thick_seek", False)):
-                # A fat, easy-to-hit seek bar (Jux's VLC redesign argues thin sliders are hard to use).
+                # A fat, easy-to-hit seek bar (Ember's VLC redesign argues thin sliders are hard to use).
                 sheet += f"""
                 QFrame#MusicBar QSlider#MusicSeek::groove:horizontal {{ height: 12px; border-radius: 6px; background: {colors['hover']}; }}
                 QFrame#MusicBar QSlider#MusicSeek::sub-page:horizontal {{ background: {colors['accent']}; border-radius: 6px; }}

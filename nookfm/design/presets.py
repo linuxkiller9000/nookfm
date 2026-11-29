@@ -20,7 +20,7 @@ DEFAULT_PRESET = "atlas"
 PRESET_KEY = "appearance.design_preset"
 BACKUP_KEY = "appearance.design_preset_backup"
 SETTINGS_VARIANT_KEY = "appearance.settings_variant"
-ENABLED_KEY = "design.presets"  # master switch: off keeps the plain Atlas Settings window
+ENABLED_KEY = "design.presets"  # master switch: off keeps the plain Hearth Settings window
 
 _ALL_ELEMENTS = (
     "nav_buttons", "location_bar", "view_switcher", "split_view", "hidden_toggle", "zoxide",
@@ -67,10 +67,10 @@ def _build() -> list[DesignPreset]:
     classic_parts = _parts("classic")
     return [
         DesignPreset(
-            "atlas", "Atlas Dark (default)", "Calm, dark, spacious",
+            "atlas", "Hearth (default)", "Calm, dark, spacious",
             "The shipping look: near-black neutrals, hairline borders, one blue accent.",
             {
-                "appearance.theme": "Atlas Dark", "appearance.accent_color": "", "appearance.selection_color": "",
+                "appearance.theme": "Hearth Dark", "appearance.accent_color": "", "appearance.selection_color": "",
                 "appearance.layout": "classic", "appearance.density": "comfortable",
                 "appearance.icon_size": 56, "appearance.grid_spacing": 10, "appearance.row_height": 32,
                 "appearance.show_breadcrumbs": True, "appearance.topbar_elements": _elements(*_ALL_ELEMENTS),
@@ -81,11 +81,11 @@ def _build() -> list[DesignPreset]:
             SettingsVariant("atlas"),
         ),
         DesignPreset(
-            "jux", "Jux", "Hierarchy first, chrome out of the way",
+            "jux", "Ember", "Hierarchy first, chrome out of the way",
             "Neutral canvas with one vivid accent, big type scale steps, generous spacing, "
             "one path per job: a short toolbar, a quiet sidebar, thick controls and hover chrome.",
             {
-                "appearance.theme": "Atlas Dark", "appearance.accent_color": "#ff8a3d", "appearance.selection_color": "",
+                "appearance.theme": "Hearth Dark", "appearance.accent_color": "#ff8a3d", "appearance.selection_color": "",
                 "appearance.layout": "zen_clean", "appearance.density": "spacious",
                 "appearance.icon_size": 72, "appearance.grid_spacing": 16, "appearance.row_height": 38,
                 "appearance.show_breadcrumbs": True,
@@ -98,11 +98,11 @@ def _build() -> list[DesignPreset]:
             SettingsVariant("jux", "left", 200, 10, 12, "pill", 14, 22),
         ),
         DesignPreset(
-            "finder", "Source List (Finder-style)", "Light source list, icon grid",
+            "finder", "Alcove (source list)", "Light source list, icon grid",
             "A bright source-list sidebar, a slim toolbar with view switcher and search, "
             "rounded selections and an icon grid by default.",
             {
-                "appearance.theme": "Atlas Light", "appearance.accent_color": "#0a84ff", "appearance.selection_color": "",
+                "appearance.theme": "Hearth Light", "appearance.accent_color": "#0a84ff", "appearance.selection_color": "",
                 "appearance.layout": "classic", "appearance.density": "comfortable",
                 "appearance.icon_size": 64, "appearance.grid_spacing": 12, "appearance.row_height": 28,
                 "appearance.show_breadcrumbs": True,
@@ -162,11 +162,11 @@ def _build() -> list[DesignPreset]:
             SettingsVariant("explorer", "top", 210, 6, 4, "bar", 8),
         ),
         DesignPreset(
-            "mix", "Mix (Jux + Source List)", "Jux hierarchy, bright source list",
-            "The calm hierarchy and hover chrome of Jux with the bright source list and "
-            "rounded selections of the Finder-style preset.",
+            "mix", "Mix (Ember + Alcove)", "Ember hierarchy, bright source list",
+            "The calm hierarchy and hover chrome of Ember with the bright source list and "
+            "rounded selections of the Alcove preset.",
             {
-                "appearance.theme": "Atlas Light", "appearance.accent_color": "#ff8a3d", "appearance.selection_color": "",
+                "appearance.theme": "Hearth Light", "appearance.accent_color": "#ff8a3d", "appearance.selection_color": "",
                 "appearance.layout": "zen_clean", "appearance.density": "spacious",
                 "appearance.icon_size": 68, "appearance.grid_spacing": 14, "appearance.row_height": 36,
                 "appearance.show_breadcrumbs": True,
@@ -216,14 +216,14 @@ for _p in PRESETS:
 
 
 def _compact_rail() -> DesignPreset:
-    """Atlas look with the address bar at the bottom and a narrow icons-only left sidebar."""
+    """Hearth look with the address bar at the bottom and a narrow icons-only left sidebar."""
     atlas = PRESETS[0]
     values = dict(atlas.values)
     values.update({"appearance.address_bar_position": "bottom", "sidebars.icons_only": True,
                    "sidebars.left_width": 40, "appearance.density": "compact", "sidebars.density": "compact"})
     return DesignPreset(
         "compact_rail", "Compact Rail", "Icons on the left, address bar at the bottom",
-        "Atlas look with a 40 px icons-only sidebar (names in tooltips, thin dividers, the current place lit) "
+        "Hearth look with a 40 px icons-only sidebar (names in tooltips, thin dividers, the current place lit) "
         "and the address bar at the bottom. Both are plain options and work in any design.",
         values, SettingsVariant("atlas"),
     )
@@ -319,7 +319,7 @@ def restore_previous(config: Any) -> int:
 
 
 def settings_variant(config: Any) -> SettingsVariant:
-    """The Settings window style for the active preset (Atlas when presets are off)."""
+    """The Settings window style for the active preset (Hearth when presets are off)."""
     if not bool(config.get(ENABLED_KEY, True)):
         return SettingsVariant("atlas")
     wanted = str(config.get(SETTINGS_VARIANT_KEY, "atlas") or "atlas")
@@ -408,7 +408,7 @@ def apply_settings_variant(config: Any, window: Any) -> None:
 
 
 def sidebar_overlay_qss(config: Any) -> str:
-    """Extra sidebar rules for the active preset (empty for Atlas Dark or when presets are off)."""
+    """Extra sidebar rules for the active preset (empty for Hearth Dark or when presets are off)."""
     if not bool(config.get(ENABLED_KEY, True)):
         return ""
     vid = settings_variant(config).variant_id
@@ -460,7 +460,7 @@ def _rgba(color: str, alpha: float) -> str:
 
 
 def files_overlay_qss(config: Any) -> str:
-    """Extra list, grid and header rules for the active preset (empty for Atlas Dark or when off)."""
+    """Extra list, grid and header rules for the active preset (empty for Hearth Dark or when off)."""
     if not bool(config.get(ENABLED_KEY, True)):
         return ""
     vid = settings_variant(config).variant_id

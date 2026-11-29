@@ -1,4 +1,4 @@
-"""Dialogs take the Atlas look from the registry; Classic dialogs keep the theme."""
+"""Dialogs take the Hearth look from the registry; Classic dialogs keep the theme."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ class TestDialogLook(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = Path(tempfile.mkdtemp(prefix="nookfm-dlglook-"))
         self.core = NookCoreApp(base_dir_override=self.tmp, load_plugins=False)
-        self.core.config.set("appearance.theme", "Atlas Dark")
+        self.core.config.set("appearance.theme", "Hearth Dark")
         self.dlg = QDialog()
 
     def tearDown(self) -> None:
@@ -41,7 +41,7 @@ class TestDialogLook(unittest.TestCase):
         self.assertEqual(self.dlg.styleSheet(), "")
 
     def test_light_theme_gets_light_dialog(self) -> None:
-        self.core.config.set("appearance.theme", "Atlas Light")
+        self.core.config.set("appearance.theme", "Hearth Light")
         apply_dialog_look(self.core.config, self.dlg)
         self.assertIn("#fbfbfa", self.dlg.styleSheet())
 
@@ -57,7 +57,7 @@ class TestDialogLookFilter(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = Path(tempfile.mkdtemp(prefix="nookfm-dlgfilter-"))
         self.core = NookCoreApp(base_dir_override=self.tmp, load_plugins=False)
-        self.core.config.set("appearance.theme", "Atlas Dark")
+        self.core.config.set("appearance.theme", "Hearth Dark")
 
     def test_show_styles_the_dialog_once(self) -> None:
         from nookfm.ui.dialog_look import DialogLookFilter

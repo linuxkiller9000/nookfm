@@ -178,7 +178,7 @@ class SplitPaneWidget(QFrame):
         self._repolish()
 
     def apply_look(self, config) -> None:
-        """The pane frame takes the file area's look: quiet in Atlas, ringed in Classic."""
+        """The pane frame takes the file area's look: quiet in Hearth, ringed in Classic."""
         self._look_config = config
         self._build_pane_style()
         self._repolish()

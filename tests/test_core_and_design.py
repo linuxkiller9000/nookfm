@@ -41,7 +41,7 @@ class TestCoreAndDesign(unittest.TestCase):
         exp_file = self.base / "exported.json"
         reloaded.export_to(exp_file)
         reloaded.reset_to_defaults()
-        self.assertEqual(reloaded.get("appearance.theme"), "Atlas Dark")
+        self.assertEqual(reloaded.get("appearance.theme"), "Hearth Dark")
 
         reloaded.import_from(exp_file)
         self.assertEqual(reloaded.get("appearance.theme"), "Graphite")

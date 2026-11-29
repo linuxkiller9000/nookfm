@@ -36,14 +36,14 @@ class TestToolbarLook(unittest.TestCase):
         self.assertGreaterEqual(self.bar.minimumHeight(), 44)
 
     def test_atlas_bar_matches_a_dark_theme(self) -> None:
-        self.core.config.set("appearance.theme", "Atlas Dark")
+        self.core.config.set("appearance.theme", "Hearth Dark")
         self.bar.apply_look(self.core.config)
         sheet = self.bar.styleSheet()
         self.assertIn("#1c1c1b", sheet)
         self.assertNotIn("#fbfbfa", sheet)
 
     def test_atlas_bar_matches_a_light_theme(self) -> None:
-        self.core.config.set("appearance.theme", "Atlas Light")
+        self.core.config.set("appearance.theme", "Hearth Light")
         self.bar.apply_look(self.core.config)
         sheet = self.bar.styleSheet()
         self.assertIn("#ffffff", sheet)
@@ -52,9 +52,9 @@ class TestToolbarLook(unittest.TestCase):
     def test_theme_darkness_comes_from_the_theme(self) -> None:
         from nookfm.design.parts import theme_is_dark
 
-        self.core.config.set("appearance.theme", "Atlas Dark")
+        self.core.config.set("appearance.theme", "Hearth Dark")
         self.assertTrue(theme_is_dark(self.core.config))
-        self.core.config.set("appearance.theme", "Atlas Light")
+        self.core.config.set("appearance.theme", "Hearth Light")
         self.assertFalse(theme_is_dark(self.core.config))
 
     def test_tint_keeps_a_null_icon_alone(self) -> None:

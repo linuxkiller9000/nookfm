@@ -35,7 +35,7 @@ class TestStatusBarLook(unittest.TestCase):
         self.work.mkdir()
         (self.work / "a.txt").write_text("x")
         self.core = NookCoreApp(base_dir_override=self.base / "state", load_plugins=False)
-        self.core.config.set("appearance.theme", "Atlas Dark")
+        self.core.config.set("appearance.theme", "Hearth Dark")
         self.win = MainWindow(self.core, start_path=self.work)
         self.win.resize(1200, 760)
         self.win.show()

@@ -670,7 +670,7 @@ class NookToolbar(QFrame):
         self.topbar_order_changed.emit(order)
 
     def apply_look(self, config) -> None:
-        """Take the toolbar's look from the look registry (Atlas or Classic today)."""
+        """Take the toolbar's look from the look registry (Hearth or Classic today)."""
         from nookfm.design.parts import ATLAS_COLORS, ATLAS_COLORS_DARK, atlas_qss_for, part_style, set_style_if_changed, theme_is_dark, tint_icon
 
         look = part_style(config, "toolbar")

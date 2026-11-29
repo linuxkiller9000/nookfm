@@ -1,4 +1,4 @@
-"""The settings window takes the Atlas look from its own registry part."""
+"""The settings window takes the Hearth look from its own registry part."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ class TestSettingsLook(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = Path(tempfile.mkdtemp(prefix="nookfm-setlook-"))
         self.core = NookCoreApp(base_dir_override=self.tmp, load_plugins=False)
-        self.core.config.set("appearance.theme", "Atlas Dark")
+        self.core.config.set("appearance.theme", "Hearth Dark")
         self.win = QDialog()
 
     def tearDown(self) -> None:

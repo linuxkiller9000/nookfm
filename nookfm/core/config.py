@@ -74,9 +74,9 @@ def default_config() -> dict[str, Any]:
             "home_recent_limit": 12,
             "home_recent": [],
             "hover_chrome": False,  # the status bar shows only when the pointer reaches the bottom edge
-            "thick_seek": False,  # a thicker music bar seek slider (Atlas look)
+            "thick_seek": False,  # a thicker music bar seek slider (Hearth look)
             "toast_shows_shortcut": False,  # toasts name the key that triggered them
-            "presets": True,  # design presets restyle the Settings window too; off keeps the plain Atlas one
+            "presets": True,  # design presets restyle the Settings window too; off keeps the plain Hearth one
         },
         "music": {
             "stop_on_close": True,  # stop playback when the window/app closes (kept only in background mode if off)
@@ -115,7 +115,7 @@ def default_config() -> dict[str, Any]:
             "design_preset": "atlas",  # one of nookfm.design.presets
             "design_preset_backup": {},  # what the first applied preset replaced, for Restore previous
             "settings_variant": "atlas",
-            "theme": "Atlas Dark",
+            "theme": "Hearth Dark",
             "layout": "classic",  # "classic", "zen_sidebar", "zen_single", "zen_compact", "zen_clean"
             "split_orientation": "horizontal",  # "horizontal" or "vertical"
             "accent_color": "",  # empty = use theme preset accent
@@ -364,6 +364,29 @@ def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any
     return result
 
 
+_OLD_THEME_NAMES = {"Atlas Dark": "Hearth Dark", "Atlas Light": "Hearth Light"}
+
+
+def _rename_old_theme_names(node: Any) -> bool:
+    """Replace the pre-2.3.1 theme names (settings, saved layouts, preset backups). True when anything changed."""
+    changed = False
+    if isinstance(node, dict):
+        for key, value in list(node.items()):
+            if isinstance(value, str) and value in _OLD_THEME_NAMES:
+                node[key] = _OLD_THEME_NAMES[value]
+                changed = True
+            elif isinstance(value, (dict, list)):
+                changed = _rename_old_theme_names(value) or changed
+    elif isinstance(node, list):
+        for i, value in enumerate(node):
+            if isinstance(value, str) and value in _OLD_THEME_NAMES:
+                node[i] = _OLD_THEME_NAMES[value]
+                changed = True
+            elif isinstance(value, (dict, list)):
+                changed = _rename_old_theme_names(value) or changed
+    return changed
+
+
 class ConfigManager:
     """Thread-safe JSON config loader/saver with atomic writes and live change events."""
 
@@ -420,6 +443,11 @@ class ConfigManager:
         except Exception:
             logger.exception("Failed to read config file; falling back to defaults")
             self._data = defaults
+        if _rename_old_theme_names(self._data):
+            try:
+                self.save()
+            except Exception:
+                logger.debug("Could not save renamed theme names", exc_info=True)
         return self._data
 
     def save(self) -> None:

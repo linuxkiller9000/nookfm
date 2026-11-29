@@ -214,73 +214,73 @@ This file is updated as each feature lands, so it is incomplete until the queue 
 - [ ] Change the accent colour in Settings > Appearance. Expected: the orange is replaced everywhere, and switching back to a Nook theme still looks like Nook.
 - [ ] Open the Repositories window and the Git manager in the new theme. Expected: corners are slightly softened rectangles, never circles, and the buttons keep their labels readable.
 
-## Interface looks (Atlas redesign, part 1 of the plan)
+## Interface looks (Hearth redesign, part 1 of the plan)
 
-- [ ] Settings > Appearance. Expected: an "Interface look" list with Classic everywhere, Atlas everywhere and Mixed, then one list per part underneath (Toolbar, Sidebar, File list and grid, Right panel, Status bar, Dialogs, Media player, Music bar, Terminal, Settings window).
-- [ ] Pick "Atlas everywhere". Expected: every part list switches to Atlas at once.
-- [ ] Set only the Toolbar list to Atlas and leave the rest Classic. Expected: the master list reads "Mixed (chosen per part below)".
+- [ ] Settings > Appearance. Expected: an "Interface look" list with Classic everywhere, Hearth everywhere and Mixed, then one list per part underneath (Toolbar, Sidebar, File list and grid, Right panel, Status bar, Dialogs, Media player, Music bar, Terminal, Settings window).
+- [ ] Pick "Hearth everywhere". Expected: every part list switches to Hearth at once.
+- [ ] Set only the Toolbar list to Hearth and leave the rest Classic. Expected: the master list reads "Mixed (chosen per part below)".
 - [ ] Pick "Classic everywhere". Expected: the master and every part list return to Classic and the app looks exactly as before.
-- [ ] Settings > Appearance, theme list. Expected: "Atlas Light" and "Atlas Dark" sit beside the Nook and VLC themes, and choosing one changes colours without touching the per-part looks.
+- [ ] Settings > Appearance, theme list. Expected: "Hearth Light" and "Hearth Dark" sit beside the Nook and VLC themes, and choosing one changes colours without touching the per-part looks.
 
-## Atlas look, part 2: toolbar
+## Hearth look, part 2: toolbar
 
-- [ ] Open the app. Expected: Atlas Dark is the theme out of the box, and the top bar carries a "Ctrl+K" button on the right.
+- [ ] Open the app. Expected: Hearth Dark is the theme out of the box, and the top bar carries a "Ctrl+K" button on the right.
 - [ ] Press that Ctrl+K button. Expected: the command palette opens, exactly like the keyboard shortcut.
 - [ ] Settings > Appearance: switch only Toolbar to Classic, leave the rest. Expected: the top bar returns to its old height and spacing while the rest keeps the new look.
 - [ ] Settings > Appearance > Top Bar Elements: untick "Command palette". Expected: the Ctrl+K button leaves the bar and can be brought back.
 
-## Atlas look, part 3: sidebar
+## Hearth look, part 3: sidebar
 
-- [ ] Open the app in Atlas Dark. Expected: the sidebar is darker than the file area, rows are taller, and the section headings read as quiet labels rather than buttons.
+- [ ] Open the app in Hearth Dark. Expected: the sidebar is darker than the file area, rows are taller, and the section headings read as quiet labels rather than buttons.
 - [ ] Hover a sidebar row and click one. Expected: a soft hover fill, and the row you opened is filled while it stays current.
-- [ ] Resize the sidebar narrower with the splitter. Expected: it stops at 200px in the Atlas look and no horizontal scrollbar appears; switch Sidebar to Classic in Settings and the old 160px floor returns.
-- [ ] Settings > Appearance: set Sidebar to Classic, leave Toolbar on Atlas. Expected: the old dense sidebar comes back on its own while the new bar stays.
+- [ ] Resize the sidebar narrower with the splitter. Expected: it stops at 200px in the Hearth look and no horizontal scrollbar appears; switch Sidebar to Classic in Settings and the old 160px floor returns.
+- [ ] Settings > Appearance: set Sidebar to Classic, leave Toolbar on Hearth. Expected: the old dense sidebar comes back on its own while the new bar stays.
 
-## Atlas look, part 4: file list and grid
+## Hearth look, part 4: file list and grid
 
 - [ ] Open a folder in the detailed list. Expected: no accent-colored ring around the file area, no zebra stripes; rows sit on one calm surface with taller padding, a hairline under the column headers, and a slim scrollbar.
 - [ ] Switch to the grid view and select one item. Expected: the card takes a soft rounded fill rather than a hard outline, and the right panel and status bar update to describe it.
 - [ ] Turn on Split View. Expected: the pane you drive gets a thin accent-colored edge so you can tell panes apart; the other pane stays quiet. Turn split off and the edge disappears.
 - [ ] Settings > Appearance: set "File list and grid" to Classic. Expected: zebra stripes and the old padding return while other parts keep the new look.
 
-## Atlas look, part 5: right panel
+## Hearth look, part 5: right panel
 
 - [ ] Select any file. Expected: the right panel sits on a sidebar-grey surface with a hairline edge, the selected tab carries a small accent underline, and the preview card is a quiet outlined card rather than a boxed panel.
 - [ ] The quick actions (Open, Copy, Cut...) read as quiet text buttons; hovering one fills it gently. Disabled ones fade.
 - [ ] Switch "Right panel" to Classic in Settings > Appearance. Expected: the old boxed panel returns while the rest keeps the new look.
 
-## Atlas look, part 6: status bar
+## Hearth look, part 6: status bar
 
 - [ ] Look at the bottom bar. Expected: it sits flat on the window with one hairline above it, item count and selection on the left, free space on the right, all in one quiet grey that stays readable.
 - [ ] Switch "Status bar" to Classic in Settings > Appearance. Expected: the old boxed strip returns.
 
-## Atlas look, part 7: dialogs
+## Hearth look, part 7: dialogs
 
 - [ ] Select a few files and open the bulk rename dialog. Expected: it sits on the dark window color, the focused field carries an accent-colored edge, the primary action is the accent-filled button at bottom right, and Cancel stays quiet.
 - [ ] Open any other dialog (Properties, Open With, Network). Expected: the same surfaces and one clear primary button.
 - [ ] Switch "Dialogs" to Classic in Settings > Appearance. Expected: new dialogs keep the theme's own styling instead.
 
-## Atlas look, part 8: media player
+## Hearth look, part 8: media player
 
 - [ ] Select an audio or video file and let the inline player open in the right panel. Expected: a quiet card, one accent-filled Play button, and the progress bar filled with the accent color up to the play position.
 - [ ] The transport buttons (previous, next, stop, loop, speed, subtitles, fullscreen) are quiet text buttons with gentle hover fills.
 - [ ] Switch "Media player" to Classic in Settings > Appearance. Expected: the old card styling returns.
 
-## Atlas look, part 9: music bar
+## Hearth look, part 9: music bar
 
 - [ ] Play any audio file so the bottom music bar appears. Expected: a flat strip on the window color with one hairline above it, the track name bold and the folder quiet, accent-filled progress and volume, and round quiet transport buttons.
 - [ ] Shuffle and repeat fill in gently when they are on.
 - [ ] Switch "Music bar" to Classic in Settings > Appearance. Expected: the old bar returns.
 
-## Atlas look, part 10: terminal panel
+## Hearth look, part 10: terminal panel
 
 - [ ] Toggle the built-in terminal (Ctrl+\`). Expected: a flat strip with a hairline above, the output on a slightly lifted surface with a hairline border, and an input box that shows an accent edge when focused.
 - [ ] The Clear / Ctrl+C / close buttons read as quiet text until hovered.
 - [ ] Switch "Terminal" to Classic in Settings > Appearance. Expected: the old panel returns.
 
-## Atlas look, part 11: settings window
+## Hearth look, part 11: settings window
 
-- [ ] Open Settings. Expected: it follows the Atlas surfaces like every other dialog; the left navigation is one quiet list with a rounded selection, page titles stay bold, and Close is the single accent button.
+- [ ] Open Settings. Expected: it follows the Hearth surfaces like every other dialog; the left navigation is one quiet list with a rounded selection, page titles stay bold, and Close is the single accent button.
 - [ ] Search settings. Expected: the search field shows the accent edge while focused.
 - [ ] Switch "Settings window" to Classic in Settings > Appearance. Expected: the window keeps the theme's own styling.
 

@@ -25,7 +25,7 @@ class TestFilesLook(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = Path(tempfile.mkdtemp(prefix="nookfm-fileslook-"))
         self.core = NookCoreApp(base_dir_override=self.tmp, load_plugins=False)
-        self.core.config.set("appearance.theme", "Atlas Dark")
+        self.core.config.set("appearance.theme", "Hearth Dark")
         self.area = FileAreaWidget(self.core)
         self.pane = SplitPaneWidget(self.core, "primary", "Pane 1")
 

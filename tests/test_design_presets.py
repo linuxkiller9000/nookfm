@@ -31,7 +31,7 @@ class DesignPresetTests(unittest.TestCase):
     def test_all_presets_registered_and_default_is_atlas_dark(self):
         self.assertEqual(P.preset_ids(), ["atlas", "jux", "finder", "thunar", "dolphin", "explorer", "mix", "compact_rail"])
         self.assertEqual(P.current_preset(self.core.config), "atlas")
-        self.assertEqual(self.core.config.get("appearance.theme"), "Atlas Dark")
+        self.assertEqual(self.core.config.get("appearance.theme"), "Hearth Dark")
 
     def test_every_preset_uses_only_known_themes_and_real_keys(self):
         from nookfm.design.themes import PRESET_THEMES

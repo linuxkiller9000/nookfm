@@ -42,7 +42,7 @@ class TestLookRegistry(unittest.TestCase):
         self.assertIn(ATLAS, ids)
         labels = dict(look_choices())
         self.assertEqual(labels[CLASSIC], "Classic")
-        self.assertEqual(labels[ATLAS], "Atlas")
+        self.assertEqual(labels[ATLAS], "Hearth")
 
     def test_a_new_look_can_be_added_and_shows_up(self) -> None:
         register_look(Look("compact", "Compact", "Dense, for small screens"))
@@ -71,7 +71,7 @@ class TestPartStyles(unittest.TestCase):
         self.assertEqual(atlas_count(self.config), 0)
 
     def test_one_part_can_change_alone(self) -> None:
-        # Start from the default (all Atlas), then send one part back to Classic.
+        # Start from the default (all Hearth), then send one part back to Classic.
         set_part_style(self.config, "toolbar", CLASSIC)
         self.assertFalse(is_atlas(self.config, "toolbar"))
         self.assertTrue(is_atlas(self.config, "sidebar"))
@@ -113,10 +113,10 @@ class TestPartStyles(unittest.TestCase):
         appearance = default_config()["appearance"]
         self.assertEqual(appearance["ui_style"], ATLAS)
         self.assertEqual(set(appearance["part_styles"].values()), {ATLAS})
-        self.assertEqual(appearance["theme"], "Atlas Dark")
-        for name in ("Atlas Light", "Atlas Dark"):
+        self.assertEqual(appearance["theme"], "Hearth Dark")
+        for name in ("Hearth Light", "Hearth Dark"):
             self.assertIn(name, PRESET_THEMES)
-        self.assertEqual(PRESET_THEMES["Atlas Light"].density, "spacious")
+        self.assertEqual(PRESET_THEMES["Hearth Light"].density, "spacious")
 
 
 class TestSettingsPage(unittest.TestCase):

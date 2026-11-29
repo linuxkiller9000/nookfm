@@ -24,7 +24,7 @@ class TestInspectorLook(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = Path(tempfile.mkdtemp(prefix="nookfm-insplook-"))
         self.core = NookCoreApp(base_dir_override=self.tmp, load_plugins=False)
-        self.core.config.set("appearance.theme", "Atlas Dark")
+        self.core.config.set("appearance.theme", "Hearth Dark")
         self.panel = InspectorSidebar(self.core)
 
     def tearDown(self) -> None:
@@ -39,7 +39,7 @@ class TestInspectorLook(unittest.TestCase):
         self.assertIn("border-bottom: 2px solid #6f9bff", sheet)
 
     def test_atlas_panel_follows_a_light_theme(self) -> None:
-        self.core.config.set("appearance.theme", "Atlas Light")
+        self.core.config.set("appearance.theme", "Hearth Light")
         self.panel.apply_look(self.core.config)
         self.assertIn("#f4f3f1", self.panel.styleSheet())
 

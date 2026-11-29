@@ -24,7 +24,7 @@ class TestMediaLook(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = Path(tempfile.mkdtemp(prefix="nookfm-medialook-"))
         self.core = NookCoreApp(base_dir_override=self.tmp, load_plugins=False)
-        self.core.config.set("appearance.theme", "Atlas Dark")
+        self.core.config.set("appearance.theme", "Hearth Dark")
         self.player = SideViewMediaPlayer(compact=True)
 
     def tearDown(self) -> None:

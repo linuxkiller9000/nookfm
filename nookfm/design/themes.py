@@ -44,7 +44,24 @@ def _shift_hex(hex_color: str, delta: int) -> str:
     return f"#{r:02x}{g:02x}{b:02x}"
 
 
-PRESET_THEMES: dict[str, DesignTokens] = {
+# Names the themes had before v2.3.1. Saved settings, layouts and presets may still hold them.
+THEME_ALIASES: dict[str, str] = {"Atlas Dark": "Hearth Dark", "Atlas Light": "Hearth Light"}
+
+
+class _ThemeTable(dict):
+    """Theme table that also answers to the old names, so saved choices keep working."""
+
+    def __getitem__(self, key):
+        return super().__getitem__(THEME_ALIASES.get(key, key))
+
+    def get(self, key, default=None):
+        return super().get(THEME_ALIASES.get(key, key), default)
+
+    def __contains__(self, key) -> bool:
+        return super().__contains__(THEME_ALIASES.get(key, key))
+
+
+PRESET_THEMES: dict[str, DesignTokens] = _ThemeTable({
     "Nook Dark": DesignTokens(
         name="Nook Dark",
         description="Deep navy and graphite canvas with crisp cyan-blue accents.",
@@ -311,14 +328,14 @@ PRESET_THEMES: dict[str, DesignTokens] = {
         radii=RadiusTokens(sm=2, md=3, lg=4, xl=5),
         density="comfortable",
     ),
-}
+})
 
 # A quiet player-style pair, after Juxtopposed's VLC redesign: one orange accent,
 # neutral grays, near-black surfaces, and rectangles that are softened, not round.
-# The Atlas pair: calm, spacious, light-first neutrals with hairline borders.
-PRESET_THEMES["Atlas Light"] = DesignTokens(
-    name="Atlas Light",
-    description="Warm paper whites, hairline borders and quiet grays, made for the Atlas look.",
+# The Hearth pair: calm, spacious, light-first neutrals with hairline borders.
+PRESET_THEMES["Hearth Light"] = DesignTokens(
+    name="Hearth Light",
+    description="Warm paper whites, hairline borders and quiet grays, made for the Hearth look.",
     colors=ColorTokens(
         bg_window="#fbfbfa",
         bg_sidebar="#f4f3f1",
@@ -350,9 +367,9 @@ PRESET_THEMES["Atlas Light"] = DesignTokens(
     density="spacious",
 )
 
-PRESET_THEMES["Atlas Dark"] = DesignTokens(
-    name="Atlas Dark",
-    description="Near-black neutrals with hairline borders, the dark mirror of Atlas Light.",
+PRESET_THEMES["Hearth Dark"] = DesignTokens(
+    name="Hearth Dark",
+    description="Near-black neutrals with hairline borders, the dark mirror of Hearth Light.",
     colors=ColorTokens(
         bg_window="#151514",
         bg_sidebar="#181817",
@@ -1091,12 +1108,12 @@ class ThemeManager:
         return names
 
     def current_tokens(self) -> DesignTokens:
-        theme_name = self._config.get("appearance.theme", "Atlas Dark")
+        theme_name = self._config.get("appearance.theme", "Hearth Dark")
         custom_themes = self._config.get("appearance.custom_themes", {}) or {}
         if theme_name in custom_themes:
             base = self._tokens_from_dict(theme_name, custom_themes[theme_name])
         else:
-            base = PRESET_THEMES.get(theme_name, PRESET_THEMES["Atlas Dark"])
+            base = PRESET_THEMES.get(theme_name, PRESET_THEMES["Hearth Dark"])
 
         c = base.colors
         accent = self._config.get("appearance.accent_color", "") or c.accent
@@ -1263,7 +1280,7 @@ class ThemeManager:
 
     @staticmethod
     def _tokens_from_dict(name: str, data: dict[str, Any]) -> DesignTokens:
-        fallback = PRESET_THEMES["Atlas Dark"]
+        fallback = PRESET_THEMES["Hearth Dark"]
         c_raw = {**fallback.colors.__dict__, **(data.get("colors") or {})}
         t_raw = {**fallback.typography.__dict__, **(data.get("typography") or {})}
         s_raw = {**fallback.spacing.__dict__, **(data.get("spacing") or {})}

@@ -122,6 +122,11 @@ Every major milestone, feature addition, refactor, removal, and stability fix ac
   - Added executable root `./build.sh` supporting one-command local AUR build & install via `paru -Bi packaging/arch` (`--pkg-only`, `--srcinfo`, `--check`/`--dry-run`, `--noconfirm`, `--all`) AND portable AppImage generation via `./build.sh --appimage` (`packaging/appimage/build_appimage.sh`, with `--download-tool` / `--appdir-only` and `--portable` sidecar config mode).
   - Organized Arch packaging cleanly under `packaging/arch/` (`PKGBUILD`, `.SRCINFO`), AppImage tooling under `packaging/appimage/`, and desktop assets under `packaging/xdg/` (`nookfm.desktop`, `nookfm.svg`).
 
+### v2.3.1 — Designs renamed
+- Designs now carry NookFM's own cozy names: Atlas became **Hearth** (themes "Hearth Dark" and "Hearth Light"), Jux became **Ember**, the Finder-style source list became **Alcove**. Dolphin, Explorer and Thunar-style layouts keep their descriptive labels.
+- Nothing breaks: internal ids are unchanged, saved choices keep working, old theme names ("Atlas Dark", "Atlas Light") are rewritten in your config, saved layouts and preset backups on first start, and still resolve if an old file holds them. Tests: tests/test_design_rename.py.
+- Older entries below keep the names they were released under.
+
 ### v2.3.0 — Right Panel, Full Names, Built-in Browser
 - **Right panel fits its content.** Previews (image, GIF, video, text, cards) and metadata scale and wrap to the panel width, with soft breaks in long names. The panel itself keeps its fixed size and scrolls when needed.
 - **Editable right panel.** Sections (preview, title, actions, details, extra), their order, visibility and preview height are settings and part of saved layouts (`inspector.*`). Quick-action buttons are editable: add, remove, drag to reorder, any core action, any built-in action, custom command. Designs set sensible defaults. Settings > Sidebars and the layout banner open the editor.

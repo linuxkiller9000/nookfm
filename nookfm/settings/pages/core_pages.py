@@ -71,7 +71,7 @@ def build_general_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     cb_toast_key.setChecked(bool(core.config.get("design.toast_shows_shortcut", False)))
     cb_toast_key.toggled.connect(lambda v: core.config.set("design.toast_shows_shortcut", v))
 
-    cb_thick = QCheckBox("Thicker seek bar in the music bar (Atlas look)")
+    cb_thick = QCheckBox("Thicker seek bar in the music bar (Hearth look)")
     cb_thick.setChecked(bool(core.config.get("design.thick_seek", False)))
     cb_thick.toggled.connect(lambda v: core.config.set("design.thick_seek", v))
 
@@ -263,7 +263,7 @@ def build_appearance_page(core: NookCoreApp, parent: QWidget) -> QWidget:
 
     combo_theme = QComboBox()
     combo_theme.addItems(core.themes.list_theme_names())
-    combo_theme.setCurrentText(str(core.config.get("appearance.theme", "Atlas Dark")))
+    combo_theme.setCurrentText(str(core.config.get("appearance.theme", "Hearth Dark")))
     combo_theme.currentTextChanged.connect(lambda v: core.config.set("appearance.theme", v))
 
     _add_look_group(core, form)

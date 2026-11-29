@@ -1,4 +1,4 @@
-"""Per-part interface styles: the Atlas look, or today's classic look, mixed freely.
+"""Per-part interface styles: the Hearth look, or today's classic look, mixed freely.
 
 Every major part of the window reads its own key, so a person can take the new
 toolbar and keep the classic sidebar, or switch everything at once.
@@ -24,7 +24,7 @@ class Look:
 
 LOOKS: list[Look] = [
     Look(CLASSIC, "Classic", "The interface as it has been: dense rows, boxed panels."),
-    Look(ATLAS, "Atlas", "Calm and spacious: hairline borders, taller rows, air between groups."),
+    Look(ATLAS, "Hearth", "Calm and spacious: hairline borders, taller rows, air between groups."),
 ]
 
 
@@ -67,7 +67,7 @@ PARTS: tuple[tuple[str, str], ...] = (
 PART_IDS = tuple(part for part, _label in PARTS)
 LABELS = dict(PARTS)
 
-# The Atlas spacing and type scale, in one place so parts stay consistent.
+# The Hearth spacing and type scale, in one place so parts stay consistent.
 ATLAS_METRICS = {
     "unit": 4,
     "row_height": 34,
@@ -162,8 +162,8 @@ def atlas_count(config: Any) -> int:
 
 
 def theme_is_dark(config: Any) -> bool:
-    """Whether the active theme is a dark one, so the Atlas look can match it."""
-    name = str(config.get("appearance.theme", "Atlas Dark") or "Atlas Dark")
+    """Whether the active theme is a dark one, so the Hearth look can match it."""
+    name = str(config.get("appearance.theme", "Hearth Dark") or "Hearth Dark")
     custom = config.get("appearance.custom_themes", {}) or {}
     try:
         from nookfm.design.themes import PRESET_THEMES
@@ -192,7 +192,7 @@ def theme_is_dark(config: Any) -> bool:
 
 
 def atlas_qss_for(config: Any, part: str) -> str:
-    """The Atlas fragment for one part, matched to the light or dark theme in use."""
+    """The Hearth fragment for one part, matched to the light or dark theme in use."""
     return atlas_qss(part, theme_is_dark(config))
 
 
@@ -269,7 +269,7 @@ def set_style_if_changed(widget: Any, sheet: str) -> None:
 
 
 def atlas_qss(part: str, dark: bool = False) -> str:
-    """The stylesheet fragment one Atlas part applies to itself."""
+    """The stylesheet fragment one Hearth part applies to itself."""
     colors = ATLAS_COLORS_DARK if dark else ATLAS_COLORS
     m = ATLAS_METRICS
     if part == "toolbar":

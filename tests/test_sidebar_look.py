@@ -24,7 +24,7 @@ class TestSidebarLook(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = Path(tempfile.mkdtemp(prefix="nookfm-sidebarlook-"))
         self.core = NookCoreApp(base_dir_override=self.tmp, load_plugins=False)
-        self.core.config.set("appearance.theme", "Atlas Dark")
+        self.core.config.set("appearance.theme", "Hearth Dark")
         self.side = NavigationSidebar(self.core)
 
     def tearDown(self) -> None:
@@ -39,7 +39,7 @@ class TestSidebarLook(unittest.TestCase):
         self.assertNotIn("#f4f3f1", sheet)
 
     def test_atlas_sidebar_follows_a_light_theme(self) -> None:
-        self.core.config.set("appearance.theme", "Atlas Light")
+        self.core.config.set("appearance.theme", "Hearth Light")
         self.side.apply_look(self.core.config)
         self.assertIn("#f4f3f1", self.side.styleSheet())
 
