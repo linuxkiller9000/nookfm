@@ -162,6 +162,7 @@ class ContextMenuBuilder:
     def _build_file_menu_compact(self, menu: QMenu, entry: FileEntry, current_dir: Path, split_active: bool) -> None:
         """One short column: the everyday actions first, everything else one level down."""
         menu.addAction("Open", lambda: self._h.open_entry(entry))
+        self._add_link_external(menu, entry)
         if str(getattr(entry, "mime_type", "")).startswith("audio/") and hasattr(self._h, "play_in_music_bar"):
             menu.addAction("Play in Music Bar", lambda: self._h.play_in_music_bar([entry.path]))
         self._add_quick_actions(menu, entry, current_dir)
@@ -253,11 +254,18 @@ class ContextMenuBuilder:
         self._add_copy_as(menu, entries)
         self._add_more_menu(menu, entries, current_dir, "folder" if all_folders else "file", split_active)
 
+    def _add_link_external(self, menu: QMenu, entry: FileEntry) -> None:
+        from nookfm.previews.cards import is_link_file
+
+        if is_link_file(entry.path) and hasattr(self._h, "open_link_external"):
+            menu.addAction("Open in External Browser", lambda: self._h.open_link_external(entry.path))
+
     def _build_file_menu(self, menu: QMenu, entry: FileEntry, current_dir: Path, split_active: bool = False, compact: bool = True) -> None:
         if compact:
             self._build_file_menu_compact(menu, entry, current_dir, split_active)
             return
         menu.addAction("Open", lambda: self._h.open_entry(entry))
+        self._add_link_external(menu, entry)
         if str(getattr(entry, "mime_type", "")).startswith("audio/") and hasattr(self._h, "play_in_music_bar"):
             menu.addAction("Play in Music Bar", lambda: self._h.play_in_music_bar([entry.path]))
 

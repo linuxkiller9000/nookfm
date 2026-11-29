@@ -94,6 +94,13 @@ def sibling_media(path: Path) -> list[Path]:
     return entries
 
 
+def can_embed_video() -> bool:
+    """mpv can draw inside the panel only on X11. Elsewhere it would open its own window, so Qt plays video."""
+    from nookfm.previews.mpv_backend import _is_x11_qt_platform
+
+    return _is_x11_qt_platform()
+
+
 def resolve_backend(pref: Optional[str], caps: Optional[MpvCapabilities] = None) -> str:
     """Map the `media.video_backend` setting to the engine that will actually be used."""
     choice = (pref or "auto").strip().lower()

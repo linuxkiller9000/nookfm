@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
 
 from nookfm.previews.media_engine import (
     MpvPlayback,
+    can_embed_video,
     find_subtitles,
     is_video_path,
     resolve_backend,
@@ -86,6 +87,7 @@ class SideViewMediaPlayer(QFrame):
         self._label_locked = False  # set once the in-app player owns the surface
         # Playback preferences (filled from settings by apply_prefs)
         self._pref_autoplay = False
+        self._stop_on_leave = True
         self._pref_loop = False
         self._pref_volume = 75
         self._pref_muted = False
@@ -309,6 +311,7 @@ class SideViewMediaPlayer(QFrame):
         self,
         *,
         autoplay: Optional[bool] = None,
+        stop_on_leave: Optional[bool] = None,
         loop: Optional[bool] = None,
         volume: Optional[int] = None,
         muted: Optional[bool] = None,
@@ -320,6 +323,8 @@ class SideViewMediaPlayer(QFrame):
         """Apply playback settings (media.* in the config) to this player."""
         if autoplay is not None:
             self._pref_autoplay = bool(autoplay)
+        if stop_on_leave is not None:
+            self._stop_on_leave = bool(stop_on_leave)
         if loop is not None:
             self._pref_loop = bool(loop)
             self._btn_loop.blockSignals(True)
@@ -456,6 +461,7 @@ class SideViewMediaPlayer(QFrame):
     def _launch_external_player(self) -> None:
         if self._current_path is None:
             return
+        self.pause_playback()  # one player at a time: the system player takes over
         for opener in ("gio", "xdg-open"):
             exe = shutil.which(opener)
             if not exe:
@@ -755,7 +761,7 @@ class SideViewMediaPlayer(QFrame):
             if self._pref_backend == "external":
                 self._launch_external_player()
                 return
-            if resolve_backend(self._pref_backend) == "mpv":
+            if resolve_backend(self._pref_backend) == "mpv" and can_embed_video():
                 if self._mpv is not None and self._mpv.is_loaded(self._current_path):
                     playing = self._mpv.toggle_paused()
                     self._playing = playing
@@ -847,6 +853,8 @@ class SideViewMediaPlayer(QFrame):
         """Play through mpv; False means the caller should fall back to QtMultimedia."""
         if self._current_path is None:
             return False
+        if with_video and not can_embed_video():
+            return False  # mpv would open its own window next to the preview
         engine = self._ensure_mpv(with_video)
         if engine is None or not engine.available:
             return False
@@ -960,6 +968,20 @@ class SideViewMediaPlayer(QFrame):
     def _on_mpv_state(self, playing: bool) -> None:
         self._playing = bool(playing)
         self._set_play_label(self._playing)
+
+    def is_playing(self) -> bool:
+        return bool(self._playing)
+
+    def pause_playback(self) -> None:
+        """Stop whatever this panel is playing right now (no player process or audio is left behind)."""
+        if not self._playing and self._mpv is None and self._qt_player is None:
+            return
+        self.stop_playback()
+
+    def hideEvent(self, event) -> None:  # noqa: N802
+        super().hideEvent(event)
+        if getattr(self, "_stop_on_leave", True) and self._playing:
+            self.stop_playback()
 
     def stop_playback(self) -> None:
         self._playing = False

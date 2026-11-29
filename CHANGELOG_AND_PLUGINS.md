@@ -4,6 +4,13 @@ NookFM is a native Linux file manager built for **Arch Linux** (XFCE/X11 and Nir
 
 ---
 
+## Unreleased (fixes after v2.4.0)
+
+- A `.url` file now opens in the Nook browser tab. The preview card and the right-click menu have "Open in external browser". Setting: Browser > "Open .url files in" (`browser.link_open`, default `nook`).
+- Video preview no longer opens a separate mpv window. On Wayland (and any non-X11 session) mpv cannot draw inside the panel, so Qt plays the video in the panel instead. Opening a file in another player first stops the preview, so only one player runs.
+- Previews never start on their own (`media.autoplay` stays off). New `media.stop_on_leave` (default on): playback stops when the preview is hidden, the tab changes or another player opens.
+- Web pages need a click before video or audio plays (`browser.block_autoplay`, default on). A web tab that is making sound shows "(sound)" in its tab name, so a forgotten tab is easy to spot.
+
 ## Part 1: Complete Chronological Version & Update History
 
 Every major milestone, feature addition, refactor, removal, and stability fix across NookFM's evolution is documented below.

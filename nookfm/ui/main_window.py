@@ -540,6 +540,7 @@ class MainWindow(QMainWindow):
             fa.rename_failed.connect(lambda msg: self.toast.show_message(msg, "error"))
 
         self.inspector.open_requested.connect(self._open_path)
+        self.inspector.open_link_external_requested.connect(self.open_link_external)
         self.inspector.copy_requested.connect(self.copy_paths)
         self.inspector.cut_requested.connect(self.cut_paths)
         self.inspector.delete_requested.connect(self.trash_paths)
@@ -1057,6 +1058,9 @@ class MainWindow(QMainWindow):
             return
         if key == "design.hover_chrome":
             self._hover_chrome.apply()
+        elif key == "browser.block_autoplay":
+            if getattr(self, "_web_panel", None) is not None:
+                self._web_panel.set_block_autoplay(bool(self._core.config.get("browser.block_autoplay", True)))
         elif key in ("sidebars.left_visible", "sidebars.right_visible"):
             self._apply_layout_and_chrome()
         elif key == "appearance.split_orientation":
@@ -1355,6 +1359,7 @@ class MainWindow(QMainWindow):
         self._sync_tab_views()
 
     def _on_tab_changed(self, idx: int) -> None:
+        self.inspector.stop_media()
         if 0 <= idx < len(self._tabs_data):
             self._sync_tab_views()
             self._load_pane("primary", self._tabs_data[idx])
@@ -1889,12 +1894,14 @@ class MainWindow(QMainWindow):
         if is_link_file(path):
             info = read_link(path)
             if info is not None:
-                self._open_url(info.url)
+                self.open_link_file(info.url)
                 return
 
         if self._should_play_in_bar(path):
             self.play_in_music_bar([path])
             return
+
+        self.inspector.stop_media()  # opening a file elsewhere must not leave the preview playing too
 
         plan = opening.classify(path)
         policy = str(self._core.config.get("opening.executables", "ask") or "ask")
@@ -2859,6 +2866,24 @@ class MainWindow(QMainWindow):
     def show_hashes(self, entry: FileEntry) -> None:
         self.show_properties(entry, tab=2)
 
+    def open_link_file(self, url: str, *, external: bool | None = None) -> None:
+        """A .url file: the Nook browser tab by default, the desktop browser when asked or set so."""
+        if external is None:
+            external = str(self._core.config.get("browser.link_open", "nook") or "nook") == "external"
+        if external or not str(url).lower().startswith(("http://", "https://")):
+            self._open_url(url)
+        else:
+            self.open_web_address(url)
+
+    def open_link_external(self, path: Path) -> None:
+        from nookfm.previews.cards import read_link
+
+        info = read_link(path)
+        if info is None:
+            self.toast.show_message("No address found in that file", "warning")
+            return
+        self.open_link_file(info.url, external=True)
+
     def _open_url(self, url: str) -> None:
         """Send a link item's address to the desktop's browser."""
         from PySide6.QtCore import QUrl
@@ -3001,6 +3026,7 @@ class MainWindow(QMainWindow):
                 self._web_panel.tabs_changed.connect(self._sync_ads_button)
                 self._attach_adblocker()
                 self._web_panel.btn_download.setVisible(bool(self._core.config.get("browser.downloader", True)))
+                self._web_panel.set_block_autoplay(bool(self._core.config.get("browser.block_autoplay", True)))
                 self._apply_web_look()
                 self._center_layout.insertWidget(1, self._web_panel, 1)
             if self._web_panel.open_url(url):

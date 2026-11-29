@@ -153,6 +153,8 @@ def default_config() -> dict[str, Any]:
             "page_theme": "auto",  # web pages: auto follows the app theme, or dark / light
             "adblock": True,  # built-in ad and tracker blocker for the web tab (filter lists, per-site switch)
             "adblock_ubo": True,  # uBlock Origin scriptlets, redirect resources and procedural filters (GPLv3 parts)
+            "link_open": "nook",  # opening a .url file: "nook" (built-in browser tab) or "external" (default browser)
+            "block_autoplay": True,  # web pages need a click before video or audio plays
             "adblock_allow": [],  # sites where blocking is switched off
             "downloader": True,  # media downloader button in the web tab (needs yt-dlp and ffmpeg)
             "download_folder": "",  # empty: ~/Downloads
@@ -318,7 +320,8 @@ def default_config() -> dict[str, Any]:
         },
         "media": {
             "autoplay": False,  # start video/audio playback as soon as a preview opens
-            "quick_look_autoplay": False,  # same, but only in the Space quick-look window
+            "quick_look_autoplay": False,
+            "stop_on_leave": True,  # stop preview playback when the panel is hidden, the tab changes or the window closes  # same, but only in the Space quick-look window
             "volume": 75,
             "muted": False,
             "loop": False,

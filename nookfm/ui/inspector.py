@@ -142,6 +142,7 @@ class InspectorSidebar(QFrame):
     """Persistent, resizable Right Inspector Sidebar with Overview, Activity, and History tabs."""
 
     open_requested = Signal(Path)
+    open_link_external_requested = Signal(Path)
     copy_requested = Signal(list)       # list[Path]
     cut_requested = Signal(list)        # list[Path]
     delete_requested = Signal(list)     # list[Path] -> moves to Trash safely
@@ -233,6 +234,18 @@ class InspectorSidebar(QFrame):
         pf_lay.addWidget(self._preview_text)
         pf_lay.addWidget(self._preview_md)
         pf_lay.addWidget(self._media_player)
+        self._link_ext_btn = QPushButton("Open in external browser")
+        self._link_ext_btn.setToolTip("Open this link in your default browser instead of the Nook browser")
+        self._link_ext_btn.clicked.connect(
+            lambda: self._current_entry and self.open_link_external_requested.emit(self._current_entry.path)
+        )
+        self._link_ext_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._link_ext_btn.setStyleSheet(
+            "QPushButton { border: 1px solid rgba(128,128,128,0.45); border-radius: 6px; padding: 5px 10px; background: transparent; }"
+            "QPushButton:hover { background: rgba(128,128,128,0.18); }"
+        )
+        self._link_ext_btn.hide()
+        pf_lay.addWidget(self._link_ext_btn)
 
         self._title_lbl = QLabel("No selection")
         self._title_lbl.setWordWrap(True)
@@ -569,6 +582,11 @@ class InspectorSidebar(QFrame):
     def show_history_tab(self) -> None:
         self.tabs.setCurrentIndex(2)
 
+    def stop_media(self) -> None:
+        """Stop the preview player (another player or tab is taking over)."""
+        if is_qt_valid(self._media_player):
+            self._media_player.pause_playback()
+
     def release_resources(self, *, full: bool = False) -> None:
         try:
             self._inspect_timer.stop()
@@ -636,6 +654,7 @@ class InspectorSidebar(QFrame):
         self._inspect_timer.stop()
         self.release_resources()
         self._media_player.hide()
+        self._link_ext_btn.hide()
         self._extra_lbl.setText("")
 
         if entry is None:
@@ -768,12 +787,14 @@ class InspectorSidebar(QFrame):
         self._preview_md.hide()
         self._preview_img.hide()
         self._media_player.hide()
+        self._link_ext_btn.setVisible(data.kind == "link")
         self._preview_source = None
 
         if data.kind in ("audio", "video"):
             self._media_player.show()
             self._media_player.apply_prefs(
                 autoplay=bool(self._core.config.get("media.autoplay", False)),
+                stop_on_leave=bool(self._core.config.get("media.stop_on_leave", True)),
                 loop=bool(self._core.config.get("media.loop", False)),
                 volume=int(self._core.config.get("media.volume", 75) or 0),
                 muted=bool(self._core.config.get("media.muted", False)),

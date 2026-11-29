@@ -219,6 +219,12 @@ QFrame#WebBrowserPanel QPushButton:pressed {{ background: {c.bg_selected}; }}
 
     _ADDR_MIN = 150
     _force_dark = False
+    _need_gesture = True  # pages cannot start video or audio until you click (browser.block_autoplay)
+
+    def set_block_autoplay(self, on: bool) -> None:
+        self._need_gesture = bool(on)
+        for v in list(self._views):
+            self._style_view(v)
     page_factory = None  # set by the main window: builds the page that carries the ad blocker rules
 
     def set_page_dark(self, dark: bool) -> None:
@@ -232,6 +238,9 @@ QFrame#WebBrowserPanel QPushButton:pressed {{ background: {c.bg_selected}; }}
             from PySide6.QtWebEngineCore import QWebEngineSettings
 
             view.settings().setAttribute(QWebEngineSettings.WebAttribute.ForceDarkMode, self._force_dark)
+            view.settings().setAttribute(
+                QWebEngineSettings.WebAttribute.PlaybackRequiresUserGesture, self._need_gesture
+            )
         except Exception:
             pass
 
@@ -294,6 +303,10 @@ QFrame#WebBrowserPanel QPushButton:pressed {{ background: {c.bg_selected}; }}
         self._style_view(view)
         view.urlChanged.connect(lambda u, v=view: self._url_changed(v, u))
         view.titleChanged.connect(lambda t, v=view: self._title_changed(v, t))
+        try:
+            view.page().recentlyAudibleChanged.connect(lambda _a, v=view: self._title_changed(v, v.title()))
+        except Exception:
+            pass
         view.setUrl(QUrl(url))
         self.stack.addWidget(view)
         self._views.append(view)
@@ -319,9 +332,19 @@ QFrame#WebBrowserPanel QPushButton:pressed {{ background: {c.bg_selected}; }}
     def _title_changed(self, view, title: str) -> None:
         i = self.stack.indexOf(view)
         if i >= 0 and title:
-            self.tabs.setTabText(i, title[:28])
+            self.tabs.setTabText(i, title[:28] + (" (sound)" if self._is_audible(view) else ""))
             self.tabs.setTabToolTip(i, title)
             self.tabs_changed.emit()
+
+    @staticmethod
+    def _is_audible(view) -> bool:
+        try:
+            return bool(view.page().recentlyAudible())
+        except Exception:
+            return False
+
+    def audible_tabs(self) -> list[int]:
+        return [i for i in range(self.stack.count()) if self._is_audible(self.stack.widget(i))]
 
     def close_tab(self, idx: int) -> None:
         if not (0 <= idx < self.stack.count()):

@@ -345,6 +345,7 @@ def build_media_page(core: NookCoreApp, parent: QWidget) -> QWidget:
         form.addRow("", cb)
 
     add_check("media.autoplay", "Play video and audio as soon as a preview opens", False)
+    add_check("media.stop_on_leave", "Stop playing when the preview is hidden, the tab changes or another player opens", True)
     add_check("media.quick_look_autoplay", "Play as soon as the Space quick look opens", False)
     add_check("media.loop", "Loop playback", False)
     add_check("media.muted", "Start muted", False)
