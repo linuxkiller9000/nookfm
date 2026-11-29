@@ -4,11 +4,11 @@ build-backend = "maturin"
 
 [project]
 name = "nookfm"
-version = "2.4.0"
+version = "2.4.1"
 description = "NookFM — Lightweight PySide6 Linux file manager with native Rust core engineered for Arch Linux (XFCE & Niri/Wayland)"
 readme = "README.md"
 requires-python = ">=3.10"
-license = {text = "MIT"}
+license = {text = "GPL-3.0-only"}
 authors = [
     {name = "NookFM Contributors"}
 ]

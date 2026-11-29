@@ -1,11 +1,11 @@
 # Maintainer: NookFM Contributors
 pkgname=nookfm
-pkgver=2.4.0
+pkgver=2.4.1
 pkgrel=1
 pkgdesc="Lightweight, modular PySide6 file manager with native Rust core engineered for Arch Linux (XFCE & Niri)"
 arch=('x86_64' 'aarch64')
 url="https://example.org/nookfm"
-license=('MIT')
+license=('GPL-3.0-only')
 options=('!debug')
 depends=(
   'python'

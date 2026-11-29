@@ -9,8 +9,8 @@ version file 1.77.5.4). They contain uBlock Origin's scriptlet functions and its
 
 - Copyright (C) 2014-present Raymond Hill and uBlock Origin contributors.
 - Licence: GNU General Public License v3.0 or later. The full text is in `nookfm/web/ubo/LICENSE`.
-- NookFM itself is MIT licensed. A NookFM build that includes these files is distributed under the terms of the GPLv3
-  as a whole: the corresponding source is this repository. The setting `browser.adblock_ubo` turns their use off at runtime.
+- NookFM is licensed under the GNU GPLv3 (see `LICENSE`), which also covers these files.
+  The corresponding source is this repository. The setting `browser.adblock_ubo` turns their use off at runtime.
 - The glue code in `nookfm/web/ubo/__init__.py`, `nookfm/web/blocker.py` and `nookfm/web/adblock.py` is NookFM's own
   (the filter parser and the page-script assembly are re-implemented in Python, not copied).
 - Scriptlets named `trusted-*` run only for filters from the uBlock Origin lists (files named `uBO-*` in the filter list folder), as in uBlock Origin.

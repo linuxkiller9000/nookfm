@@ -4,13 +4,6 @@ NookFM is a native Linux file manager built for **Arch Linux** (XFCE/X11 and Nir
 
 ---
 
-## Unreleased (fixes after v2.4.0)
-
-- A `.url` file now opens in the Nook browser tab. The preview card and the right-click menu have "Open in external browser". Setting: Browser > "Open .url files in" (`browser.link_open`, default `nook`).
-- Video preview no longer opens a separate mpv window. On Wayland (and any non-X11 session) mpv cannot draw inside the panel, so Qt plays the video in the panel instead. Opening a file in another player first stops the preview, so only one player runs.
-- Previews never start on their own (`media.autoplay` stays off). New `media.stop_on_leave` (default on): playback stops when the preview is hidden, the tab changes or another player opens.
-- Web pages need a click before video or audio plays (`browser.block_autoplay`, default on). A web tab that is making sound shows "(sound)" in its tab name, so a forgotten tab is easy to spot.
-
 ## Part 1: Complete Chronological Version & Update History
 
 Every major milestone, feature addition, refactor, removal, and stability fix across NookFM's evolution is documented below.
@@ -128,6 +121,14 @@ Every major milestone, feature addition, refactor, removal, and stability fix ac
   - Enabled `abi3-py310` in `rust/nookfm_rs/Cargo.toml` and added `[env] PYO3_USE_ABI3_FORWARD_COMPATIBILITY = "1"` in `.cargo/config.toml` and `rust/nookfm_rs/.cargo/config.toml` (plus `PKGBUILD`, `build.sh`, and `scripts/build_rust.sh`) so PyO3 compiles cleanly on Arch Linux Python 3.14+.
   - Added executable root `./build.sh` supporting one-command local AUR build & install via `paru -Bi packaging/arch` (`--pkg-only`, `--srcinfo`, `--check`/`--dry-run`, `--noconfirm`, `--all`) AND portable AppImage generation via `./build.sh --appimage` (`packaging/appimage/build_appimage.sh`, with `--download-tool` / `--appdir-only` and `--portable` sidecar config mode).
   - Organized Arch packaging cleanly under `packaging/arch/` (`PKGBUILD`, `.SRCINFO`), AppImage tooling under `packaging/appimage/`, and desktop assets under `packaging/xdg/` (`nookfm.desktop`, `nookfm.svg`).
+
+### v2.4.1 — Fixes: .url in the Nook browser, no stray mpv window, no autoplay
+
+- A `.url` file now opens in the Nook browser tab. The preview card and the right-click menu have "Open in external browser". Setting: Browser > "Open .url files in" (`browser.link_open`, default `nook`).
+- Video preview no longer opens a separate mpv window. On Wayland (and any non-X11 session) mpv cannot draw inside the panel, so Qt plays the video in the panel instead. Opening a file in another player first stops the preview, so only one player runs.
+- Previews never start on their own (`media.autoplay` stays off). New `media.stop_on_leave` (default on): playback stops when the preview is hidden, the tab changes or another player opens.
+- NookFM is now licensed under the GNU GPLv3 (`LICENSE` added; pyproject, PKGBUILDs, Cargo.toml updated).
+- Web pages need a click before video or audio plays (`browser.block_autoplay`, default on). A web tab that is making sound shows "(sound)" in its tab name, so a forgotten tab is easy to spot.
 
 ### v2.4.0 — Browser release: downloader, ad blocker, page dark mode, web tabs in the sidebar
 

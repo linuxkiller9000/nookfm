@@ -2,12 +2,12 @@
 # Built for paru and for a local AUR-style repository. It fetches the branch
 # from git, so there is nothing to download by hand.
 pkgname=nookfm-git
-pkgver=2.4.0
+pkgver=2.4.1
 pkgrel=1
 pkgdesc="Lightweight PySide6 file manager with a native Rust core, built for Arch Linux (XFCE and Niri)"
 arch=('x86_64' 'aarch64')
 url="https://github.com/linuxkiller9000/nookfm"
-license=('MIT')
+license=('GPL-3.0-only')
 options=('!debug')
 depends=(
   'python'
