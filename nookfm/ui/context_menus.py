@@ -66,6 +66,20 @@ class ContextMenuBuilder:
         self._add_archive_submenu(sub, entries, current_dir)
         sub.addAction("Conversion Options...", lambda: self._h.open_converter([e.path for e in entries]))
 
+    def _add_quick_actions(self, menu: QMenu, entry: FileEntry, current_dir: Path) -> None:
+        """The one action people reach for most, by file type, without a submenu."""
+        if not bool(self._core.config.get("files.quick_actions", True)):
+            return
+        mime = str(getattr(entry, "mime_type", ""))
+        if detect_archive_format(entry.path):
+            arc = entry.path
+            menu.addAction(
+                f"Extract Here ({archive_folder_name(arc)}/)",
+                lambda: self._h.extract_archive_here(arc, current_dir),
+            )
+        elif mime.startswith("image/") and hasattr(self._h, "copy_image_to_clipboard"):
+            menu.addAction("Copy Image", lambda: self._h.copy_image_to_clipboard(entry))
+
     def _add_more_menu(self, menu: QMenu, entries: list, current_dir: Path, kind: str, split_active: bool) -> None:
         """The rest: links, panes, git, icons, bookmarks, permissions."""
         more = menu.addMenu("More")
@@ -140,6 +154,7 @@ class ContextMenuBuilder:
         menu.addAction("Open", lambda: self._h.open_entry(entry))
         if str(getattr(entry, "mime_type", "")).startswith("audio/") and hasattr(self._h, "play_in_music_bar"):
             menu.addAction("Play in Music Bar", lambda: self._h.play_in_music_bar([entry.path]))
+        self._add_quick_actions(menu, entry, current_dir)
         open_with = menu.addMenu("Open With")
         apps = self._core.mime.apps_for_mime(entry.mime_type)
         if apps:

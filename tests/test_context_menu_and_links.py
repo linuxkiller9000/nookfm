@@ -190,3 +190,32 @@ class TestRepoLinks(unittest.TestCase):
         QApplication.instance() or QApplication([])
         info = LinkInfo(path=Path("x.desktop"), url="https://github.com/a/b")
         self.assertFalse(link_card_pixmap(info, 160).isNull())
+
+
+class TestQuickActions(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.app = QApplication.instance() or QApplication([])
+
+    def _menu(self, name: str, mime: str, on: bool = True) -> list[str]:
+        tmp = Path(tempfile.mkdtemp(prefix="nookfm-qa-"))
+        core = NookCoreApp(base_dir_override=tmp / "s", load_plugins=False)
+        core.config.set("files.quick_actions", on)
+        f = tmp / name
+        f.write_text("x")
+        e = _entry(f)
+        object.__setattr__(e, "mime_type", mime) if False else None
+        e = FileEntry(**{**e.__dict__, "mime_type": mime}) if hasattr(e, "__dict__") else e
+        menu = QMenu()
+        ContextMenuBuilder(core, _StubHandler())._build_file_menu(menu, e, tmp, compact=True)
+        return [a.text() for a in menu.actions() if a.text()]
+
+    def test_archive_gets_extract_here_on_top(self) -> None:
+        self.assertTrue(any(t.startswith("Extract Here") for t in self._menu("a.zip", "application/zip")))
+
+    def test_image_gets_copy_image(self) -> None:
+        self.assertIn("Copy Image", self._menu("a.png", "image/png"))
+
+    def test_setting_turns_them_off(self) -> None:
+        top = self._menu("a.png", "image/png", on=False)
+        self.assertNotIn("Copy Image", top)

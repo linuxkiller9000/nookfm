@@ -2758,6 +2758,17 @@ class MainWindow(QMainWindow):
         dlg = QuickPreviewDialog(self._core, entry, self)
         dlg.exec()
 
+    def copy_image_to_clipboard(self, entry: FileEntry) -> None:
+        """Put the picture itself on the clipboard so it pastes into chat, docs and editors."""
+        from PySide6.QtGui import QGuiApplication, QImage
+
+        image = QImage(str(entry.path))
+        if image.isNull():
+            self.toast.show_message(f"Could not read {entry.name} as an image", "warning")
+            return
+        QGuiApplication.clipboard().setImage(image)
+        self.toast.show_message(f"Copied image: {entry.name}")
+
     def copy_path_text(self, entries: list[FileEntry], full: bool = True) -> None:
         text = "\n".join(str(e.path) if full else e.name for e in entries)
         self._core.clipboard.copy_text(text)

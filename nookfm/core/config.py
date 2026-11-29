@@ -138,6 +138,7 @@ def default_config() -> dict[str, Any]:
             "default_view": "detailed",  # "grid", "detailed", "compact", "gallery", "column", "tree"
             "visible_columns": ["name", "size", "type", "modified", "git", "tags"],
             "tags_enabled": True,
+            "quick_actions": True,  # type-specific action at the top of the file menu
             "context_menu_style": "compact",  # "compact" groups rarely used actions into submenus
             "group_by": "none",
             "remember_open_with": False,
