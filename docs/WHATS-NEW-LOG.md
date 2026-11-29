@@ -32,3 +32,4 @@ Every item has a setting to turn it off. Newest first.
 - Disk Usage: right-click a folder (More) or empty space > Disk Usage. Biggest items first with share bars; double-click a folder to open it; can move to Trash. Setting: Settings > Files > Disk Usage.
 - Quick actions for text (Copy Text, up to 1 MB) and video (Copy Video Details: resolution, codec, fps, length, size via ffprobe). Same setting as the other quick actions (Settings > Files).
 - Hover chrome (Settings, Design; off by default): the status bar hides and slides back when the pointer reaches the bottom edge of the window.
+- Fixed: file names that are not valid UTF-8 made the list raise errors while painting (gio output decoding), and custom-icon lookups ran a gio process per file on the UI thread. Lookups now run on one background worker with a cache.

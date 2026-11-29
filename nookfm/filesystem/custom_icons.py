@@ -10,8 +10,10 @@ kept in NookFM's config so it still works, just locally.
 from __future__ import annotations
 
 import logging
+import queue
 import shutil
 import subprocess
+import threading
 from pathlib import Path
 from typing import Any, Optional
 
@@ -27,8 +29,8 @@ def _gio() -> Optional[str]:
 
 def _run(args: list[str], timeout: float = 5.0) -> subprocess.CompletedProcess[str] | None:
     try:
-        return subprocess.run(args, capture_output=True, text=True, timeout=timeout)
-    except (OSError, subprocess.SubprocessError):
+        return subprocess.run(args, capture_output=True, text=True, errors="replace", timeout=timeout)
+    except (OSError, ValueError, subprocess.SubprocessError):
         return None
 
 
@@ -83,9 +85,58 @@ def write_gio_icon(path: Path, icon: Path | None) -> bool:
     return proc is not None and proc.returncode == 0
 
 
-def get_custom_icon(path: Path, config: Any = None) -> Optional[Path]:
-    """The icon chosen for this path, from gio metadata first, then config."""
-    raw = read_gio_icon(path)
+# Asking gio costs a subprocess per path. Views ask for every row's icon on the UI thread, so the
+# UI path reads a cache that one background worker fills; the first paint uses the config copy only.
+_GIO_CACHE_MAX = 20000
+_gio_cache: dict[str, Optional[str]] = {}
+_gio_queue: "queue.Queue[Path]" = queue.Queue()
+_gio_queued: set[str] = set()
+_gio_lock = threading.Lock()
+_gio_worker: Optional[threading.Thread] = None
+
+
+def _gio_worker_loop() -> None:
+    while True:
+        path = _gio_queue.get()
+        try:
+            value = read_gio_icon(path)
+        except Exception:
+            value = None
+        with _gio_lock:
+            if len(_gio_cache) >= _GIO_CACHE_MAX:
+                _gio_cache.clear()
+            _gio_cache[str(path)] = value
+            _gio_queued.discard(str(path))
+
+
+def _cached_gio_icon(path: Path) -> Optional[str]:
+    """Cached metadata value; queues a background lookup on a miss and returns None meanwhile."""
+    global _gio_worker
+    key = str(path)
+    with _gio_lock:
+        if key in _gio_cache:
+            return _gio_cache[key]
+        if key in _gio_queued or not _gio():
+            return None
+        _gio_queued.add(key)
+        if _gio_worker is None or not _gio_worker.is_alive():
+            _gio_worker = threading.Thread(target=_gio_worker_loop, name="nookfm-gio-icons", daemon=True)
+            _gio_worker.start()
+    _gio_queue.put(path)
+    return None
+
+
+def forget_gio_icon(path: Path) -> None:
+    with _gio_lock:
+        _gio_cache.pop(str(path), None)
+
+
+def get_custom_icon(path: Path, config: Any = None, blocking: bool = True) -> Optional[Path]:
+    """The icon chosen for this path, from gio metadata first, then config.
+
+    blocking=False (used while painting lists) never runs gio on the calling thread.
+    """
+    raw = read_gio_icon(path) if blocking else _cached_gio_icon(path)
     if raw:
         candidate = _uri_to_path(raw)
         if candidate is not None and candidate.is_file():
@@ -104,6 +155,7 @@ def set_custom_icon(path: Path, icon: Path, config: Any = None) -> bool:
     if not icon.is_file():
         return False
     stored_in_metadata = write_gio_icon(path, icon)
+    forget_gio_icon(path)
     if config is not None:
         # Keep the config copy in step so a missing gvfs never loses the choice.
         _config_set(config, path, str(icon.resolve()))
@@ -113,6 +165,7 @@ def set_custom_icon(path: Path, icon: Path, config: Any = None) -> bool:
 def clear_custom_icon(path: Path, config: Any = None) -> None:
     """Reset a path back to its default icon."""
     write_gio_icon(path, None)
+    forget_gio_icon(path)
     if config is not None:
         _config_set(config, path, None)
 

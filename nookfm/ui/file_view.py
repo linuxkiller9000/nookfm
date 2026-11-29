@@ -392,7 +392,7 @@ class FileTableModel(QAbstractTableModel):
         if bool(self._core.config.get("icons.use_custom_icons", True)):
             from nookfm.filesystem.custom_icons import get_custom_icon
 
-            custom = get_custom_icon(entry.path, self._core.config)
+            custom = get_custom_icon(entry.path, self._core.config, blocking=False)
             if custom is not None:
                 icon = QIcon(str(custom))
                 if not icon.isNull():
