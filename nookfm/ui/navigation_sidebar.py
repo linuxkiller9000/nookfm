@@ -573,6 +573,8 @@ class NavigationSidebar(QFrame):
 
         if "library" in visible:
             sec = self._make_section("library", "Library", "library" in collapsed)
+            if bool(self._core.config.get("design.home_page", False)):
+                sec.body_layout.addWidget(self._nav_btn("Start Page", "Pinned and recently visited folders", lambda: self.open_special_requested.emit("home"), icon_names=("go-home", "user-home", "folder-home")))
             sec.body_layout.addWidget(self._nav_btn("Recent Files", "Recently opened files", lambda: self.open_special_requested.emit("recent"), icon_names=("document-open-recent", "folder-recent")))
             trash_btn = self._nav_btn("Trash", "Trash bin (drop files here to move to Trash)", lambda: self.open_special_requested.emit("trash"), icon_names=("user-trash", "user-trash-full"))
             trash_btn.dropped_paths.connect(lambda srcs, _m: self.files_dropped_on_trash.emit(srcs))

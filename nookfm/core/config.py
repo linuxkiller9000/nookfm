@@ -66,6 +66,9 @@ def default_config() -> dict[str, Any]:
     """Return full default settings dictionary with conservative low-RAM defaults."""
     return {
         "design": {
+            "home_page": False,  # a Home view with pinned and recent folders
+            "home_recent_limit": 12,
+            "home_recent": [],
             "thick_seek": False,  # a thicker music bar seek slider (Atlas look)
             "toast_shows_shortcut": False,  # toasts name the key that triggered them
         },

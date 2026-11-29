@@ -27,3 +27,5 @@ Every item has a setting to turn it off. Newest first.
 - Compare Files: select exactly two files, right-click > Compare Files. Shows a coloured unified diff (same look as the git diff), or says identical or binary. Text up to 2 MB; larger files are only checked for equality. Setting: Settings > Files > Compare.
 
 - Thicker seek bar option in the music bar (Settings, Design; off by default).
+- Start Page (Settings, Design; off by default): pinned folders then recently visited ones, in the sidebar Library section.
+- Fixed: F2 inline rename and selection after rename raised an error and fell back to a dialog (a real bug, also in v2.2.0).

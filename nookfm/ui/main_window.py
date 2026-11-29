@@ -29,6 +29,7 @@ from nookfm.core.async_scan import DirectoryScanner
 from nookfm.core.undo import CopyAction, CreateAction, MoveAction, RenameAction, TrashAction
 from nookfm.design.components import NiceToast
 from nookfm.filesystem.archives import create_archive, extract_archive, resolve_extract_here_dir
+from nookfm.filesystem import home as home_mod
 from nookfm.filesystem import tags as tags_mod
 from nookfm.filesystem.browser import FileEntry, format_size
 from nookfm.filesystem.operations import ConflictAction
@@ -1065,7 +1066,7 @@ class MainWindow(QMainWindow):
             sess.history.can_forward(),
             sess.state.path.parent != sess.state.path,
         )
-        special_lbl = "Trash" if sess.special == "trash" else ("Recent Files" if sess.special == "recent" else None)
+        special_lbl = {"trash": "Trash", "recent": "Recent Files", "home": "Start Page"}.get(sess.special)
         self.toolbar.set_path(sess.state.path, special_lbl)
         self.search_panel.set_context_dirs(sess.state.path)
         self._on_pane_selection_changed(pane.pane_id, pane.file_area.selected_entries())
@@ -1305,6 +1306,7 @@ class MainWindow(QMainWindow):
         if pane_id == "primary":
             self._sync_primary_tab_label(sess)
         self._core.zoxide.record_visit(target)
+        home_mod.record_visit(self._core.config, target)
         self._load_pane(pane_id, sess)
 
     def open_special_view(self, special: str) -> None:
@@ -1345,6 +1347,18 @@ class MainWindow(QMainWindow):
             fa.set_special_entries("trash", entries, trash_items=items)
             if is_active:
                 self._status_left.setText(f"Trash · {len(items)} items")
+                self._status_right.setText("")
+            return
+
+        if sess.special == "home":
+            pane.set_path(sess.state.path, "Start Page")
+            if is_active:
+                self.toolbar.set_path(sess.state.path, "Start Page")
+            pinned = [b.path for k in ("favorite", "bookmark") for b in self._core.bookmarks.list_by_kind(k)]
+            entries = home_mod.home_entries(self._core.config, pinned, self._core.browser.stat_entry)
+            fa.set_special_entries("home", entries)
+            if is_active:
+                self._status_left.setText(f"Start Page · {len(entries)} folders")
                 self._status_right.setText("")
             return
 
