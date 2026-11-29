@@ -103,6 +103,7 @@ class WebBrowserPanel(QFrame):
 
     closed = Signal()
     files_requested = Signal()
+    tabs_changed = Signal()
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -116,6 +117,7 @@ class WebBrowserPanel(QFrame):
         self.tabs.setExpanding(False)
         self.tabs.setDocumentMode(True)
         self.tabs.currentChanged.connect(self._on_tab)
+        self.tabs.currentChanged.connect(lambda _i: self.tabs_changed.emit())
         self.tabs.tabCloseRequested.connect(self.close_tab)
         row = QHBoxLayout()
         row.setSpacing(4)
@@ -134,14 +136,14 @@ class WebBrowserPanel(QFrame):
             b.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
         for b in (self.btn_back, self.btn_fwd, self.btn_reload):
             row.addWidget(b)
-        row.addStretch(1)
+        self.url_edit.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        row.addWidget(self.url_edit, 1)
         row.addWidget(self.btn_external)
         row.addWidget(self.btn_files)
+        self.btn_files.hide()  # the folder tabs in the sidebar lead back to the files; shown only with the top tab strip
         self.stack = QStackedWidget()
         lay.addWidget(self.tabs)
         lay.addLayout(row)
-        self.url_edit.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        lay.addWidget(self.url_edit)  # the address gets its own full-width line, so it never fights the buttons
         lay.addWidget(self.stack, 1)
         self.btn_back.clicked.connect(lambda: self._cur_call("back"))
         self.btn_fwd.clicked.connect(lambda: self._cur_call("forward"))
@@ -149,6 +151,28 @@ class WebBrowserPanel(QFrame):
         self.btn_external.clicked.connect(lambda: open_external(self.url_edit.text()))
         self.btn_files.clicked.connect(self.files_requested.emit)
         self.url_edit.returnPressed.connect(lambda: self.open_url(self.url_edit.text(), new_tab=False))
+
+    def set_top_strip(self, show: bool) -> None:
+        """The tab strip and the Files button are only needed when the sidebar tab list is not in use."""
+        self.tabs.setVisible(bool(show))
+        self.btn_files.setVisible(bool(show))
+
+    def web_tabs(self) -> list[tuple[str, str]]:
+        out = []
+        for i in range(self.stack.count()):
+            view = self.stack.widget(i)
+            try:
+                out.append((self.tabs.tabText(i), view.url().toString()))
+            except Exception:
+                out.append((self.tabs.tabText(i), ""))
+        return out
+
+    def current_index(self) -> int:
+        return self.tabs.currentIndex()
+
+    def select_tab(self, idx: int) -> None:
+        if 0 <= idx < self.tabs.count():
+            self.tabs.setCurrentIndex(idx)
 
     def apply_theme(self, tokens) -> None:
         """Colour the tab strip, address row and buttons from the active theme."""
@@ -208,6 +232,7 @@ QFrame#WebBrowserPanel QPushButton:pressed {{ background: {c.bg_selected}; }}
         idx = self.tabs.addTab(url[:28])
         self.tabs.setTabToolTip(idx, url)
         self.tabs.setCurrentIndex(idx)
+        self.tabs_changed.emit()
         return True
 
     def _show_url(self, text: str) -> None:
@@ -228,6 +253,7 @@ QFrame#WebBrowserPanel QPushButton:pressed {{ background: {c.bg_selected}; }}
         if i >= 0 and title:
             self.tabs.setTabText(i, title[:28])
             self.tabs.setTabToolTip(i, title)
+            self.tabs_changed.emit()
 
     def close_tab(self, idx: int) -> None:
         if not (0 <= idx < self.stack.count()):
@@ -238,6 +264,7 @@ QFrame#WebBrowserPanel QPushButton:pressed {{ background: {c.bg_selected}; }}
         self._views = [v for v in self._views if v is not w]
         w.setUrl(QUrl("about:blank"))
         w.deleteLater()
+        self.tabs_changed.emit()
         if self.tabs.count() == 0:
             self.closed.emit()
 

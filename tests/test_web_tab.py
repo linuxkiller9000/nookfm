@@ -136,6 +136,34 @@ class WebTabWindowTests(unittest.TestCase):
         self.assertTrue(win._center_splitter.isVisible())
 
     @unittest.skipUnless(web_tab.webengine_available(), "QtWebEngine not installed")
+    def test_web_tabs_live_in_the_sidebar_list(self):
+        win = self._win(**{"browser.builtin": True, "appearance.layout": "zen_sidebar"})
+        _spin(0.5)
+        self.assertFalse(win.vertical_tabs.isHidden())
+        win.open_web_address("about:blank")
+        _spin(1.0)
+        rail = win.vertical_tabs
+        self.assertEqual(len(rail._web_rows), 1)
+        self.assertTrue(win._web_panel.tabs.isHidden())  # no second tab strip on top
+        self.assertEqual(rail._web_active, 0)
+        # a folder tab leads back to the files, the web tab stays listed
+        rail.tab_selected.emit(0)
+        _spin(0.2)
+        self.assertFalse(win._web_panel.isVisible())
+        self.assertEqual(len(rail._web_rows), 1)
+        self.assertEqual(rail._web_active, -1)
+        # clicking the web row shows it again
+        rail.web_tab_selected.emit(0)
+        _spin(0.2)
+        self.assertTrue(win._web_panel.isVisible())
+        self.assertEqual(rail._web_active, 0)
+        # closing it removes the row and returns to the files
+        rail.web_tab_close_requested.emit(0)
+        _spin(0.3)
+        self.assertEqual(len(rail._web_rows), 0)
+        self.assertTrue(win._center_splitter.isVisible())
+
+    @unittest.skipUnless(web_tab.webengine_available(), "QtWebEngine not installed")
     def test_builtin_tab_opens_and_closes(self):
         win = self._win(**{"browser.builtin": True})
         win.open_web_address("about:blank")

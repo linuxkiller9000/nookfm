@@ -442,10 +442,15 @@ class VerticalTabsRail(QFrame):
     pin_tab_toggled = Signal(int)
     copy_tab_path_requested = Signal(int)
     files_dropped_on_tab = Signal(list, int, str)
+    web_tab_selected = Signal(int)
+    web_tab_close_requested = Signal(int)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("VerticalTabsRail")
+        self._web_titles: list[tuple[str, str]] = []
+        self._web_active = -1  # index of the shown web tab, -1 while the files are shown
+        self._web_rows: list[_VerticalTabRow] = []
         self.setMouseTracking(True)
         self.setAcceptDrops(True)
 
@@ -547,7 +552,7 @@ class VerticalTabsRail(QFrame):
             row.deleteLater()
 
         for idx, (label, tip, pinned) in enumerate(self._tabs_snapshot):
-            active = idx == current_index
+            active = idx == current_index and self._web_active < 0
             if idx < len(self._rows):
                 self._rows[idx].update_state(idx, label, tip, active, pinned)
             else:
@@ -563,8 +568,37 @@ class VerticalTabsRail(QFrame):
 
         self._sync_collapse()
 
+    def set_web_tabs(self, tabs: list[tuple[str, str]], active: int = -1) -> None:
+        """Web tabs (title, address) listed under the folder tabs. `active` is the shown one, -1 when the files are shown."""
+        self._web_titles = list(tabs)
+        self._web_active = active if 0 <= active < len(tabs) else -1
+        while len(self._web_rows) > len(tabs):
+            row = self._web_rows.pop()
+            self._rows_lay.removeWidget(row)
+            row.hide()
+            row.setParent(None)
+            row.deleteLater()
+        for idx, (title, url) in enumerate(tabs):
+            label = title or url or "New tab"
+            is_active = idx == self._web_active
+            if idx < len(self._web_rows):
+                self._web_rows[idx].update_state(idx, label, url, is_active, False)
+            else:
+                row = _VerticalTabRow(idx, label, url, is_active, False, self._rows_host)
+                row.clicked.connect(self.web_tab_selected.emit)
+                row.close_clicked.connect(self.web_tab_close_requested.emit)
+                self._web_rows.append(row)
+                self._rows_lay.addWidget(row)
+        for idx, row in enumerate(self._rows):
+            row.update_state(idx, *self._row_texts(idx), idx == self._current_index and self._web_active < 0, self._tabs_snapshot[idx][2])
+        self._sync_collapse()
+
+    def _row_texts(self, idx: int) -> tuple[str, str]:
+        label, tip, _pinned = self._tabs_snapshot[idx]
+        return label, tip
+
     def _sync_collapse(self) -> None:
-        collapsed = should_collapse_tab_bar(len(self._tabs_snapshot), self._auto_collapse) and not self._hovered
+        collapsed = should_collapse_tab_bar(len(self._tabs_snapshot) + len(self._web_titles), self._auto_collapse) and not self._hovered
         self._hover_handle.setVisible(collapsed)
         self._body.setVisible(not collapsed)
 
@@ -607,7 +641,7 @@ class VerticalTabsRail(QFrame):
         super().enterEvent(event)
 
     def leaveEvent(self, event) -> None:
-        if should_collapse_tab_bar(len(self._tabs_snapshot), self._auto_collapse):
+        if should_collapse_tab_bar(len(self._tabs_snapshot) + len(self._web_titles), self._auto_collapse):
             self._collapse_timer.start(self._collapse_delay_ms)
         super().leaveEvent(event)
 

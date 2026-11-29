@@ -123,7 +123,7 @@ Every major milestone, feature addition, refactor, removal, and stability fix ac
   - Organized Arch packaging cleanly under `packaging/arch/` (`PKGBUILD`, `.SRCINFO`), AppImage tooling under `packaging/appimage/`, and desktop assets under `packaging/xdg/` (`nookfm.desktop`, `nookfm.svg`).
 
 ### v2.3.4 (unreleased) — Web tab follows the theme
-- The web tab strip (tabs, Back/Forward/Reload, address, Browser/Files) is coloured from the active theme and themed close buttons. Files button and clicking a file tab leave the web view without closing the web tabs; Ctrl+Shift+B (Files / Web in Shortcuts) switches back.
+- Web tabs are listed in the sidebar TABS list under the folder tabs (with the vertical-tabs layouts), one list: click a web tab to show it, click a folder tab to go back to the files, x closes. The top strip keeps only Back/Forward/Reload/address/Browser, coloured from the active theme. Without the sidebar list the old top tab strip and a Files button remain. Ctrl+Shift+B (Files / Web in Shortcuts) switches between files and web.
 
 ### v2.3.3 — Web addresses in the address bar
 - Bug sweep: the Variant picker now follows Apply Design and Restore Previous, and Restore Previous resets the variant.

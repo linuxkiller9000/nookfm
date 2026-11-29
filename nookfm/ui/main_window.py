@@ -495,6 +495,8 @@ class MainWindow(QMainWindow):
 
         self.vertical_tabs.tab_selected.connect(self.tab_bar.setCurrentIndex)
         self.vertical_tabs.tab_selected.connect(lambda _i: self.show_files_view())
+        self.vertical_tabs.web_tab_selected.connect(self._on_web_rail_selected)
+        self.vertical_tabs.web_tab_close_requested.connect(self._on_web_rail_close)
         self.tab_bar.tabBarClicked.connect(lambda _i: self.show_files_view())
         self.vertical_tabs.new_tab_requested.connect(lambda: self.open_in_new_tab(self.current_dir()))
         self.vertical_tabs.duplicate_tab_requested.connect(self._duplicate_tab)
@@ -2993,12 +2995,14 @@ class MainWindow(QMainWindow):
                 self._web_panel = web_tab.WebBrowserPanel(self._center_box)
                 self._web_panel.closed.connect(self._close_web_panel)
                 self._web_panel.files_requested.connect(self.show_files_view)
+                self._web_panel.tabs_changed.connect(self._sync_web_rail)
                 self._apply_web_look()
                 self._center_layout.insertWidget(1, self._web_panel, 1)
             if self._web_panel.open_url(url):
                 self._center_splitter.hide()
                 self._web_panel.show()
                 self.search_panel.hide()
+                self._sync_web_rail()
                 return
             self.toast.show_message("The built-in browser could not start. Opening in your default browser.", "warning")
         if not web_tab.open_external(url):
@@ -3018,6 +3022,31 @@ class MainWindow(QMainWindow):
         if self._web_panel is not None and self._web_panel.isVisible():
             self._web_panel.hide()
             self._center_splitter.show()
+        self._sync_web_rail()
+
+    def _sync_web_rail(self) -> None:
+        """List the web tabs in the sidebar tab list, next to the folder tabs."""
+        panel = self._web_panel
+        if panel is None:
+            self.vertical_tabs.set_web_tabs([], -1)
+            return
+        panel.set_top_strip(self.vertical_tabs.isHidden())
+        shown = not panel.isHidden()
+        self.vertical_tabs.set_web_tabs(panel.web_tabs(), panel.current_index() if shown else -1)
+
+    def _on_web_rail_selected(self, idx: int) -> None:
+        panel = self._web_panel
+        if panel is None:
+            return
+        panel.select_tab(idx)
+        self._center_splitter.hide()
+        panel.show()
+        self.search_panel.hide()
+        self._sync_web_rail()
+
+    def _on_web_rail_close(self, idx: int) -> None:
+        if self._web_panel is not None:
+            self._web_panel.close_tab(idx)
 
     def toggle_web_view(self) -> None:
         """Ctrl+Shift+B: switch between the files and the open web tabs."""
@@ -3028,6 +3057,7 @@ class MainWindow(QMainWindow):
             self._center_splitter.hide()
             panel.show()
             self.search_panel.hide()
+            self._sync_web_rail()
         else:
             self.toast.show_message("No web tab is open. Type a web address in the address bar to open one.", "info")
 
@@ -3036,6 +3066,7 @@ class MainWindow(QMainWindow):
             self._web_panel.hide()
             self._web_panel.close_all()
         self._center_splitter.show()
+        self._sync_web_rail()
 
     def toggle_search(self) -> None:
         if self.search_panel.isVisible():
