@@ -321,6 +321,10 @@ def default_config() -> dict[str, Any]:
         "media": {
             "autoplay": False,  # start video/audio playback as soon as a preview opens
             "quick_look_autoplay": False,
+            "preview_video_engine": "ffmpeg",  # "ffmpeg" (frames through an ffmpeg pipe, light on the UI) or "qt" (QtMultimedia picture)
+            "preview_fps": 20,  # picture rate of the preview (5 to 60); the sound is not affected
+            "preview_width": 640,  # width in pixels ffmpeg scales preview frames to (240 to 1280)
+            "preview_hwdecode": True,  # let ffmpeg use hardware decoding when the driver offers it
             "preview_mpv": False,  # the right-panel preview may use mpv (off: ffmpeg stills and QtMultimedia; Space preview never does)
             "mpv_session_cap": True,  # at most one audio and one video mpv session in the whole app, reused
             "stop_on_leave": True,  # stop preview playback when the panel is hidden, the tab changes or the window closes  # same, but only in the Space quick-look window

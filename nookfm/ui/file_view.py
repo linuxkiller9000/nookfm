@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from collections import OrderedDict
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 from PySide6.QtCore import (
     QAbstractTableModel,
@@ -1101,6 +1101,7 @@ class FileAreaWidget(QWidget):
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         etype = event.type()
         if etype == QEvent.Type.MouseButtonPress:
+            self._last_press_button = event.button()  # type: ignore[attr-defined]
             self.pane_interacted.emit()
             return False
 
@@ -1337,6 +1338,18 @@ class FileAreaWidget(QWidget):
                 stack.append(it.child(c_idx))
         return None
 
+    @staticmethod
+    def _view_has_multi_selection(view: Any) -> bool:
+        try:
+            if isinstance(view, (QTreeWidget, QListWidget)):
+                return len(view.selectedItems()) > 1
+            sel = view.selectionModel()
+            if sel is not None:
+                return len({i.row() for i in sel.selectedIndexes()}) > 1
+        except Exception:
+            pass
+        return False
+
     def _commit_hover_selection(self) -> None:
         if not is_qt_valid(self) or not self._is_hover_select_enabled():
             return
@@ -1348,6 +1361,8 @@ class FileAreaWidget(QWidget):
         epoch, view, target = self._hover_target
         if epoch != self._hover_epoch or view is None or target is None or not is_qt_valid(view) or not view.isVisible():
             return
+        if self._view_has_multi_selection(view):
+            return  # a chosen group stays put; hovering must not collapse it before a right-click
         if view is self._tree_nav and isinstance(target, Path):
             item = self._find_tree_item_by_path(target)
             if item is not None:
@@ -1740,8 +1755,12 @@ class FileAreaWidget(QWidget):
                 return
         self._gallery_preview.setPixmap(category_icon(entry.category, size=96).pixmap(96, 96))
 
+    def _left_click(self) -> bool:
+        """Qt also reports a right-button release as a click; only the left button may open or select."""
+        return getattr(self, "_last_press_button", Qt.MouseButton.LeftButton) == Qt.MouseButton.LeftButton
+
     def _on_single_click(self, index: QModelIndex) -> None:
-        if self._click_mode() == "single":
+        if self._left_click() and self._click_mode() == "single":
             mods = QApplication.keyboardModifiers()
             if mods & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier):
                 return
@@ -1870,6 +1889,8 @@ class FileAreaWidget(QWidget):
 
     def _on_column_item_clicked(self, item: QListWidgetItem) -> None:
         self.pane_interacted.emit()
+        if not self._left_click():
+            return
         entry: Optional[FileEntry] = item.data(ROLE_ENTRY)
         if entry is None:
             return
@@ -1925,7 +1946,7 @@ class FileAreaWidget(QWidget):
                 item.addChild(self._make_tree_item(ch))
 
     def _on_tree_item_clicked(self, item: QTreeWidgetItem, _col: int) -> None:
-        if self._click_mode() == "single":
+        if self._left_click() and self._click_mode() == "single":
             mods = QApplication.keyboardModifiers()
             if mods & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier):
                 return

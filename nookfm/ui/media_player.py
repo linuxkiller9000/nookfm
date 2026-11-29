@@ -32,6 +32,7 @@ from nookfm.previews.media_engine import (
     resolve_backend,
     sibling_media,
 )
+from nookfm.previews.frame_stream import FrameStream, ffmpeg_available
 from nookfm.previews.thumbnails import ThumbnailCache, detect_ffmpeg_hwaccel
 from nookfm.previews.video import inspect_media
 from nookfm.ui.qt_safety import is_qt_valid, mark_alive, mark_destroyed, safe_emit
@@ -74,12 +75,26 @@ class VideoSurface(QWidget):
 
         self.sink = QVideoSink(self)
         self._image: Any = None
+        self._last_t = 0.0
         self.sink.videoFrameChanged.connect(self._on_frame)
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, True)
+
+    max_fps = 24
+    smooth = False  # small ffmpeg frames are scaled up smoothly; big Qt frames are scaled the fast way
+
+    def set_image(self, img: Any) -> None:
+        """A frame that is already preview size (from the ffmpeg pipe)."""
+        if self.isVisible() and not img.isNull():
+            self._image = img
+            self.update()
 
     def _on_frame(self, frame: Any) -> None:
         if not self.isVisible() or not frame.isValid():
             return
+        now = time.monotonic()
+        if now - self._last_t < 1.0 / max(1, self.max_fps):
+            return  # QtMultimedia path: drop frames above the preview rate instead of converting each one
+        self._last_t = now
         img = frame.toImage()
         if not img.isNull():
             self._image = img
@@ -108,8 +123,13 @@ class VideoSurface(QWidget):
             scaled = img.size().scaled(self.size(), Qt.AspectRatioMode.KeepAspectRatio)
             x = (self.width() - scaled.width()) // 2
             y = (self.height() - scaled.height()) // 2
-            p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
-            p.drawImage(x, y, img.scaled(scaled, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation))
+            if img.size() == scaled:
+                p.drawImage(x, y, img)
+            else:
+                from PySide6.QtCore import QRect
+
+                p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, self.smooth)
+                p.drawImage(QRect(x, y, scaled.width(), scaled.height()), img)
         p.end()
 
 
@@ -141,6 +161,12 @@ class SideViewMediaPlayer(QFrame):
         self._pref_autoplay = False
         self._stop_on_leave = True
         self._pref_preview_mpv = False
+        self._video_engine = "ffmpeg"
+        self._pv_fps = 20
+        self._pv_width = 640
+        self._pv_hw = True
+        self._stream: Any = None
+        self._stream_pos = 0.0
         self._pref_mpv_cap = True
         self._pref_loop = False
         self._pref_volume = 75
@@ -394,6 +420,10 @@ class SideViewMediaPlayer(QFrame):
         autoplay: Optional[bool] = None,
         stop_on_leave: Optional[bool] = None,
         preview_mpv: Optional[bool] = None,
+        video_engine: Optional[str] = None,
+        preview_fps: Optional[int] = None,
+        preview_width: Optional[int] = None,
+        hwdecode: Optional[bool] = None,
         mpv_cap: Optional[bool] = None,
         loop: Optional[bool] = None,
         volume: Optional[int] = None,
@@ -410,6 +440,15 @@ class SideViewMediaPlayer(QFrame):
             self._stop_on_leave = bool(stop_on_leave)
         if preview_mpv is not None:
             self._pref_preview_mpv = bool(preview_mpv)
+        if video_engine is not None:
+            self._video_engine = "qt" if str(video_engine) == "qt" else "ffmpeg"
+        if preview_fps is not None:
+            self._pv_fps = max(5, min(60, int(preview_fps)))
+            VideoSurface.max_fps = self._pv_fps
+        if preview_width is not None:
+            self._pv_width = max(240, min(1280, int(preview_width)))
+        if hwdecode is not None:
+            self._pv_hw = bool(hwdecode)
         if mpv_cap is not None:
             self._pref_mpv_cap = bool(mpv_cap)
         if loop is not None:
@@ -856,14 +895,17 @@ class SideViewMediaPlayer(QFrame):
                     return
                 if self._start_mpv(with_video=True):
                     return
-            if self._init_qt_media(with_video=True) and self._qt_player is not None:
+            use_pipe = self._video_engine == "ffmpeg" and ffmpeg_available()
+            if self._init_qt_media(with_video=not use_pipe) and self._qt_player is not None:
                 from PySide6.QtMultimedia import QMediaPlayer
 
+                if use_pipe:
+                    self._attach_stream()
                 if self._qt_player.source().isEmpty():
                     self._qt_player.setSource(QUrl.fromLocalFile(str(self._current_path)))
-                self._backend_lbl.setText("in-app player · QtMultimedia")
+                self._backend_lbl.setText("in-app player · ffmpeg frames" if use_pipe else "in-app player · QtMultimedia")
                 self._label_locked = True
-                widget = self._video_widget
+                widget = self._ensure_video_widget() if use_pipe else self._video_widget
                 if widget is not None:
                     widget.show()
                     self._frame_lbl.hide()
@@ -1145,6 +1187,8 @@ class SideViewMediaPlayer(QFrame):
         except Exception:
             pass
         self._playing = False
+        if self._stream is not None:
+            self._stream.stop()
         if self._mpv is not None:
             try:
                 self._mpv.stop()
@@ -1230,6 +1274,9 @@ class SideViewMediaPlayer(QFrame):
         elif self._qt_player is not None:
             self._seek_debounce.stop()
             self._qt_player.setPosition(pos_ms)
+            if self._stream is not None and self._playing:
+                self._stream_pos = -99.0  # force a restart at the new position
+                self._stream_state(True, False)
         elif self._is_video:
             self._seek_debounce.stop()
             self._dispatch_seek_frame()
@@ -1272,11 +1319,55 @@ class SideViewMediaPlayer(QFrame):
         self._seek_slider.setRange(0, self._duration_ms)
         self._time_lbl.setText(f"{_format_ms(self._seek_slider.value())} / {_format_ms(self._duration_ms)}")
 
+    # ---- ffmpeg frame pipe (video picture); QtMultimedia then only plays the sound ----
+    def _attach_stream(self) -> None:
+        if self._stream is not None:
+            return
+        self._stream = FrameStream(self)
+        widget = self._ensure_video_widget()
+        if widget is not None:
+            widget.smooth = True
+            self._stream.frame_ready.connect(widget.set_image)
+        self._stream.failed.connect(self._on_stream_failed)
+
+    def _on_stream_failed(self, msg: str) -> None:
+        """ffmpeg could not give frames: switch this player to the QtMultimedia picture."""
+        self._video_engine = "qt"
+        self._status_lbl.setText("ffmpeg preview failed, using the built-in video path")
+        self._status_lbl.show()
+        if self._stream is not None:
+            self._stream.stop()
+        if self._qt_player is not None and self._video_widget is not None and self._qt_video_out is None:
+            try:
+                self._qt_player.setVideoSink(self._video_widget.sink)
+                self._qt_video_out = self._video_widget
+                self._video_widget.smooth = False
+            except Exception:
+                pass
+
+    def _stream_state(self, playing: bool, paused: bool) -> None:
+        st = self._stream
+        if st is None or self._video_engine != "ffmpeg":
+            return
+        if playing:
+            pos = (self._qt_player.position() / 1000.0) if self._qt_player is not None else 0.0
+            if st.is_running() and abs(pos - self._stream_pos) < 0.6:
+                st.resume()
+            else:
+                self._stream_pos = pos
+                st.start(self._current_path, pos, width=self._pv_width, fps=self._pv_fps, hwdecode=self._pv_hw)
+        elif paused:
+            st.pause()
+        else:
+            st.stop()
+
     def _on_qt_state(self, state: Any) -> None:
         try:
             from PySide6.QtMultimedia import QMediaPlayer
 
             playing = state == QMediaPlayer.PlaybackState.PlayingState
+            if self._is_video and self._stream is not None:
+                self._stream_state(playing, state == QMediaPlayer.PlaybackState.PausedState)
             self._playing = playing
             self._set_play_label(playing)
         except Exception:
