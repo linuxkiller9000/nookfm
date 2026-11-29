@@ -522,6 +522,10 @@ def build_files_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     cb_dupes.setChecked(bool(core.config.get("files.duplicate_finder", True)))
     cb_dupes.toggled.connect(lambda v: core.config.set("files.duplicate_finder", v))
     form.addRow("Duplicates:", cb_dupes)
+    cb_cmp = QCheckBox("Show Compare Files when exactly two files are selected")
+    cb_cmp.setChecked(bool(core.config.get("files.compare_files", True)))
+    cb_cmp.toggled.connect(lambda v: core.config.set("files.compare_files", v))
+    form.addRow("Compare:", cb_cmp)
 
     spin_max_mb = QSpinBox()
     spin_max_mb.setRange(1, 500)

@@ -2861,6 +2861,14 @@ class MainWindow(QMainWindow):
     def invert_selection(self) -> None:
         self.file_area().invert_selection()
 
+    def compare_files(self, entries: list[FileEntry]) -> None:
+        if len(entries) != 2 or any(e.is_dir for e in entries):
+            self.toast.show_message("Select exactly two files to compare", "warning")
+            return
+        from nookfm.ui.dialogs.compare import CompareDialog
+
+        CompareDialog(entries[0].path, entries[1].path, self).exec()
+
     def find_duplicates(self, directory: Path) -> None:
         if not bool(self._core.config.get("files.duplicate_finder", True)):
             self.toast.show_message("The duplicate finder is switched off in Settings", "warning")

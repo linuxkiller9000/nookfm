@@ -233,6 +233,12 @@ class ContextMenuBuilder:
         menu.addSeparator()
         menu.addAction("Batch Rename...", lambda: self._h.batch_rename(entries))
         menu.addAction("Batch Move / Copy / Chmod...", lambda: self._h.open_batch_actions([e.path for e in entries]))
+        if (
+            len(entries) == 2
+            and not any(e.is_dir for e in entries)
+            and bool(self._core.config.get("files.compare_files", True))
+        ):
+            menu.addAction("Compare Files", lambda: self._h.compare_files(entries))
         menu.addSeparator()
         menu.addAction(f"Move {count} Items to Trash", lambda: self._h.trash_entries(entries))
         menu.addAction("Delete Permanently...", lambda: self._h.delete_entries(entries))
