@@ -1,12 +1,36 @@
 # NookFM
 
-**NookFM (v2.3.1)** is a modular, lightweight, offline-first Linux file manager pairing a **native Rust core & backend (`nookfm._nookfm_rs` via PyO3)** with a **Python + PySide6 (Qt6) UI**, engineered specifically for **Arch Linux** across both **XFCE (X11)** and **Niri (Wayland)** on modest hardware (tested against Dell Inspiron N5010 targets: Intel Core i3-M 370, 6 GB RAM, integrated graphics, 1366x768 display).
+**NookFM (v2.4.0)** is a fast, calm, offline-first Linux file manager. A native Rust core (PyO3) sits under a Python + PySide6 (Qt6) UI. It is built for **Arch Linux** on XFCE (X11) and Niri (Wayland), and tuned for modest hardware.
+
+![Hearth design](docs/img/hearth.webp)
 
 ## Showcase
 
 <video src="https://github.com/linuxkiller9000/nookfm/raw/main/docs/nookfm_showcase.mp4" controls muted width="720"></video>
 
-If the player does not load, open the [showcase video](docs/nookfm_showcase.mp4) directly (62 s, under 1 MB, with narration and music).
+If the player does not load, open the [showcase video](docs/nookfm_showcase.mp4) directly (89 s, about 1 MB, with narration and music).
+
+## Features
+
+- **Three designs, plus variants.** Hearth (calm dark, the default), Ember (bolder) and Alcove (Finder style source list). Dolphin, Explorer and Thunar style layouts are also available. Pick an accent variant (blue, green, violet, rose, amber) in dark or light.
+- **Previews.** A right panel with Overview, Activity and History tabs previews images, GIFs, video (ffmpeg keyframes), audio waveforms, PDFs, text, code, Markdown and archives.
+- **Split view.** Two panes, horizontal or vertical (`F3`), with drag and drop between them.
+- **Search.** Live search for names and contents (`fd`, `ripgrep` or the Rust search), with filters and saved searches.
+- **Conversion center.** Offline image, audio, video, document and archive conversion (ImageMagick, FFmpeg, LibreOffice, Pandoc, 7z), with presets and a queue.
+- **Batch tools.** Regex batch rename with live preview, batch actions, checksums (MD5, SHA1, SHA256) and properties.
+- **Open With.** Scans XDG, Flatpak and Snap apps, supports a custom command, and has "Show all programs".
+- **Archives.** Safe zip, tar and tar.gz create and extract.
+- **Terminal panel** that opens in the current folder.
+- **Web tabs in the sidebar** (`Ctrl+Shift+B` toggles files and web). Pages can follow your theme (`browser.page_theme`: auto, dark or light).
+- **Media downloader.** Download audio or video from a link, from the sidebar or a web tab. Needs `yt-dlp` and `ffmpeg`.
+- **Ad blocker.** EasyList and uBlock Origin lists (about 130k rules) plus uBO scriptlets and redirect resources, loaded with "Update lists". This is not the uBlock Origin extension. Settings: `browser.adblock`, `browser.adblock_ubo`.
+- **Also:** tags and bookmarks, custom actions, a music bar, zoxide jump (`Ctrl+J`), a persistent task manager (pause, resume, retry), Trash, and a Plugin API v1.0. Every feature has a setting.
+
+| | |
+|---|---|
+| ![Ember](docs/img/ember.webp) | ![Alcove](docs/img/alcove.webp) |
+| ![Split view](docs/img/split.webp) | ![Conversion](docs/img/convert.webp) |
+| ![Web tabs](docs/img/web.webp) | ![Downloader](docs/img/downloader.webp) |
 
 ## Architecture Split
 
@@ -19,7 +43,7 @@ If the player does not load, open the [showcase video](docs/nookfm_showcase.mp4)
 2. **side-view** — Modular lazy-loading inspector & preview engine with **Overview**, **Activity**, and **History** tabs, supporting images, animated GIFs, hardware-accelerated `ffmpeg` video keyframes/storyboards & audio waveforms, PDFs (`poppler`), bounded text/code/Markdown, archive listings, and async folder size calculation.
 3. **ffc** — Universal Offline Conversion Center supporting modular engines (`ImageMagick`/`Pillow`, `FFmpeg`, `LibreOffice`, `Pandoc`, `Poppler`, `zip`/`tar`/`xz`/`7z`) with live capability detection, temporary output safety, presets, and batch queueing.
 4. **view-process** — Integrated persistent task manager backed by SQLite, bounded worker pools (2 general workers + 1 conversion job by default), pause/resume/cancel/retry, and honest progress/indeterminate reporting.
-5. **nice-l** — Cohesive design system with 8 genuinely distinct themes (`Nook Dark`, `Nook Light`, `Midnight`, `Graphite`, `Arctic`, `Minimal`, `Compact`, `Classic`), Classic + 4 Zen layouts, customizable top-bar elements, custom overrides, and configurable reduced-motion animations.
+5. **nice-l** — Cohesive design system with Hearth Dark and Hearth Light themes, the Hearth, Ember and Alcove designs, accent variants, and several layouts, customizable top-bar elements, custom overrides, and configurable reduced-motion animations.
 6. **zoxide** — First-class integration with `zoxide`'s native frecency database (`Ctrl+J` quick jump).
 
 ## Repository Layout
@@ -31,7 +55,7 @@ If the player does not load, open the [showcase video](docs/nookfm_showcase.mp4)
 - `rust/nookfm_rs/` & `.cargo/config.toml` — Native Rust core crate (`PyO3` `abi3-py310` + `PYO3_USE_ABI3_FORWARD_COMPATIBILITY=1`).
 - `nookfm/` — Python + PySide6 UI, design system, settings center, and pure-Python bridge fallbacks.
 - `scripts/` — Dev helpers (`build_rust.sh`, `nookfm.sh`, `diagnostics.py`, `verify_all.sh`).
-- `docs/` & `CHANGELOG_AND_PLUGINS.md` — Architecture, Arch installation, full changelog (`v0.1.0` → `v2.1.0`), and Plugin API v1.0 guide.
+- `docs/` & `CHANGELOG_AND_PLUGINS.md` — Architecture, Arch installation, full changelog (`v0.1.0` → `v2.4.0`), and Plugin API v1.0 guide.
 
 ## Quick Start, Arch AUR & Portable AppImage
 
@@ -39,7 +63,7 @@ If the player does not load, open the [showcase video](docs/nookfm_showcase.mp4)
 # Build & install NookFM as a local Arch Linux AUR package using paru:
 ./build.sh
 
-# Or build a standalone portable AppImage (dist/NookFM-2.3.1-<arch>.AppImage):
+# Or build a standalone portable AppImage (dist/NookFM-2.4.0-<arch>.AppImage):
 ./build.sh --appimage --download-tool
 
 # Inspect / dry-run build configuration:
@@ -59,4 +83,8 @@ python3 -m nookfm --diagnostics
 ./scripts/nookfm.sh
 ```
 
-See **`CHANGELOG_AND_PLUGINS.md`** for the complete chronological changelog (`v0.1.0` → `v2.1.0`) and full **Plugin Developer Guide**, `docs/INSTALL_ARCH.md` for Arch Linux installation, `docs/PLUGINS.md` for API v1.0 quick reference, and `docs/ARCHITECTURE.md` for module layout and limitations.
+See **`CHANGELOG_AND_PLUGINS.md`** for the complete chronological changelog (`v0.1.0` → `v2.4.0`) and full **Plugin Developer Guide**, `docs/INSTALL_ARCH.md` for Arch Linux installation, `docs/PLUGINS.md` for API v1.0 quick reference, and `docs/ARCHITECTURE.md` for module layout and limitations.
+
+## Third-party licences
+
+The uBlock Origin resources in `nookfm/web/ubo/` are GPLv3 and kept separate. See `THIRD-PARTY-NOTICES.md`.
