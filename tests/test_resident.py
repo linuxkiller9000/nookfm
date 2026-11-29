@@ -26,6 +26,24 @@ def _pump_until(predicate, timeout: float = 2.0) -> bool:
     return predicate()
 
 
+def _send(message: str, **kw) -> bool:
+    """Run the client in a child process so the in-process server can answer its ack."""
+    import subprocess
+    import sys
+
+    code = (
+        "import sys;from PySide6.QtCore import QCoreApplication;a=QCoreApplication([]);"
+        "from nookfm.core.resident import send_to_resident;"
+        "sys.exit(0 if send_to_resident(sys.argv[1], name=sys.argv[2]) else 1)"
+    )
+    proc = subprocess.Popen(
+        [sys.executable, "-c", code, message, kw["name"]],
+        env={**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1])},
+    )
+    _pump_until(lambda: proc.poll() is not None, timeout=5.0)
+    return proc.wait(timeout=2) == 0
+
+
 class TestResidentIPC(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -41,7 +59,7 @@ class TestResidentIPC(unittest.TestCase):
         server = self._server("open")
         got: list[str] = []
         server.open_requested.connect(got.append)
-        self.assertTrue(send_to_resident("open\n/home/user/Documents", name=server.name))
+        self.assertTrue(_send("open\n/home/user/Documents", name=server.name))
         self.assertTrue(_pump_until(lambda: bool(got)))
         self.assertEqual(got, ["/home/user/Documents"])
 
@@ -49,7 +67,7 @@ class TestResidentIPC(unittest.TestCase):
         server = self._server("openempty")
         got: list[str] = []
         server.open_requested.connect(got.append)
-        self.assertTrue(send_to_resident("open\n", name=server.name))
+        self.assertTrue(_send("open\n", name=server.name))
         self.assertTrue(_pump_until(lambda: bool(got)))
         self.assertEqual(got, [""])
 
@@ -57,7 +75,7 @@ class TestResidentIPC(unittest.TestCase):
         server = self._server("quit")
         got: list[bool] = []
         server.quit_requested.connect(lambda: got.append(True))
-        self.assertTrue(send_to_resident("quit", name=server.name))
+        self.assertTrue(_send("quit", name=server.name))
         self.assertTrue(_pump_until(lambda: bool(got)))
 
     def test_unknown_command_is_ignored(self) -> None:
@@ -65,7 +83,7 @@ class TestResidentIPC(unittest.TestCase):
         fired: list[str] = []
         server.open_requested.connect(fired.append)
         server.quit_requested.connect(lambda: fired.append("quit"))
-        self.assertTrue(send_to_resident("bogus-command", name=server.name))
+        self.assertTrue(_send("bogus-command", name=server.name))
         QApplication.processEvents()
         time.sleep(0.05)
         QApplication.processEvents()
@@ -101,5 +119,19 @@ class TestBackgroundModeSetting(unittest.TestCase):
         page.deleteLater()
 
 
+class HungResidentTests(unittest.TestCase):
+    def test_unresponsive_listener_does_not_swallow_launch(self) -> None:
+        from PySide6.QtNetwork import QLocalServer
+
+        QApplication.instance() or QApplication([])
+        name = f"nookfm-hung-{os.getpid()}"
+        QLocalServer.removeServer(name)
+        srv = QLocalServer()
+        self.assertTrue(srv.listen(name))  # accepts but never answers
+        self.assertFalse(send_to_resident("open\n", name=name, timeout_ms=200, ack_ms=300))
+        srv.close()
+
+
 if __name__ == "__main__":
     unittest.main()
+

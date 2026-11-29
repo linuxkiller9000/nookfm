@@ -44,10 +44,10 @@ class QuickFilterCase(unittest.TestCase):
         self.addCleanup(self.win.close)
 
     def names(self) -> list[str]:
-        return [e.name for e in self.win.file_area.model._entries]
+        return [e.name for e in self.win.file_area().model._entries]
 
     def test_typing_narrows_the_view(self) -> None:
-        area = self.win.file_area
+        area = self.win.file_area()
         area.toggle_filter_bar(True)
         self.assertFalse(area._filter_row.isHidden())
         area._filter_edit.setText("alpha")
@@ -56,14 +56,14 @@ class QuickFilterCase(unittest.TestCase):
         self.assertEqual(area._filter_count.text(), "3 of 6")
 
     def test_filter_is_case_insensitive_and_matches_folders(self) -> None:
-        area = self.win.file_area
+        area = self.win.file_area()
         area.toggle_filter_bar(True)
         area._filter_edit.setText("SUB")
         pump(self.app)
         self.assertEqual(self.names(), ["subdir"])
 
     def test_clearing_restores_every_entry(self) -> None:
-        area = self.win.file_area
+        area = self.win.file_area()
         area.toggle_filter_bar(True)
         area._filter_edit.setText("beta")
         pump(self.app)
@@ -75,7 +75,7 @@ class QuickFilterCase(unittest.TestCase):
         self.assertEqual(area._filter_count.text(), "")
 
     def test_no_match_shows_an_empty_state_and_escaping_clears_it(self) -> None:
-        area = self.win.file_area
+        area = self.win.file_area()
         area.toggle_filter_bar(True)
         area._filter_edit.setText("zzzz-nothing")
         pump(self.app)
@@ -92,7 +92,7 @@ class QuickFilterCase(unittest.TestCase):
         self.assertEqual(len(self.names()), 6)
 
     def test_filter_stays_on_when_the_view_mode_changes(self) -> None:
-        area = self.win.file_area
+        area = self.win.file_area()
         area.toggle_filter_bar(True)
         area._filter_edit.setText("gamma")
         pump(self.app)
@@ -102,7 +102,7 @@ class QuickFilterCase(unittest.TestCase):
 
     def test_shortcut_is_registered_and_bound(self) -> None:
         self.assertEqual(DEFAULT_SHORTCUTS["quick_filter"], "Ctrl+Shift+F")
-        self.assertTrue(hasattr(self.win.file_area, "toggle_filter_bar"))
+        self.assertTrue(hasattr(self.win.file_area(), "toggle_filter_bar"))
         self.assertIn("quick_filter", self.core.config.get("shortcuts", {}))
 
     def test_navigating_clears_filter_unless_setting_keeps_it(self) -> None:
@@ -110,7 +110,7 @@ class QuickFilterCase(unittest.TestCase):
         other.mkdir()
         (other / "alpha-in-other.txt").write_text("x", encoding="utf-8")
         (other / "zzz.txt").write_text("x", encoding="utf-8")
-        area = self.win.file_area
+        area = self.win.file_area()
         area.toggle_filter_bar(True)
         area._filter_edit.setText("alpha")
         pump(self.app)
@@ -127,8 +127,8 @@ class QuickFilterCase(unittest.TestCase):
 
     def test_setting_disables_the_bar(self) -> None:
         self.core.config.set("files.quick_filter_enabled", False, save=False)
-        self.win.file_area.toggle_filter_bar(True)
-        self.assertTrue(self.win.file_area._filter_row.isHidden())
+        self.win.file_area().toggle_filter_bar(True)
+        self.assertTrue(self.win.file_area()._filter_row.isHidden())
 
 
 if __name__ == "__main__":

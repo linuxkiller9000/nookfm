@@ -22,7 +22,7 @@ def server_name() -> str:
     return f"nookfm-resident-{os.getuid()}"
 
 
-def send_to_resident(message: str, name: Optional[str] = None, timeout_ms: int = 300) -> bool:
+def send_to_resident(message: str, name: Optional[str] = None, timeout_ms: int = 300, ack_ms: int = 1500) -> bool:
     """Deliver a one-shot message to a running resident process.
 
     Returns False quickly when no resident is listening, so callers can fall
@@ -35,8 +35,13 @@ def send_to_resident(message: str, name: Optional[str] = None, timeout_ms: int =
         return False
     socket.write(message.encode("utf-8"))
     delivered = socket.waitForBytesWritten(timeout_ms)
+    # A live resident answers "ok". A hung or orphaned one accepts the connection
+    # but never replies, and the launch must not silently vanish into it.
+    acked = delivered and socket.waitForReadyRead(ack_ms) and bytes(socket.readAll()).startswith(b"ok")
     socket.disconnectFromServer()
-    return delivered
+    if delivered and not acked:
+        QLocalServer.removeServer(name or server_name())
+    return bool(acked)
 
 
 class ResidentServer(QObject):
@@ -68,6 +73,8 @@ class ResidentServer(QObject):
             # here never stalls the UI in practice.
             if socket.waitForReadyRead(1000):
                 self._handle(bytes(socket.readAll()).decode("utf-8", "replace"))
+                socket.write(b"ok")
+                socket.waitForBytesWritten(300)
             socket.disconnectFromServer()
             socket.deleteLater()
 

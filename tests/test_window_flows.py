@@ -128,7 +128,7 @@ class WindowFlowCase(unittest.TestCase):
         self.core.config.set("files.list_icon_size", 40, save=False)
         self.win.refresh()
         pump(self.app)
-        self.assertEqual(self.win.file_area._detail_view.iconSize().width(), 40)
+        self.assertEqual(self.win.file_area()._detail_view.iconSize().width(), 40)
 
     def test_quick_convert_makes_the_target_file(self) -> None:
         from PySide6.QtGui import QImage

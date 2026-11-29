@@ -108,7 +108,7 @@ class CustomIconInTheWindow(unittest.TestCase):
 
     def test_chosen_icon_reaches_the_view(self) -> None:
         custom_icons.set_custom_icon(self.target, self.icon, self.core.config)
-        icon = self.win.file_area.model._icon_for(self._entry())
+        icon = self.win.file_area().model._icon_for(self._entry())
         self.assertFalse(icon.isNull())
         pix = icon.pixmap(32, 32).toImage()
         self.assertGreater(pix.pixelColor(16, 16).red(), 200, "the chosen red icon should be shown")
@@ -117,14 +117,14 @@ class CustomIconInTheWindow(unittest.TestCase):
         custom_icons.set_custom_icon(self.target, self.icon, self.core.config)
         self.win.reset_icon([self._entry()])
         self.app.processEvents()
-        icon = self.win.file_area.model._icon_for(self._entry())
+        icon = self.win.file_area().model._icon_for(self._entry())
         pix = icon.pixmap(32, 32).toImage()
         self.assertLess(pix.pixelColor(16, 16).red(), 200)
 
     def test_setting_turns_custom_icons_off(self) -> None:
         custom_icons.set_custom_icon(self.target, self.icon, self.core.config)
         self.core.config.set("icons.use_custom_icons", False, save=False)
-        icon = self.win.file_area.model._icon_for(self._entry())
+        icon = self.win.file_area().model._icon_for(self._entry())
         pix = icon.pixmap(32, 32).toImage()
         self.assertLess(pix.pixelColor(16, 16).red(), 200)
         self.core.config.set("icons.use_custom_icons", True, save=False)

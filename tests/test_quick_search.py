@@ -96,10 +96,10 @@ class TestSearchRevealInWindow(unittest.TestCase):
             selected = pump(
                 self.app,
                 lambda: win.current_dir() == target.parent
-                and bool(win.file_area.selected_entries())
-                and win.file_area.selected_entries()[0].path == target,
+                and bool(win.file_area().selected_entries())
+                and win.file_area().selected_entries()[0].path == target,
             )
-            self.assertTrue(selected, f"ended up in {win.current_dir()} with {win.file_area.selected_entries()}")
+            self.assertTrue(selected, f"ended up in {win.current_dir()} with {win.file_area().selected_entries()}")
         finally:
             win.close()
             win.deleteLater()

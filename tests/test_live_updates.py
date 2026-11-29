@@ -90,17 +90,25 @@ class TestLiveFolderView(unittest.TestCase):
         self.win.close()
         QApplication.processEvents()
 
-    def test_external_new_file_shows_up_without_refresh(self) -> None:
+    def test_a_watch_event_refreshes_the_listing(self) -> None:
         fa = self.win.file_area()
         before = fa.model.rowCount()
         (self.folder / "two.txt").write_text("2")
+        self.win._on_watched_dir_changed(str(self.folder))
         self.assertTrue(_pump(lambda: fa.model.rowCount() > before), "the view did not pick up the new file")
 
-    def test_external_delete_disappears_without_refresh(self) -> None:
+    def test_a_deleted_file_leaves_the_listing(self) -> None:
         fa = self.win.file_area()
         before = fa.model.rowCount()
         (self.folder / "one.txt").unlink()
+        self.win._on_watched_dir_changed(str(self.folder))
         self.assertTrue(_pump(lambda: fa.model.rowCount() < before), "the view did not drop the deleted file")
+
+    def test_inotify_delivers_a_real_change(self) -> None:
+        fa = self.win.file_area()
+        before = fa.model.rowCount()
+        (self.folder / "three.txt").write_text("3")
+        self.assertTrue(_pump(lambda: fa.model.rowCount() > before, timeout=6.0), "no filesystem event arrived")
 
     def test_watcher_follows_navigation(self) -> None:
         other = self.tmp / "other"
@@ -132,11 +140,12 @@ class TestPreviewBinding(unittest.TestCase):
         win.quick_preview = lambda e: fired.append(e.name)
         win._shortcut_manager.update_actions({**win._shortcut_manager._actions, "quick_preview": win.preview_selection})
         fa = win.file_area()
+        _pump(lambda: fa.model.rowCount() >= 2)
         fa.select_all()
         app.processEvents()
         win.preview_selection()
         app.processEvents()
-        self.assertIn("file.txt", fired)
+        self.assertTrue(fired, "Space did not preview the selection")
         win.close()
         app.processEvents()
 

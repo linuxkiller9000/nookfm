@@ -63,6 +63,10 @@ def build_general_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     cb_background.setChecked(bool(core.config.get("general.background_mode", False)))
     cb_background.toggled.connect(lambda v: core.config.set("general.background_mode", v))
 
+    cb_stop_music = QCheckBox("Stop music when NookFM closes")
+    cb_stop_music.setChecked(bool(core.config.get("music.stop_on_close", True)))
+    cb_stop_music.toggled.connect(lambda v: core.config.set("music.stop_on_close", v))
+
     combo_click = QComboBox()
     combo_click.addItems(["double", "single"])
     combo_click.setCurrentText(str(core.config.get("general.click_mode", "double")))
@@ -96,6 +100,7 @@ def build_general_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     form.addRow("Session:", cb_restore)
     form.addRow("Split View Session:", cb_restore_split)
     form.addRow("Background Mode:", cb_background)
+    form.addRow("Music:", cb_stop_music)
     form.addRow("Open Items On:", combo_click)
     form.addRow("Hover Selection:", combo_hover)
     form.addRow("Hover Select Delay:", spin_hover_delay)
@@ -461,6 +466,11 @@ def build_files_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     cb_qf_keep.setChecked(bool(core.config.get("files.quick_filter_keep_on_navigate", False)))
     cb_qf_keep.toggled.connect(lambda v: core.config.set("files.quick_filter_keep_on_navigate", v))
 
+    combo_menu = QComboBox()
+    combo_menu.addItems(["compact", "full"])
+    combo_menu.setCurrentText(str(core.config.get("files.context_menu_style", "compact")))
+    combo_menu.currentTextChanged.connect(lambda v: core.config.set("files.context_menu_style", v))
+
     cb_tags = QCheckBox("Enable tags and stars (stored in file metadata, shown in the Tags column and sidebar)")
     cb_tags.setChecked(bool(core.config.get("files.tags_enabled", True)))
     cb_tags.toggled.connect(lambda v: core.config.set("files.tags_enabled", v))
@@ -498,6 +508,7 @@ def build_files_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     spin_list_icon.setToolTip("Icon size in list and compact views. Icon packs with fine detail need more room.")
     spin_list_icon.valueChanged.connect(lambda v: core.config.set("files.list_icon_size", int(v)))
     form.addRow("List icon size:", spin_list_icon)
+    form.addRow("Context Menu:", combo_menu)
 
     spin_max_mb = QSpinBox()
     spin_max_mb.setRange(1, 500)

@@ -140,9 +140,9 @@ class WindowTerminalCase(unittest.TestCase):
         self.win = MainWindow(self.core, start_path=self.work)
 
     def test_panel_starts_hidden_and_toggles(self) -> None:
-        panel = self.win.terminal_panel
-        self.assertTrue(panel.isHidden())
+        self.assertIsNone(self.win.terminal_panel)  # created lazily on first use
         self.win.toggle_terminal_panel()
+        panel = self.win.terminal_panel
         self.assertFalse(panel.isHidden())
         self.win.toggle_terminal_panel()
         self.assertTrue(panel.isHidden())
@@ -150,7 +150,8 @@ class WindowTerminalCase(unittest.TestCase):
     def test_switching_it_off_in_settings_blocks_it(self) -> None:
         self.core.config.set("terminal.panel", False)
         self.win.toggle_terminal_panel()
-        self.assertTrue(self.win.terminal_panel.isHidden())
+        panel = self.win.terminal_panel
+        self.assertTrue(panel is None or panel.isHidden())
 
     def test_shortcut_is_registered(self) -> None:
         from nookfm.ui.shortcuts import resolve_shortcuts

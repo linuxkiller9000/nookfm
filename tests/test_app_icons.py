@@ -124,11 +124,11 @@ class AppIconsInTheView(unittest.TestCase):
         import time
 
         entry = self.core.browser.stat_entry(self.launcher)
-        icon = self.win.file_area.model._icon_for(entry)
+        icon = self.win.file_area().model._icon_for(entry)
         deadline = time.time() + 5
         while time.time() < deadline:
             self.app.processEvents()
-            icon = self.win.file_area.model._icon_for(entry)
+            icon = self.win.file_area().model._icon_for(entry)
             if icon.pixmap(32, 32).toImage().pixelColor(16, 16).green() > 150:
                 break
             time.sleep(0.05)
@@ -138,7 +138,7 @@ class AppIconsInTheView(unittest.TestCase):
     def test_setting_can_turn_program_icons_off(self) -> None:
         self.core.config.set("icons.app_icons", False, save=False)
         entry = self.core.browser.stat_entry(self.launcher)
-        icon = self.win.file_area.model._icon_for(entry)
+        icon = self.win.file_area().model._icon_for(entry)
         pix = icon.pixmap(32, 32).toImage()
         self.assertLess(pix.pixelColor(16, 16).green(), 150)
         self.core.config.set("icons.app_icons", True, save=False)

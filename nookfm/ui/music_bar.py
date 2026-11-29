@@ -406,6 +406,10 @@ class MusicBar(QFrame):
             except Exception:
                 pass
 
+    def cleanup(self) -> None:
+        """Called on window close and app quit so audio never outlives the window."""
+        self.shutdown()
+
     # ---- slots -----------------------------------------------------
     def _on_position(self, position: int) -> None:
         if self._seeking:

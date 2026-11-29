@@ -77,7 +77,7 @@ class TestDirectoryScanner(unittest.TestCase):
 
         win = MainWindow(self.core, start_path=self.folder)
         win.show()
-        pump(self.app, 2.0, until=lambda: win.file_area.model.rowCount() > 0)
+        pump(self.app, 2.0, until=lambda: win.file_area().model.rowCount() > 0)
 
         ticks = {"n": 0}
         timer = QTimer()
@@ -85,10 +85,10 @@ class TestDirectoryScanner(unittest.TestCase):
         timer.start(10)
 
         win.navigate_to(big)
-        self.assertTrue(pump(self.app, 8.0, until=lambda: win.file_area.model.rowCount() == 1500))
+        self.assertTrue(pump(self.app, 8.0, until=lambda: win.file_area().model.rowCount() == 1500))
         timer.stop()
 
-        self.assertEqual(win.file_area.model.rowCount(), 1500)
+        self.assertEqual(win.file_area().model.rowCount(), 1500)
         self.assertGreater(ticks["n"], 0, "the event loop was blocked while listing the folder")
 
         win.close()

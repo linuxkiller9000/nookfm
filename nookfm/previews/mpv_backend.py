@@ -19,6 +19,39 @@ from typing import Any, Callable, Optional
 
 logger = logging.getLogger(__name__)
 
+_LIVE_PROCS: "set[subprocess.Popen]" = set()
+
+
+def _die_with_parent() -> None:
+    """Child-side hook: the kernel kills mpv if NookFM dies, even on a crash."""
+    try:
+        import signal
+
+        ctypes.CDLL("libc.so.6", use_errno=True).prctl(1, int(signal.SIGKILL), 0, 0, 0)
+    except Exception:
+        pass
+
+
+def kill_all_players() -> None:
+    """Terminate every mpv child this process started. Safe to call twice."""
+    for proc in list(_LIVE_PROCS):
+        try:
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=0.5)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait(timeout=0.5)
+        except Exception:
+            pass
+        _LIVE_PROCS.discard(proc)
+
+
+import atexit as _atexit
+
+_atexit.register(kill_all_players)
+
 
 @dataclass(frozen=True)
 class MpvCapabilities:
@@ -148,7 +181,9 @@ class MpvIpcClient:
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.PIPE,
                 text=True,
+                preexec_fn=_die_with_parent if os.name == "posix" else None,
             )
+            _LIVE_PROCS.add(self._proc)
         except Exception as exc:
             self.release()
             if self._on_error:
@@ -318,6 +353,7 @@ class MpvIpcClient:
                         proc.wait(timeout=0.3)
                     except subprocess.TimeoutExpired:
                         proc.kill()
+                _LIVE_PROCS.discard(proc)
                 if proc.stderr is not None:
                     try:
                         proc.stderr.close()

@@ -47,11 +47,11 @@ class GroupByCase(unittest.TestCase):
         pump(self.app)
 
     def headers(self) -> list[str]:
-        model = self.win.file_area.model
+        model = self.win.file_area().model
         return [model._rows[r] for r in range(model.rowCount()) if model.is_group_header(r)]
 
     def test_group_by_type_puts_folders_first(self) -> None:
-        self.win.file_area.set_group_by("type")
+        self.win.file_area().set_group_by("type")
         pump(self.app)
         heads = self.headers()
         self.assertEqual(heads[0], "Folders")
@@ -60,16 +60,16 @@ class GroupByCase(unittest.TestCase):
         self.assertIn("Audio", heads)
 
     def test_header_rows_are_not_selectable(self) -> None:
-        self.win.file_area.set_group_by("type")
+        self.win.file_area().set_group_by("type")
         pump(self.app)
-        model = self.win.file_area.model
+        model = self.win.file_area().model
         header_row = next(r for r in range(model.rowCount()) if model.is_group_header(r))
         flags = model.flags(model.index(header_row, 0))
         self.assertFalse(bool(flags & Qt.ItemFlag.ItemIsSelectable))
         self.assertIsNone(model.entry_at(header_row))
 
     def test_group_by_size_and_name(self) -> None:
-        area = self.win.file_area
+        area = self.win.file_area()
         area.set_group_by("size")
         pump(self.app)
         self.assertIn("Folders", self.headers())
@@ -78,7 +78,7 @@ class GroupByCase(unittest.TestCase):
         self.assertIn("N", self.headers())
 
     def test_none_gives_a_flat_list(self) -> None:
-        area = self.win.file_area
+        area = self.win.file_area()
         area.set_group_by("type")
         pump(self.app)
         area.set_group_by("none")
@@ -87,7 +87,7 @@ class GroupByCase(unittest.TestCase):
         self.assertEqual(area.model.rowCount(), len(area.model.entries()))
 
     def test_selection_still_works_with_headers(self) -> None:
-        area = self.win.file_area
+        area = self.win.file_area()
         area.set_group_by("type")
         pump(self.app)
         model = area.model
@@ -103,7 +103,7 @@ class GroupByCase(unittest.TestCase):
         self.assertEqual([e.name for e in area.selected_entries()], [entry.name])
 
     def test_choice_is_remembered_and_other_views_are_flat(self) -> None:
-        area = self.win.file_area
+        area = self.win.file_area()
         self.win.set_group_by("date")
         pump(self.app)
         self.assertEqual(self.core.config.get("files.group_by"), "date")

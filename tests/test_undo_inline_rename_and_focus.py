@@ -172,7 +172,7 @@ class TestInlineRenameAndFocus(unittest.TestCase):
         self._tmp.cleanup()
 
     def _select_first(self):
-        view = self.win.file_area._active_item_view()
+        view = self.win.file_area()._active_item_view()
         model = view.model()
         index = model.index(0, 0)
         view.setFocus()
@@ -221,9 +221,9 @@ class TestInlineRenameAndFocus(unittest.TestCase):
         # focus widget, which other test windows can hold.
         self.assertTrue(getattr(self.win, "_launch_focus_applied", False))
 
-        view = self.win.file_area._active_item_view()
+        view = self.win.file_area()._active_item_view()
         self.win.activateWindow()
-        self.win.file_area.focus_view()
+        self.win.file_area().focus_view()
         pump(self.app, 10)
         self.assertTrue(view.hasFocus(), "focus_view() did not focus the file list")
 
@@ -278,7 +278,7 @@ class TestSelectionSummary(unittest.TestCase):
             try:
                 win.show()
                 pump(app, 10)
-                view = win.file_area._active_item_view()
+                view = win.file_area()._active_item_view()
                 model = view.model()
                 view.setFocus()
                 view.setCurrentIndex(model.index(0, 0))
@@ -352,7 +352,7 @@ class TestPathEntryErgonomics(unittest.TestCase):
             try:
                 win.show()
                 pump(app, 8)
-                view = win.file_area._active_item_view()
+                view = win.file_area()._active_item_view()
                 view.setFocus()
                 view.setCurrentIndex(view.model().index(0, 0))
                 for ch in "gam":

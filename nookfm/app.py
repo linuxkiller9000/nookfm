@@ -76,15 +76,33 @@ def run_gui(start_path: Optional[Path] = None) -> int:
         server = ResidentServer(parent=app)
         server.open_requested.connect(_open_window)
         server.quit_requested.connect(app.quit)
-        server.listen()  # stale socket from a crash is cleared and retried inside
+        if not server.listen():  # stale socket from a crash is cleared and retried inside
+            print(
+                "nookfm: background mode could not listen on its socket "
+                f"({server.name}: {server._server.errorString()}); running without it.",
+                file=sys.stderr,
+            )
 
     def _on_about_to_quit() -> None:
+        MainWindow._quitting = True
+        for bar in list(MainWindow._kept_music_bars):
+            try:
+                bar.shutdown()
+            except Exception:
+                pass
+        MainWindow._kept_music_bars.clear()
         for w in list(MainWindow._all_windows):
             try:
                 w.cleanup_before_quit()
             except Exception:
                 pass
         MainWindow._all_windows.clear()
+        try:
+            from nookfm.previews.mpv_backend import kill_all_players
+
+            kill_all_players()
+        except Exception:
+            pass
         try:
             core.shutdown()
         except Exception:

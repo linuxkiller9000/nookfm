@@ -134,3 +134,58 @@ def _read_desktop(path: Path, text: str) -> Optional[LinkInfo]:
             icon=keys.get("icon", ""),
         )
     return None
+
+
+def looks_like_url(text: str) -> bool:
+    """A pasted web address: a real scheme, or a bare host like example.com/page."""
+    value = (text or "").strip()
+    if not value or " " in value or "\n" in value:
+        return False
+    if _URL_LINE.match(value):
+        return True
+    return bool(re.match(r"^(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:/\S*)?$", value, re.IGNORECASE))
+
+
+def normalize_url(text: str) -> str:
+    value = (text or "").strip()
+    if not re.match(r"^[a-z][a-z0-9+.-]*://", value, re.IGNORECASE):
+        value = "https://" + value
+    return value
+
+
+def _link_stem(url: str, name: str) -> str:
+    raw = (name or "").strip()
+    if not raw:
+        parts = urlsplit(url)
+        segments = [seg for seg in (parts.path or "").split("/") if seg]
+        raw = segments[-1] if segments else (parts.hostname or "Link")
+        raw = re.sub(r"\.(html?|php|aspx?)$", "", raw, flags=re.IGNORECASE)
+    stem = re.sub(r"[^\w.\- ]+", " ", raw, flags=re.UNICODE).strip(" .")
+    stem = re.sub(r"\s+", " ", stem)
+    return (stem[:80] or "Link")
+
+
+def write_link(directory: Path, url: str, name: str = "") -> Path:
+    """Create a link item in `directory` that opens `url` in the browser.
+
+    A .desktop entry of Type=Link is what the cards and the opener both read, and
+    every desktop understands it.
+    """
+    directory = Path(directory)
+    target = normalize_url(url)
+    stem = _link_stem(target, name)
+    path = directory / f"{stem}.desktop"
+    counter = 2
+    while path.exists():
+        path = directory / f"{stem} ({counter}).desktop"
+        counter += 1
+    title = (name or "").strip() or _link_stem(target, "")
+    body = (
+        "[Desktop Entry]\n"
+        "Type=Link\n"
+        "Version=1.0\n"
+        f"Name={title}\n"
+        f"URL={target}\n"
+    )
+    path.write_text(body, encoding="utf-8")
+    return path

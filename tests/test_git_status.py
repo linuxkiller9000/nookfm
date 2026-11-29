@@ -150,7 +150,7 @@ class TestGitBadgesInTheWindow(unittest.TestCase):
             ok = self._pump(lambda: "main" in win._status_right.text())
             self.assertTrue(ok, f"status bar never showed the branch: {win._status_right.text()!r}")
             self.assertIn("modified", win._status_right.text())
-            model = win.file_area.model
+            model = win.file_area().model
             rows = {model.entry_at(r).name: r for r in range(model.rowCount())}
             self.assertEqual(model.data(model.index(rows["tracked.py"], model.GIT_COLUMN)), "M")
             self.assertEqual(model.data(model.index(rows["fresh.py"], model.GIT_COLUMN)), "?")
@@ -174,7 +174,7 @@ class TestGitBadgesInTheWindow(unittest.TestCase):
             win.show()
             self._pump(lambda: "Free space" in win._status_right.text())
             self.assertNotIn("main", win._status_right.text())
-            model = win.file_area.model
+            model = win.file_area().model
             self.assertEqual(model.data(model.index(0, model.GIT_COLUMN)), "")
         finally:
             win.close()
@@ -221,6 +221,8 @@ class TestGitSettings(unittest.TestCase):
                 "log_limit": 50,
                 "confirm_discard": True,
                 "push_after_commit": False,
+                "clone_dir": "",
+                "known_repos": [],
             },
         )
         with tempfile.TemporaryDirectory() as tmp:
@@ -248,7 +250,7 @@ class TestGitSettings(unittest.TestCase):
                 self.assertEqual(win._git_status.branch, "main")
                 # The branch line is switched off, so the status bar stays quiet.
                 self.assertNotIn("main", win._status_right.text())
-                model = win.file_area.model
+                model = win.file_area().model
                 self.assertEqual(model.data(model.index(0, model.GIT_COLUMN)), "")
                 labels = [win.inspector.tabs.tabText(i) for i in range(win.inspector.tabs.count())]
                 self.assertNotIn("Changes", labels)

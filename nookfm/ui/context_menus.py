@@ -31,20 +31,70 @@ class ContextMenuBuilder:
         split_active: bool = False,
     ) -> None:
         menu = QMenu(parent)
+        compact = self._compact()
         if not entries:
             if special_mode in ("trash", "recent"):
                 self._build_special_empty_menu(menu, special_mode, current_dir)
             else:
                 self._build_empty_menu(menu, current_dir, split_active=split_active)
         elif len(entries) == 1 and entries[0].is_dir:
-            self._build_folder_menu(menu, entries[0], current_dir, split_active=split_active)
+            self._build_folder_menu(menu, entries[0], current_dir, split_active=split_active, compact=compact)
         elif all(e.is_dir for e in entries):
-            self._build_multi_menu(menu, entries, current_dir, all_folders=True, split_active=split_active)
+            self._build_multi_menu(menu, entries, current_dir, all_folders=True, split_active=split_active, compact=compact)
         elif len(entries) == 1:
-            self._build_file_menu(menu, entries[0], current_dir, split_active=split_active)
+            self._build_file_menu(menu, entries[0], current_dir, split_active=split_active, compact=compact)
         else:
-            self._build_multi_menu(menu, entries, current_dir, all_folders=False, split_active=split_active)
+            self._build_multi_menu(menu, entries, current_dir, all_folders=False, split_active=split_active, compact=compact)
         menu.exec(global_pos)
+
+    def _compact(self) -> bool:
+        """One short column by default; Settings > Files can ask for the full list."""
+        return str(self._core.config.get("files.context_menu_style", "compact")) != "full"
+
+    def _add_copy_as(self, menu: QMenu, entries: list) -> None:
+        """Copy Path / Filename / Hashes, one quiet submenu."""
+        sub = menu.addMenu("Copy as")
+        sub.addAction("Path" if len(entries) == 1 else "Paths", lambda: self._h.copy_path_text(entries, full=True))
+        if len(entries) == 1:
+            sub.addAction("Filename", lambda: self._h.copy_path_text(entries, full=False))
+            sub.addAction("Hashes (MD5 / SHA-1 / SHA-256)", lambda: self._h.show_hashes(entries[0]))
+
+    def _add_convert_menu(self, menu: QMenu, entries: list, current_dir: Path) -> None:
+        """Everything that changes a file's format, under one Convert submenu."""
+        sub = menu.addMenu("Convert")
+        self._add_convert_to_submenu(sub, entries, current_dir)
+        self._add_archive_submenu(sub, entries, current_dir)
+        sub.addAction("Conversion Options...", lambda: self._h.open_converter([e.path for e in entries]))
+
+    def _add_more_menu(self, menu: QMenu, entries: list, current_dir: Path, kind: str, split_active: bool) -> None:
+        """The rest: links, panes, git, icons, bookmarks, permissions."""
+        more = menu.addMenu("More")
+        from nookfm.filesystem.custom_icons import get_custom_icon
+
+        single = entries[0] if len(entries) == 1 else None
+        if single is not None and not single.is_dir:
+            more.addAction("Create Symbolic Link", lambda: self._h.create_symlink_for(single))
+            if get_custom_icon(single.path, self._core.config) is not None:
+                more.addAction("Reset Icon to Default", lambda: self._h.reset_icon([single]))
+        if single is not None and single.is_dir:
+            more.addAction("Open in New Window", lambda: self._h.open_new_window(single.path))
+            more.addAction("Search Inside Folder...", lambda: self._h.search_inside(single.path))
+            more.addAction("Calculate Folder Size", lambda: self._h.calculate_folder_size(single))
+        if split_active:
+            more.addAction("Copy to Other Pane", lambda: self._h.copy_to_other_pane(entries))
+            more.addAction("Move to Other Pane", lambda: self._h.move_to_other_pane(entries))
+        if single is not None and self._in_git_repo(single.path):
+            more.addAction("Show Git Changes", lambda: self._h.show_git_diff(single))
+        more.addSeparator()
+        if single is not None:
+            fav_label = "Remove from Favorites" if self._core.bookmarks.is_favorite(single.path) else "Add to Favorites"
+            more.addAction(fav_label, lambda: self._core.bookmarks.toggle_favorite(single.path))
+            more.addAction("Add Bookmark", lambda: self._core.bookmarks.add(single.path, kind="bookmark"))
+            more.addSeparator()
+            more.addAction("Permissions...", lambda: self._h.show_properties(single, tab=1))
+            more.addAction("Properties", lambda: self._h.show_properties(single, tab=0))
+        self._add_custom_actions_menu(more, entries, current_dir)
+        self._append_plugin_actions(more, entries, current_dir, kind)
 
     def _build_special_empty_menu(self, menu: QMenu, special_mode: str, current_dir: Path) -> None:
         if special_mode == "trash":
@@ -85,7 +135,97 @@ class ContextMenuBuilder:
             tags_menu.addSeparator()
             tags_menu.addAction("Clear All Tags", lambda: self._h.clear_tags(entries))
 
-    def _build_file_menu(self, menu: QMenu, entry: FileEntry, current_dir: Path, split_active: bool = False) -> None:
+    def _build_file_menu_compact(self, menu: QMenu, entry: FileEntry, current_dir: Path, split_active: bool) -> None:
+        """One short column: the everyday actions first, everything else one level down."""
+        menu.addAction("Open", lambda: self._h.open_entry(entry))
+        if str(getattr(entry, "mime_type", "")).startswith("audio/") and hasattr(self._h, "play_in_music_bar"):
+            menu.addAction("Play in Music Bar", lambda: self._h.play_in_music_bar([entry.path]))
+        open_with = menu.addMenu("Open With")
+        apps = self._core.mime.apps_for_mime(entry.mime_type)
+        if apps:
+            for app in apps[:12]:
+                open_with.addAction(app.name, lambda a=app: self._core.mime.launch_app(a, [entry.path]))
+            open_with.addSeparator()
+        open_with.addAction("Choose Application...", lambda: self._h.choose_open_with([entry]))
+        menu.addAction("Preview (Space)", lambda: self._h.quick_preview(entry))
+        menu.addAction("Open in New Tab", lambda: self._h.open_in_new_tab(entry.path.parent))
+        menu.addAction("Open Containing Folder", lambda: self._h.navigate_to(entry.path.parent))
+
+        menu.addSeparator()
+        menu.addAction("Cut", lambda: self._h.cut_entries([entry]))
+        menu.addAction("Copy", lambda: self._h.copy_entries([entry]))
+        if self._core.clipboard.has_paths():
+            menu.addAction("Paste into Current Folder", self._h.paste_into_current)
+        menu.addAction("Rename", lambda: self._h.rename_entry(entry))
+        menu.addAction("Duplicate", lambda: self._h.duplicate_entries([entry]))
+
+        menu.addSeparator()
+        self._add_tags_menu(menu, [entry])
+        menu.addAction("Change Icon...", lambda: self._h.change_icon([entry]))
+
+        menu.addSeparator()
+        menu.addAction("Move to Trash", lambda: self._h.trash_entries([entry]))
+        menu.addAction("Delete Permanently...", lambda: self._h.delete_entries([entry]))
+
+        menu.addSeparator()
+        self._add_convert_menu(menu, [entry], current_dir)
+        self._add_copy_as(menu, [entry])
+        self._add_more_menu(menu, [entry], current_dir, "file", split_active)
+
+    def _build_folder_menu_compact(self, menu: QMenu, entry: FileEntry, current_dir: Path, split_active: bool) -> None:
+        menu.addAction("Open", lambda: self._h.open_entry(entry))
+        menu.addAction("Open in New Tab", lambda: self._h.open_in_new_tab(entry.path))
+        menu.addAction("Open in Terminal", lambda: self._h.open_terminal(entry.path))
+
+        menu.addSeparator()
+        menu.addAction("Cut", lambda: self._h.cut_entries([entry]))
+        menu.addAction("Copy", lambda: self._h.copy_entries([entry]))
+        if self._core.clipboard.has_paths():
+            menu.addAction("Paste into Folder", lambda: self._h.paste_into_folder(entry.path))
+        menu.addAction("Rename", lambda: self._h.rename_entry(entry))
+        menu.addAction("Duplicate", lambda: self._h.duplicate_entries([entry]))
+
+        menu.addSeparator()
+        self._add_tags_menu(menu, [entry])
+        menu.addSeparator()
+        menu.addAction("Move to Trash", lambda: self._h.trash_entries([entry]))
+        menu.addAction("Delete Permanently...", lambda: self._h.delete_entries([entry]))
+
+        menu.addSeparator()
+        self._add_convert_menu(menu, [entry], current_dir)
+        self._add_copy_as(menu, [entry])
+        self._add_more_menu(menu, [entry], current_dir, "folder", split_active)
+
+    def _build_multi_menu_compact(
+        self,
+        menu: QMenu,
+        entries: list[FileEntry],
+        current_dir: Path,
+        all_folders: bool,
+        split_active: bool,
+    ) -> None:
+        count = len(entries)
+        menu.addAction(f"Cut {count} Items", lambda: self._h.cut_entries(entries))
+        menu.addAction(f"Copy {count} Items", lambda: self._h.copy_entries(entries))
+        if self._core.clipboard.has_paths():
+            menu.addAction("Paste into Current Folder", self._h.paste_into_current)
+        menu.addSeparator()
+        self._add_tags_menu(menu, entries)
+        menu.addSeparator()
+        menu.addAction("Batch Rename...", lambda: self._h.batch_rename(entries))
+        menu.addAction("Batch Move / Copy / Chmod...", lambda: self._h.open_batch_actions([e.path for e in entries]))
+        menu.addSeparator()
+        menu.addAction(f"Move {count} Items to Trash", lambda: self._h.trash_entries(entries))
+        menu.addAction("Delete Permanently...", lambda: self._h.delete_entries(entries))
+        menu.addSeparator()
+        self._add_convert_menu(menu, entries, current_dir)
+        self._add_copy_as(menu, entries)
+        self._add_more_menu(menu, entries, current_dir, "folder" if all_folders else "file", split_active)
+
+    def _build_file_menu(self, menu: QMenu, entry: FileEntry, current_dir: Path, split_active: bool = False, compact: bool = True) -> None:
+        if compact:
+            self._build_file_menu_compact(menu, entry, current_dir, split_active)
+            return
         menu.addAction("Open", lambda: self._h.open_entry(entry))
         if str(getattr(entry, "mime_type", "")).startswith("audio/") and hasattr(self._h, "play_in_music_bar"):
             menu.addAction("Play in Music Bar", lambda: self._h.play_in_music_bar([entry.path]))
@@ -147,7 +287,10 @@ class ContextMenuBuilder:
         self._add_custom_actions_menu(menu, [entry], current_dir)
         self._append_plugin_actions(menu, [entry], current_dir, "file")
 
-    def _build_folder_menu(self, menu: QMenu, entry: FileEntry, current_dir: Path, split_active: bool = False) -> None:
+    def _build_folder_menu(self, menu: QMenu, entry: FileEntry, current_dir: Path, split_active: bool = False, compact: bool = True) -> None:
+        if compact:
+            self._build_folder_menu_compact(menu, entry, current_dir, split_active)
+            return
         menu.addAction("Open", lambda: self._h.open_entry(entry))
         menu.addAction("Open in New Tab", lambda: self._h.open_in_new_tab(entry.path))
         menu.addAction("Open in Other Pane", lambda: self._h.open_in_other_pane(entry.path))
@@ -197,7 +340,11 @@ class ContextMenuBuilder:
         current_dir: Path,
         all_folders: bool,
         split_active: bool = False,
+        compact: bool = True,
     ) -> None:
+        if compact:
+            self._build_multi_menu_compact(menu, entries, current_dir, all_folders, split_active)
+            return
         menu.addAction("Batch Rename...", lambda: self._h.batch_rename(entries))
         menu.addAction("Batch Move / Copy / Chmod...", lambda: self._h.open_batch_actions([e.path for e in entries]))
         self._add_tags_menu(menu, entries)
@@ -220,13 +367,15 @@ class ContextMenuBuilder:
         self._append_plugin_actions(menu, entries, current_dir, "folder" if all_folders else "file")
 
     def _build_empty_menu(self, menu: QMenu, current_dir: Path, split_active: bool = False) -> None:
-        menu.addAction("New Folder...", lambda: self._h.create_new_folder(current_dir))
-        menu.addAction("New File...", lambda: self._h.create_new_file(current_dir))
-        menu.addAction("New Desktop Launcher...", lambda: self._h.create_new_launcher(current_dir))
+        new_menu = menu.addMenu("New")
+        new_menu.addAction("Folder...", lambda: self._h.create_new_folder(current_dir))
+        new_menu.addAction("File...", lambda: self._h.create_new_file(current_dir))
+        new_menu.addAction("Link...", lambda: self._h.create_link_here(current_dir))
+        new_menu.addAction("Desktop Launcher...", lambda: self._h.create_new_launcher(current_dir))
 
         menu.addSeparator()
         act_paste = menu.addAction("Paste", lambda: self._h.paste_into_folder(current_dir))
-        act_paste.setEnabled(self._core.clipboard.has_paths())
+        act_paste.setToolTip("Paste files, or a web address as a link item")
         menu.addAction("Refresh", self._h.refresh)
         menu.addAction("Select All", self._h.select_all)
         menu.addAction("Invert Selection", self._h.invert_selection)

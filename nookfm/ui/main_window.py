@@ -70,6 +70,8 @@ class MainWindow(QMainWindow):
     """Primary NookFM browser window."""
 
     _all_windows: list["MainWindow"] = []
+    _kept_music_bars: list = []
+    _quitting = False
     _refresh_sig = Signal()
     _ev_config_sig = Signal(str)
     _ev_appearance_sig = Signal()
@@ -1743,6 +1745,14 @@ class MainWindow(QMainWindow):
             self.navigate_to(path)
             return
 
+        from nookfm.previews.cards import is_link_file, read_link
+
+        if is_link_file(path):
+            info = read_link(path)
+            if info is not None:
+                self._open_url(info.url)
+                return
+
         if self._should_play_in_bar(path):
             self.play_in_music_bar([path])
             return
@@ -2314,6 +2324,7 @@ class MainWindow(QMainWindow):
     def paste_into_folder(self, dest_dir: Path) -> None:
         payload = self._core.clipboard.get_paths()
         if not payload.paths:
+            self.paste_link_if_url(dest_dir)
             return
         prompt = self._conflict_prompt_for(payload.paths, dest_dir)
         conflict_act = ConflictAction.RENAME if prompt is not None else self._conflict_policy()
@@ -2332,6 +2343,9 @@ class MainWindow(QMainWindow):
             created = [Path(p) for p in (res or [])]
             if payload.is_cut and rec.status.value == "completed":
                 self._core.clipboard.clear_cut_state()
+                if len(created) == len(payload.paths):
+                    for src, dst in zip(payload.paths, created):
+                        tags_mod.follow_move(src, dst, self._core.config)
             if rec.status.value == "completed" and created:
                 if payload.is_cut:
                     self._core.undo.push(MoveAction(list(zip(payload.paths, created))))
@@ -2463,6 +2477,9 @@ class MainWindow(QMainWindow):
             if rec.status.value == "completed" and created:
                 if is_move:
                     self._core.undo.push(MoveAction(list(zip(sources, created))))
+                    if len(created) == len(sources):
+                        for src, dst in zip(sources, created):
+                            tags_mod.follow_move(src, dst, self._core.config)
                 else:
                     self._core.undo.push(CopyAction(created))
             self._report_transfer(rec, "Moved" if is_move else "Copied", len(sources), created, prompt)
@@ -2673,6 +2690,55 @@ class MainWindow(QMainWindow):
     def show_hashes(self, entry: FileEntry) -> None:
         self.show_properties(entry, tab=2)
 
+    def _open_url(self, url: str) -> None:
+        """Send a link item's address to the desktop's browser."""
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+
+        if not QDesktopServices.openUrl(QUrl(url)):
+            self.toast.show_message(f"Could not open {url}", "warning")
+
+    def create_link_here(self, directory: Path) -> None:
+        """New > Link: a shortcut item that opens a web address in the browser."""
+        from PySide6.QtWidgets import QInputDialog
+
+        from nookfm.previews.cards import looks_like_url, write_link
+
+        text, ok = QInputDialog.getText(self, "New Link", "Link address (URL):")
+        if not ok or not str(text).strip():
+            return
+        if not looks_like_url(str(text)):
+            self.toast.show_message("That does not look like a web address", "warning")
+            return
+        name, named = QInputDialog.getText(self, "New Link", "Name (optional):", text="")
+        try:
+            path = write_link(Path(directory), str(text), str(name) if named else "")
+        except OSError as exc:
+            self.toast.show_message(f"Could not create the link: {exc}", "error")
+            return
+        self.refresh()
+        QTimer.singleShot(150, lambda: self._select_path(path))
+        self.toast.show_message(f"Link created: {path.name}", "success")
+
+    def paste_link_if_url(self, dest_dir: Path) -> bool:
+        """Ctrl+V with a web address on the clipboard creates a link item here."""
+        from PySide6.QtWidgets import QApplication
+
+        from nookfm.previews.cards import looks_like_url, write_link
+
+        app = QApplication.instance()
+        text = app.clipboard().text().strip() if app is not None else ""
+        if not text or not looks_like_url(text):
+            return False
+        try:
+            path = write_link(Path(dest_dir), text)
+        except OSError as exc:
+            self.toast.show_message(f"Could not create the link: {exc}", "error")
+            return False
+        self.refresh()
+        self.toast.show_message(f"Link created: {path.name}", "success")
+        return True
+
     def preview_selection(self) -> None:
         """Space: preview the selected file, or the row under the cursor."""
         area = self.file_area()
@@ -2795,8 +2861,17 @@ class MainWindow(QMainWindow):
             except Exception:
                 pass
         self._event_unsubs.clear()
+        keep_music = (
+            not bool(self._core.config.get("music.stop_on_close", True))
+            and bool(self._core.config.get("general.background_mode", False))
+            and not getattr(MainWindow, "_quitting", False)
+        )
+        if keep_music and self.music_bar is not None:
+            MainWindow._kept_music_bars.append(self.music_bar)
         for child_name in ("terminal_panel", "music_bar", "inspector", "sidebar", "_primary_pane", "_secondary_pane", "search_panel"):
             ch = getattr(self, child_name, None)
+            if child_name == "music_bar" and keep_music:
+                continue
             if ch is not None and hasattr(ch, "cleanup"):
                 try:
                     ch.cleanup()

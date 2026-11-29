@@ -311,6 +311,51 @@ This file is updated as each feature lands, so it is incomplete until the queue 
 - [ ] Run `nookfm --quit`. Expected: the resident process exits (`pgrep -af nookfm` shows nothing).
 - [ ] Turn the setting off and restart. Expected: closing the last window exits the process as before.
 
+## Live folders: no more Refresh
+
+- [ ] With NookFM open on a folder, create a file in it from a terminal (`touch ~/test.txt`). Expected: it appears in the list by itself within a moment.
+- [ ] Delete or rename that file from the terminal. Expected: the list follows without pressing Refresh.
+- [ ] Paste, move or rename inside NookFM. Expected: the view is correct immediately, with no manual refresh.
+- [ ] Open a second folder in Split View and change files there. Expected: both panes stay current.
+
+## Tags and stars
+
+- [ ] Right-click a file > Tags > Add Tag, give it a name. Expected: the Tags column fills in and the sidebar Tags section lists it with a count right away.
+- [ ] Select many files and use Tags > Clear All Tags. Expected: it is instant, and the sidebar counts drop to nothing (this used to be slow and then left the view stale).
+- [ ] Tag a file, then move it to another folder with NookFM (Cut + Paste). Expected: the tag moves with it, and the sidebar count stays the same.
+- [ ] Star a file. Expected: Starred in the sidebar shows it; unstar and it leaves.
+
+## Preview with Space
+
+- [ ] Select a file and press Space. Expected: the preview window opens (images, video, audio, PDF, text).
+- [ ] Settings > Shortcuts: the action is listed as "Preview (Space)" and can be rebound. After rebinding, the new key works and Space does not.
+- [ ] Press Space with nothing selected. Expected: a quiet "Select a file to preview" note, not silence.
+
+## Audio thumbnails
+
+- [ ] Open a folder of music files in the icon or detailed view. Expected: each track shows its embedded cover art, or a small waveform when it has none, like videos and pictures do. Needs ffmpeg installed (it is an optional dependency).
+- [ ] Select a track and press Space. Expected: the preview shows the same cover art next to the player and the track's metadata.
+- [ ] Without ffmpeg, tracks fall back to the plain music icon instead of a broken thumbnail.
+
+## A shorter context menu
+
+- [ ] Right-click a file. Expected: one short column, with Copy as (Path / Filename / Hashes), Convert (formats, Compress, Conversion Options) and More (links, panes, git, bookmarks, permissions) as submenus. No second column spilling off the screen.
+- [ ] Settings > Files & Folders > Context Menu: switch to "full". Expected: the old long flat list comes back.
+- [ ] Star / Add to Favorites / Add Bookmark: each appears once, in its one sensible place.
+
+## New > Link (web shortcuts)
+
+- [ ] Right-click empty space > New > Link... Enter `https://github.com/linuxkiller9000/nookfm`. Expected: an item named nookfm appears, with a card naming the site and the path.
+- [ ] Double-click it. Expected: the address opens in the default browser.
+- [ ] Copy a URL from the browser and press Ctrl+V inside a folder. Expected: a link item is created there (no file is pasted).
+- [ ] Paste plain text that is not a URL. Expected: nothing is created.
+
 ## Known gaps at this stage
 
 The paru PKGBUILD (`packaging/aur`) and the local AUR-style repo script have landed and are covered by `tests/test_packaging.py`; `docs/PACKAGING.md` explains both install routes. Everything above this line has landed on the branch and gets tested in one pass.
+
+## Music and startup after closing
+1. Play a song in the music bar, then close the window. Run `pgrep -a mpv; pgrep -af nookfm`. Expected: no mpv, no nookfm.
+2. Settings > Files/General > Music: "Stop music when NookFM closes" is on by default. NookFM does not start or talk to MPD, so a running MPD is never touched.
+3. Turn on Background Mode, play a song, close the window. Expected: music stops. Turn the Music option off and repeat: music keeps playing until `nookfm --quit`.
+4. Open NookFM again after each step. Expected: a window appears every time. A hung background process is replaced instead of swallowing the launch.

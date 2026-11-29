@@ -113,7 +113,7 @@ class TestWindowAndFolderMemory(unittest.TestCase):
 
         win.set_view_mode("detailed")
         pump(self.app, 15)
-        self.assertEqual(win.file_area._stack.currentWidget().__class__.__name__, "_DraggableTreeView")
+        self.assertEqual(win.file_area()._stack.currentWidget().__class__.__name__, "_DraggableTreeView")
 
         win.navigate_to(self.folder_b)
         pump(self.app, 20)
@@ -123,7 +123,7 @@ class TestWindowAndFolderMemory(unittest.TestCase):
         win.navigate_to(self.folder_a)
         pump(self.app, 25)
         self.assertEqual(win.current_tab().state.view_mode, "detailed")
-        self.assertEqual(win.file_area._stack.currentWidget().__class__.__name__, "_DraggableTreeView")
+        self.assertEqual(win.file_area()._stack.currentWidget().__class__.__name__, "_DraggableTreeView")
 
         win.close()
         pump(self.app, 20)

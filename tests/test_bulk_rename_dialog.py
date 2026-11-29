@@ -135,10 +135,10 @@ class TestRenameSelectionRouting(unittest.TestCase):
             for _ in range(20):
                 self.app.processEvents()
                 time.sleep(0.01)
-            model = win.file_area.model
+            model = win.file_area().model
             entries = [model.entry_at(r) for r in range(model.rowCount())]
             with mock.patch.object(win, "batch_rename") as bulk, mock.patch.object(win, "rename_entry") as inline:
-                with mock.patch.object(win.file_area, "selected_entries", return_value=entries):
+                with mock.patch.object(win.file_area(), "selected_entries", return_value=entries):
                     win.rename_selection()
             self.assertTrue(bulk.called)
             self.assertFalse(inline.called)

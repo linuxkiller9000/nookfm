@@ -47,7 +47,7 @@ class MediaGalleryCase(unittest.TestCase):
         pump(self.app)
         self.win.set_view_mode("media")
         pump(self.app)
-        self.mv = self.win.file_area._media_view
+        self.mv = self.win.file_area()._media_view
         self.addCleanup(self.win.close)
 
     def test_format_clock(self) -> None:
@@ -78,7 +78,7 @@ class MediaGalleryCase(unittest.TestCase):
         self.assertEqual(kinds, {"folder", "photo", "video", "other"})
         first = self.mv._tiles[0]
         self.mv._selected = {first.row}
-        self.assertEqual(len(self.win.file_area.selected_entries()), 1)
+        self.assertEqual(len(self.win.file_area().selected_entries()), 1)
 
     def test_setting_changes_row_height(self) -> None:
         before = max(t.rect.height() for t in self.mv._tiles if t.kind == "photo")
@@ -88,7 +88,7 @@ class MediaGalleryCase(unittest.TestCase):
         self.assertLess(after, before)
 
     def test_quick_filter_narrows_media_view(self) -> None:
-        area = self.win.file_area
+        area = self.win.file_area()
         area.toggle_filter_bar(True)
         area._filter_edit.setText("p1")
         pump(self.app)
@@ -125,10 +125,10 @@ class MediaGalleryCase(unittest.TestCase):
         pump(self.app)
         self.win.navigate_to(self.work)
         pump(self.app)
-        self.assertEqual(self.win.file_area._view_mode, "media")
+        self.assertEqual(self.win.file_area()._view_mode, "media")
         self.win.navigate_to(other)
         pump(self.app)
-        self.assertEqual(self.win.file_area._view_mode, "grid")
+        self.assertEqual(self.win.file_area()._view_mode, "grid")
 
 
 if __name__ == "__main__":

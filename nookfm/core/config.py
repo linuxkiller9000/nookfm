@@ -64,6 +64,9 @@ DEFAULT_SHORTCUTS: dict[str, str] = {
 def default_config() -> dict[str, Any]:
     """Return full default settings dictionary with conservative low-RAM defaults."""
     return {
+        "music": {
+            "stop_on_close": True,  # stop playback when the window/app closes (kept only in background mode if off)
+        },
         "general": {
             "startup_location": str(Path.home()),
             "startup_tabs": [],
@@ -132,6 +135,7 @@ def default_config() -> dict[str, Any]:
             "default_view": "detailed",  # "grid", "detailed", "compact", "gallery", "column", "tree"
             "visible_columns": ["name", "size", "type", "modified", "git", "tags"],
             "tags_enabled": True,
+            "context_menu_style": "compact",  # "compact" groups rarely used actions into submenus
             "group_by": "none",
             "remember_open_with": False,
             "open_with": {},  # none, type, date, size, name

@@ -1,0 +1,169 @@
+"""Compact context menus, link items, and pasting a web address as a link."""
+
+from __future__ import annotations
+
+import os
+import tempfile
+import unittest
+from pathlib import Path
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtWidgets import QApplication, QMenu
+
+from nookfm.core.application import NookCoreApp
+from nookfm.filesystem.browser import FileEntry
+from nookfm.previews.cards import is_link_file, looks_like_url, read_link, write_link
+from nookfm.ui.context_menus import ContextMenuBuilder
+
+
+class _StubHandler:
+    """Accepts any handler call the menu builder makes."""
+
+    def __getattr__(self, name):
+        return lambda *a, **k: None
+
+
+def _entry(path: Path, is_dir: bool = False) -> FileEntry:
+    return FileEntry(
+        name=path.name,
+        path=path,
+        is_dir=is_dir,
+        is_symlink=False,
+        is_hidden=False,
+        size=1,
+        modified=0.0,
+        created=0.0,
+        mode=0o644,
+        mime_type="audio/flac" if path.suffix == ".flac" else "text/plain",
+        category="audio" if path.suffix == ".flac" else "document",
+    )
+
+
+class TestCompactContextMenu(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.app = QApplication.instance() or QApplication([])
+
+    def setUp(self) -> None:
+        self.tmp = Path(tempfile.mkdtemp(prefix="nookfm-menu-"))
+        self.core = NookCoreApp(base_dir_override=self.tmp / "state", load_plugins=False)
+        self.builder = ContextMenuBuilder(self.core, _StubHandler())
+        self.file = self.tmp / "song.flac"
+        self.file.write_text("x")
+        self.folder = self.tmp / "music"
+        self.folder.mkdir()
+
+    def _top_level(self, menu: QMenu) -> list[str]:
+        return [a.text() for a in menu.actions() if a.text()]
+
+    def _submenus(self, menu: QMenu) -> list[str]:
+        return [a.menu().title() for a in menu.actions() if a.menu() is not None]
+
+    def test_compact_file_menu_is_one_short_column(self) -> None:
+        menu = QMenu()
+        self.builder._build_file_menu(menu, _entry(self.file), self.tmp, compact=True)
+        top = self._top_level(menu)
+        subs = self._submenus(menu)
+        self.assertIn("Copy as", subs)
+        self.assertIn("Convert", subs)
+        self.assertIn("More", subs)
+        # the long-tail entries live one level down now
+        for hidden in ("Copy Path", "Copy Filename", "Compute Hashes (MD5/SHA-1/SHA-256)",
+                       "Conversion Options...", "Permissions...", "Properties", "Add Bookmark"):
+            self.assertNotIn(hidden, top)
+        self.assertLessEqual(len(top), 22, f"menu still long: {top}")
+
+    def test_compact_folder_menu_groups_the_tail(self) -> None:
+        menu = QMenu()
+        self.builder._build_folder_menu(menu, _entry(self.folder, True), self.tmp, compact=True)
+        top = self._top_level(menu)
+        subs = self._submenus(menu)
+        self.assertIn("Copy as", subs)
+        self.assertIn("More", subs)
+        for hidden in ("Open in New Window", "Search Inside Folder...", "Calculate Folder Size",
+                       "Permissions...", "Properties", "Copy Path"):
+            self.assertNotIn(hidden, top)
+
+    def test_full_style_keeps_the_old_flat_menu(self) -> None:
+        menu = QMenu()
+        self.builder._build_file_menu(menu, _entry(self.file), self.tmp, compact=False)
+        top = self._top_level(menu)
+        self.assertIn("Copy Path", top)
+        self.assertIn("Compute Hashes (MD5/SHA-1/SHA-256)", top)
+        self.assertIn("Permissions...", top)
+
+    def test_setting_switches_the_style(self) -> None:
+        self.assertTrue(self.builder._compact())
+        self.core.config.set("files.context_menu_style", "full")
+        self.assertFalse(self.builder._compact())
+
+    def test_empty_menu_offers_new_link(self) -> None:
+        menu = QMenu()
+        self.builder._build_empty_menu(menu, self.tmp)
+        new_menu = next(a.menu() for a in menu.actions() if a.menu() is not None and a.menu().title() == "New")
+        labels = [a.text() for a in new_menu.actions() if a.text()]
+        self.assertIn("Link...", labels)
+        self.assertIn("Folder...", labels)
+
+
+class TestLinkItems(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.app = QApplication.instance() or QApplication([])
+
+    def setUp(self) -> None:
+        self.tmp = Path(tempfile.mkdtemp(prefix="nookfm-link-"))
+        self.core = NookCoreApp(base_dir_override=self.tmp / "state", load_plugins=False)
+
+    def test_write_link_creates_a_readable_link_item(self) -> None:
+        path = write_link(self.tmp, "https://github.com/linuxkiller9000/nookfm")
+        self.assertEqual(path.name, "nookfm.desktop")
+        self.assertTrue(is_link_file(path))
+        info = read_link(path)
+        self.assertEqual(info.url, "https://github.com/linuxkiller9000/nookfm")
+        self.assertEqual(info.host, "github.com")
+        self.assertEqual(info.label, "nookfm")
+
+    def test_write_link_adds_the_scheme_and_never_overwrites(self) -> None:
+        first = write_link(self.tmp, "example.com/page")
+        self.assertEqual(read_link(first).url, "https://example.com/page")
+        second = write_link(self.tmp, "example.com/page")
+        self.assertNotEqual(first, second)
+        self.assertTrue(second.name.startswith("page (2)"))
+
+    def test_url_detection(self) -> None:
+        self.assertTrue(looks_like_url("https://a.example/b"))
+        self.assertTrue(looks_like_url("example.com"))
+        self.assertFalse(looks_like_url("not a url"))
+        self.assertFalse(looks_like_url(""))
+
+    def test_pasting_a_url_creates_a_link(self) -> None:
+        from nookfm.ui.main_window import MainWindow
+
+        win = MainWindow(self.core, start_path=self.tmp)
+        win.show()
+        QApplication.processEvents()
+        self.app.clipboard().setText("https://example.com/article")
+        self.assertTrue(win.paste_link_if_url(self.tmp))
+        created = [p for p in self.tmp.iterdir() if is_link_file(p)]
+        self.assertTrue(created)
+        self.assertEqual(read_link(created[0]).url, "https://example.com/article")
+        win.close()
+        QApplication.processEvents()
+
+    def test_pasting_plain_text_does_not_create_a_link(self) -> None:
+        from nookfm.ui.main_window import MainWindow
+
+        win = MainWindow(self.core, start_path=self.tmp)
+        win.show()
+        QApplication.processEvents()
+        self.app.clipboard().setText("just some words")
+        self.assertFalse(win.paste_link_if_url(self.tmp))
+        self.assertEqual([p for p in self.tmp.iterdir() if is_link_file(p)], [])
+        win.close()
+        QApplication.processEvents()
+
+
+if __name__ == "__main__":
+    unittest.main()
