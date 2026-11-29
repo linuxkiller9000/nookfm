@@ -326,6 +326,9 @@ def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any
     for key, val in override.items():
         if key in result and isinstance(result[key], dict) and isinstance(val, dict):
             result[key] = _deep_merge(result[key], val)
+        elif key in result and isinstance(result[key], dict):
+            # A section turned into something else (hand edit, bad import): keep the defaults for it.
+            continue
         else:
             result[key] = copy.deepcopy(val)
     return result

@@ -29,8 +29,8 @@ def _gio() -> str | None:
 
 def _run(args: list[str], timeout: float = 5.0) -> subprocess.CompletedProcess[str] | None:
     try:
-        return subprocess.run(args, capture_output=True, text=True, timeout=timeout)
-    except (OSError, subprocess.SubprocessError):
+        return subprocess.run(args, capture_output=True, text=True, errors="replace", timeout=timeout)
+    except (OSError, ValueError, subprocess.SubprocessError):
         return None
 
 
@@ -173,6 +173,10 @@ def follow_move(old: Path, new: Path, config: Any) -> list[str]:
     data = _config_map(config)
     if str(old) in data:
         data.pop(str(old), None)
+    # Moving or renaming a folder: everything tagged inside it moves with it.
+    prefix = str(old).rstrip("/") + "/"
+    for key in [k for k in data if k.startswith(prefix)]:
+        data[str(new) + "/" + key[len(prefix):]] = data.pop(key)
     if tags:
         data[str(new)] = tags
         gio = _gio()
