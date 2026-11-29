@@ -101,6 +101,11 @@ class SettingsWindow(QDialog):
         super().__init__(parent)
         mark_alive(self)
         self._core = core
+        from nookfm.settings.staging import StagedConfig, StagedCore
+
+        self._staged = StagedConfig(core.config)
+        self._staged.add_listener(self._on_pending_changed)
+        page_core = StagedCore(core, self._staged)
         self.setWindowTitle("NookFM Settings Center")
         self.resize(880, 600)
 
@@ -166,8 +171,11 @@ class SettingsWindow(QDialog):
             ("Advanced", build_advanced_page),
         ]
 
+        self._page_builders: list[tuple[int, Any]] = []
+        self._page_hosts: dict[int, tuple[Any, QWidget]] = {}
         for title, builder in categories:
-            page_w = builder(core, self)
+            page_w = builder(page_core, self)
+            self._page_builders.append((len(self._scroll_pages), builder))
             self._add_page(title, page_w)
 
         for spec in core.plugins.settings_pages():
@@ -203,6 +211,29 @@ class SettingsWindow(QDialog):
         sc_find.activated.connect(self._focus_search)
 
         footer = QHBoxLayout()
+        self._pending_label = QLabel("")
+        self._pending_label.setObjectName("MutedLabel")
+        self._btn_apply = QPushButton("Apply")
+        self._btn_apply.setObjectName("PrimaryButton")
+        self._btn_apply.setToolTip("Write every pending change at once and restyle once")
+        self._btn_apply.clicked.connect(self._apply_pending)
+        self._btn_revert = QPushButton("Revert")
+        self._btn_revert.setObjectName("GhostButton")
+        self._btn_revert.setToolTip("Drop every pending change")
+        self._btn_revert.clicked.connect(self._revert_pending)
+        self._cb_instant = QCheckBox("Apply changes instantly")
+        self._cb_instant.setToolTip("Off: changes wait for Apply. On: every change applies as you make it (can lag).")
+        self._cb_instant.setChecked(bool(core.config.get("settings.apply_instantly", False)))
+        self._cb_instant.toggled.connect(self._on_instant_toggled)
+        footer.addWidget(self._pending_label)
+        footer.addWidget(self._cb_instant)
+        footer.addStretch(1)
+        footer.addWidget(self._btn_revert)
+        footer.addWidget(self._btn_apply)
+        root.addLayout(footer)
+        self._on_pending_changed(0)
+
+        footer = QHBoxLayout()
         self._btn_reset_page = QPushButton("Restore This Page")
         self._btn_reset_page.setObjectName("GhostButton")
         self._btn_reset_page.setToolTip("Put every setting on this page back to its default")
@@ -218,6 +249,84 @@ class SettingsWindow(QDialog):
         btn_close.clicked.connect(self.accept)
         footer.addWidget(btn_close)
         root.addLayout(footer)
+
+    # ---- staged changes ------------------------------------------------------
+    def _on_pending_changed(self, count: int) -> None:
+        if not hasattr(self, "_btn_apply"):
+            return
+        instant = self._staged.instant
+        self._btn_apply.setEnabled(count > 0 and not instant)
+        self._btn_revert.setEnabled(count > 0 and not instant)
+        if instant:
+            self._pending_label.setText("Changes apply instantly")
+        elif count:
+            self._pending_label.setText(f"Unsaved changes: {count}")
+        elif not getattr(self, "_apply_note", ""):
+            self._pending_label.setText("")
+
+    def _apply_pending(self) -> float:
+        # No repaints while the one restyle runs; the window repaints once at the end.
+        owner = self.parentWidget()
+        for w in (self, owner):
+            if w is not None:
+                w.setUpdatesEnabled(False)
+        try:
+            ms = self._staged.apply()
+        finally:
+            for w in (self, owner):
+                if w is not None and is_qt_valid(w):
+                    w.setUpdatesEnabled(True)
+        self._apply_note = f"Applied in {ms:.0f} ms"
+        self._pending_label.setText(self._apply_note)
+        try:
+            from nookfm.design.presets import apply_settings_variant
+
+            apply_settings_variant(self._core.config, self)
+        except Exception:
+            pass
+        QTimer.singleShot(4000, self._clear_apply_note)
+        self._on_pending_changed(0)
+        return ms
+
+    def _clear_apply_note(self) -> None:
+        if is_qt_valid(self):
+            self._apply_note = ""
+            self._on_pending_changed(self._staged.pending_count())
+
+    def _revert_pending(self) -> None:
+        self._staged.revert()
+        self._apply_note = ""
+        # Rebuild the pages so every control shows its saved value again.
+        self._rebuild_pages()
+
+    def _on_instant_toggled(self, on: bool) -> None:
+        pending = self._staged.pending_count()
+        self._core.config.set("settings.apply_instantly", bool(on))
+        if on and pending:
+            self._staged.apply()
+        self._on_pending_changed(self._staged.pending_count())
+
+    def _rebuild_pages(self) -> None:
+        """Controls hold their own state, so a revert rebuilds the built-in pages from saved values."""
+        row = self._nav.currentRow()
+        try:
+            from nookfm.settings.staging import StagedCore
+
+            page_core = StagedCore(self._core, self._staged)
+            self._search_records = []
+            for cat_idx, builder in self._page_builders:
+                host_lay, old = self._page_hosts[cat_idx]
+                host_lay.removeWidget(old)
+                old.setParent(None)
+                old.deleteLater()
+                fresh = builder(page_core, self)
+                host_lay.addWidget(fresh, 1)
+                self._page_hosts[cat_idx] = (host_lay, fresh)
+                self._index_page_widgets(cat_idx, self._category_titles[cat_idx], fresh)
+            self._build_search_index()
+        except Exception:
+            pass
+        self._nav.setCurrentRow(max(0, row))
 
     def _focus_search(self) -> None:
         self._search_edit.setFocus()
@@ -259,6 +368,7 @@ class SettingsWindow(QDialog):
         if not prefixes:
             QMessageBox.information(self, "Restore This Page", "This page has nothing to restore.")
             return
+        self._staged.revert()
         changed = self._reset_keys(tuple(prefixes))
         QMessageBox.information(
             self,
@@ -272,6 +382,7 @@ class SettingsWindow(QDialog):
         )
         if ans != QMessageBox.StandardButton.Yes:
             return
+        self._staged.revert()
         self._core.config.reset_to_defaults()
         QMessageBox.information(self, "Restore Everything", "All settings are back to their defaults.")
 
@@ -292,6 +403,7 @@ class SettingsWindow(QDialog):
             sub.setWordWrap(True)
             host_lay.addWidget(sub)
         host_lay.addWidget(widget, 1)
+        self._page_hosts[cat_idx] = (host_lay, widget)
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
@@ -491,12 +603,37 @@ class SettingsWindow(QDialog):
                     target.setFocus()
             QTimer.singleShot(0, _focus_target)
 
+    def _confirm_close(self) -> bool:
+        """Ask what to do with pending changes. False means keep the window open."""
+        if not self._staged.pending_count() or self._staged.instant:
+            return True
+        box = QMessageBox(self)
+        box.setWindowTitle("Unsaved settings")
+        box.setText(f"{self._staged.pending_count()} change(s) have not been applied.")
+        btn_apply = box.addButton("Apply", QMessageBox.ButtonRole.AcceptRole)
+        btn_discard = box.addButton("Discard", QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton("Keep Editing", QMessageBox.ButtonRole.RejectRole)
+        box.exec()
+        clicked = box.clickedButton()
+        if clicked is btn_apply:
+            self._staged.apply()
+            return True
+        if clicked is btn_discard:
+            self._staged.revert()
+            return True
+        return False
+
     def done(self, result: int) -> None:
+        if not self._confirm_close():
+            return
         mark_destroyed(self)
         clear_focus_safely(self)
         super().done(result)
 
     def closeEvent(self, event) -> None:
+        if not self._confirm_close():
+            event.ignore()
+            return
         mark_destroyed(self)
         clear_focus_safely(self)
         super().closeEvent(event)

@@ -1209,10 +1209,17 @@ class ThemeManager:
         if sig == self._last_applied_theme_sig and qss == self._last_applied_qss:
             return
         try:
-            cur_style = qapp.style().objectName().lower() if qapp.style() is not None else ""
-            if cur_style != "fusion":
-                qapp.setStyle("Fusion")
-            qapp.setPalette(build_palette(tokens))
+            # Once a stylesheet is set, style() is a wrapper whose name is empty, so a name
+            # check re-set Fusion on every change (about 0.6 s of global repolish). Remember instead.
+            if not getattr(self, "_fusion_applied", False):
+                cur_style = qapp.style().objectName().lower() if qapp.style() is not None else ""
+                if cur_style != "fusion":
+                    qapp.setStyle("Fusion")
+                self._fusion_applied = True
+            new_palette = build_palette(tokens)
+            # Setting a palette repolishes every widget; skip it when only the sheet changed.
+            if qapp.palette() != new_palette:
+                qapp.setPalette(new_palette)
         except Exception:
             logger.debug("Unable to apply Fusion palette cleanly", exc_info=True)
         qapp.setStyleSheet(qss)

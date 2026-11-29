@@ -48,8 +48,12 @@ class SettingsSweep(unittest.TestCase):
         before = bool(self.core.config.get("files.show_hidden", False))
         box.setChecked(not before)
         self.app.processEvents()
+        # Staged: nothing is written until Apply.
+        self.assertEqual(bool(self.core.config.get("files.show_hidden", False)), before)
+        win._apply_pending()
         self.assertEqual(bool(self.core.config.get("files.show_hidden", False)), not before)
         box.setChecked(before)
+        win._apply_pending()
 
     def test_spinbox_writes_config(self) -> None:
         win = SettingsWindow(self.core, None)
@@ -64,8 +68,11 @@ class SettingsSweep(unittest.TestCase):
         before = int(self.core.config.get("files.list_icon_size", 32) or 32)
         spins[0].setValue(24)
         self.app.processEvents()
+        self.assertEqual(int(self.core.config.get("files.list_icon_size", 0)), before)  # staged
+        win._apply_pending()
         self.assertEqual(int(self.core.config.get("files.list_icon_size", 0)), 24)
         spins[0].setValue(before)
+        win._apply_pending()
 
     def test_settings_search_finds_known_terms(self) -> None:
         win = SettingsWindow(self.core, None)

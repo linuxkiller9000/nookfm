@@ -7,8 +7,9 @@ import json
 import logging
 import os
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 from nookfm.core.events import EventBus
 from nookfm.core.paths import AppPaths
@@ -65,6 +66,9 @@ DEFAULT_SHORTCUTS: dict[str, str] = {
 def default_config() -> dict[str, Any]:
     """Return full default settings dictionary with conservative low-RAM defaults."""
     return {
+        "settings": {
+            "apply_instantly": False,  # False: Settings stages changes until Apply; True: every change applies at once
+        },
         "design": {
             "home_page": False,  # a Home view with pinned and recent folders
             "home_recent_limit": 12,
@@ -346,7 +350,34 @@ class ConfigManager:
         self._paths = paths
         self._events = events
         self._data: dict[str, Any] = default_config()
+        self._batch_depth = 0
+        self._batch_dirty = False
+        self._batch_keys: list[str] = []
         self.load()
+
+    @property
+    def batching(self) -> bool:
+        """True while a batch() block is open: saves wait and listeners may defer heavy work."""
+        return self._batch_depth > 0
+
+    @contextmanager
+    def batch(self) -> Iterator[None]:
+        """Group many set() calls: one disk write at the end and one config.batch_end event.
+
+        Listeners still get each config.changed event, so nothing is missed, but the
+        window can restyle once per batch instead of once per key.
+        """
+        self._batch_depth += 1
+        try:
+            yield
+        finally:
+            self._batch_depth -= 1
+            if self._batch_depth == 0:
+                keys, self._batch_keys = self._batch_keys, []
+                if self._batch_dirty:
+                    self._batch_dirty = False
+                    self.save()
+                self._events.emit("config.batch_end", {"keys": keys})
 
     @property
     def data(self) -> dict[str, Any]:
@@ -410,7 +441,10 @@ class ConfigManager:
                 node[part] = {}
             node = node[part]
         node[parts[-1]] = value
-        if save:
+        if self._batch_depth:
+            self._batch_dirty = self._batch_dirty or save
+            self._batch_keys.append(dotted_key)
+        elif save:
             self.save()
         self._events.emit("config.changed", {"key": dotted_key, "value": value})
 

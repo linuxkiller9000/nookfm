@@ -204,6 +204,14 @@ def current_preset(config: Any) -> str:
     return value if value in preset_ids() else DEFAULT_PRESET
 
 
+def _batch(config: Any):
+    """config.batch() when the config has it (a staged or plain object still works)."""
+    from contextlib import nullcontext
+
+    fn = getattr(config, "batch", None)
+    return fn() if callable(fn) else nullcontext()
+
+
 def _copy(value: Any) -> Any:
     return json.loads(json.dumps(value, default=str))
 
@@ -225,16 +233,17 @@ def apply_preset(config: Any, preset_id: str) -> int:
         for key in preset.values:
             values.setdefault(key, _copy(config.get(key, None)))
         backup = {"preset": backup.get("preset", DEFAULT_PRESET), "values": values}
-    config.set(BACKUP_KEY, backup, save=False)
-    for key, value in preset.values.items():
-        config.set(key, _copy(value), save=False)
-    config.set("appearance.topbar_order", [], save=False)
-    config.set(SETTINGS_VARIANT_KEY, preset.settings.variant_id, save=False)
-    config.set(PRESET_KEY, preset.preset_id, save=False)
     from nookfm.design.parts import overall_style
 
-    config.set("appearance.ui_style", overall_style(config), save=False)
-    config.save()
+    with _batch(config):
+        config.set(BACKUP_KEY, backup, save=False)
+        for key, value in preset.values.items():
+            config.set(key, _copy(value), save=False)
+        config.set("appearance.topbar_order", [], save=False)
+        config.set(SETTINGS_VARIANT_KEY, preset.settings.variant_id, save=False)
+        config.set(PRESET_KEY, preset.preset_id, save=False)
+        config.set("appearance.ui_style", overall_style(config), save=False)
+        config.set("appearance.ui_style", overall_style(config), save=True)
     return len(preset.values)
 
 
@@ -249,15 +258,15 @@ def restore_previous(config: Any) -> int:
     if not isinstance(backup, dict) or not backup.get("values"):
         return 0
     count = 0
-    for key, value in backup["values"].items():
-        if value is None:
-            continue
-        config.set(key, _copy(value), save=False)
-        count += 1
-    config.set(PRESET_KEY, str(backup.get("preset", DEFAULT_PRESET)), save=False)
-    config.set(SETTINGS_VARIANT_KEY, "atlas", save=False)
-    config.set(BACKUP_KEY, {}, save=False)
-    config.save()
+    with _batch(config):
+        for key, value in backup["values"].items():
+            if value is None:
+                continue
+            config.set(key, _copy(value), save=False)
+            count += 1
+        config.set(PRESET_KEY, str(backup.get("preset", DEFAULT_PRESET)), save=False)
+        config.set(SETTINGS_VARIANT_KEY, "atlas", save=False)
+        config.set(BACKUP_KEY, {}, save=True)
     return count
 
 

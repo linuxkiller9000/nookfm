@@ -75,6 +75,7 @@ class MainWindow(QMainWindow):
     _quitting = False
     _refresh_sig = Signal()
     _ev_config_sig = Signal(str)
+    _ev_batch_sig = Signal()
     _ev_appearance_sig = Signal()
     _ev_notify_sig = Signal(str, str)
     _git_ready_sig = Signal(object)
@@ -354,11 +355,14 @@ class MainWindow(QMainWindow):
         self._ui_timer.timeout.connect(self._tick)
         self._refresh_sig.connect(self._start_refresh_timer)
         self._ev_config_sig.connect(self._handle_config_key)
+        self._ev_batch_sig.connect(self._flush_config_batch)
+        self._deferred_config_keys: dict[str, str] = {}
         self._ev_appearance_sig.connect(lambda: self._apply_appearance(refresh_dir=False))
         self._ev_notify_sig.connect(self.toast.show_message)
         self._git_ready_sig.connect(self._on_git_status)
 
         self._event_unsubs.append(core.events.subscribe("config.changed", self._on_config_event))
+        self._event_unsubs.append(core.events.subscribe("config.batch_end", lambda *_: safe_emit(self, self._ev_batch_sig)))
         self._event_unsubs.append(core.events.subscribe("config.reset", lambda *_: safe_emit(self, self._ev_appearance_sig)))
         self._event_unsubs.append(core.events.subscribe("config.imported", lambda *_: safe_emit(self, self._ev_appearance_sig)))
         self._event_unsubs.append(core.events.subscribe("theme.changed", lambda *_: safe_emit(self, self._ev_appearance_sig)))
@@ -981,8 +985,32 @@ class MainWindow(QMainWindow):
         if key:
             safe_emit(self, self._ev_config_sig, key)
 
+    @staticmethod
+    def _config_key_group(key: str) -> str:
+        """Keys that trigger the same heavy restyle share a group, so a batch runs it once."""
+        if key == "appearance.split_orientation":
+            return key
+        if key.startswith("appearance."):
+            return "appearance.*"
+        if key.startswith("files."):
+            return "files.*"
+        if key.startswith("shortcuts"):
+            return "shortcuts"
+        return key
+
+    def _flush_config_batch(self) -> None:
+        """Run each deferred restyle once after a batch of settings changes."""
+        pending, self._deferred_config_keys = self._deferred_config_keys, {}
+        if not is_qt_valid(self):
+            return
+        for key in pending.values():
+            self._handle_config_key(key)
+
     def _handle_config_key(self, key: str) -> None:
         if not is_qt_valid(self):
+            return
+        if self._core.config.batching:
+            self._deferred_config_keys.setdefault(self._config_key_group(key), key)
             return
         if key == "design.hover_chrome":
             self._hover_chrome.apply()
