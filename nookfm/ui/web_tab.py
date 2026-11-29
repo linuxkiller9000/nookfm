@@ -11,7 +11,7 @@ from typing import Any, Optional
 
 from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLineEdit, QPushButton, QStackedWidget, QTabBar, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QSizePolicy, QLineEdit, QPushButton, QStackedWidget, QTabBar, QVBoxLayout, QWidget
 
 _WEB_ADDRESS = re.compile(r"^(?:https?://|www\.)\S+$", re.IGNORECASE)
 
@@ -124,19 +124,24 @@ class WebBrowserPanel(QFrame):
         self.btn_reload = QPushButton("Reload")
         self.url_edit = QLineEdit()
         self.url_edit.setPlaceholderText("Web address")
-        self.url_edit.setMinimumWidth(120)
+        self.url_edit.setMinimumWidth(40)
+        self.url_edit.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.btn_external = QPushButton("Browser")
         self.btn_files = QPushButton("Files")
         self.btn_external.setToolTip("Open this page in your default browser")
         self.btn_files.setToolTip("Back to the files. The web tabs stay open (Ctrl+Shift+B brings them back)")
+        for b in (self.btn_back, self.btn_fwd, self.btn_reload, self.btn_external, self.btn_files):
+            b.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
         for b in (self.btn_back, self.btn_fwd, self.btn_reload):
             row.addWidget(b)
-        row.addWidget(self.url_edit, 1)
+        row.addStretch(1)
         row.addWidget(self.btn_external)
         row.addWidget(self.btn_files)
         self.stack = QStackedWidget()
         lay.addWidget(self.tabs)
         lay.addLayout(row)
+        self.url_edit.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        lay.addWidget(self.url_edit)  # the address gets its own full-width line, so it never fights the buttons
         lay.addWidget(self.stack, 1)
         self.btn_back.clicked.connect(lambda: self._cur_call("back"))
         self.btn_fwd.clicked.connect(lambda: self._cur_call("forward"))
@@ -167,7 +172,7 @@ QFrame#WebBrowserPanel QLineEdit {{
 }}
 QFrame#WebBrowserPanel QLineEdit:focus {{ border-color: {c.accent}; }}
 QFrame#WebBrowserPanel QPushButton {{
-    background: {c.bg_surface}; color: {c.text_primary}; border: 1px solid {c.border_subtle}; border-radius: 6px; padding: 4px 12px;
+    background: {c.bg_surface}; color: {c.text_primary}; border: 1px solid {c.border_subtle}; border-radius: 6px; padding: 4px 8px;
 }}
 QFrame#WebBrowserPanel QPushButton:hover {{ background: {c.bg_hover}; border-color: {c.border_strong}; }}
 QFrame#WebBrowserPanel QPushButton:pressed {{ background: {c.bg_selected}; }}
