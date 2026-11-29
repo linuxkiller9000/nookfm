@@ -214,3 +214,31 @@ class SidebarDownloaderTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PageThemeTests(unittest.TestCase):
+    def test_page_dark_follows_setting(self):
+        app = QApplication.instance() or QApplication([])
+        root = Path(tempfile.mkdtemp())
+        core = NookCoreApp(base_dir_override=root / "s", load_plugins=False)
+        core.config.set("browser.builtin", True, save=False)
+        w = MainWindow(core, start_path=Path.home())
+        w.show()
+        w.open_web_address("about:blank")
+        _spin(1.0)
+        from PySide6.QtWebEngineCore import QWebEngineSettings
+
+        def forced():
+            return w._web_panel._views[0].settings().testAttribute(QWebEngineSettings.WebAttribute.ForceDarkMode)
+
+        self.assertEqual(core.config.get("browser.page_theme"), "auto")
+        w._apply_web_look()
+        from nookfm.design.parts import theme_is_dark
+
+        self.assertEqual(forced(), theme_is_dark(core.config))
+        core.config.set("browser.page_theme", "light", save=False)
+        w._apply_web_look()
+        self.assertFalse(forced())
+        core.config.set("browser.page_theme", "dark", save=False)
+        w._apply_web_look()
+        self.assertTrue(forced())

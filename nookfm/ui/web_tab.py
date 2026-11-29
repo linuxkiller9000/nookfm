@@ -217,11 +217,54 @@ QFrame#WebBrowserPanel QPushButton:pressed {{ background: {c.bg_selected}; }}
             self._last_qss = qss
             self.setStyleSheet(qss)
 
+    _ADDR_MIN = 150
+    _force_dark = False
+
+    def set_page_dark(self, dark: bool) -> None:
+        """Dark mode for web pages (Chromium's forced dark rendering). Pages that already have a dark style keep it."""
+        self._force_dark = bool(dark)
+        for v in list(self._views):
+            self._style_view(v)
+
+    def _style_view(self, view) -> None:
+        try:
+            from PySide6.QtWebEngineCore import QWebEngineSettings
+
+            view.settings().setAttribute(QWebEngineSettings.WebAttribute.ForceDarkMode, self._force_dark)
+        except Exception:
+            pass
+
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)
-        narrow = self.width() < 640  # keep every label whole: drop the least used button instead of cutting text
-        if self.btn_external.isVisibleTo(self) == narrow:
-            self.btn_external.setVisible(not narrow)
+        self._fit_row()
+
+    def _fit_row(self) -> None:
+        """Keep the address field usable: drop the Browser button, then shorten the nav labels, when the panel is narrow."""
+        full = {self.btn_back: "Back", self.btn_fwd: "Forward", self.btn_reload: "Reload"}
+        short = {self.btn_back: "<", self.btn_fwd: ">", self.btn_reload: "R"}
+        fm = self.btn_back.fontMetrics()
+        pad = 26
+
+        def need(labels, with_external):
+            w = sum(fm.horizontalAdvance(t) + pad for t in labels.values())
+            for b in (self.btn_ads, self.btn_download, self.btn_files):
+                if not b.isHidden() or b is self.btn_ads or b is self.btn_download:
+                    w += b.sizeHint().width()
+            if with_external:
+                w += self.btn_external.sizeHint().width()
+            return w + self._ADDR_MIN + 40
+
+        width = self.width()
+        use_short = False
+        external = True
+        if need(full, True) > width:
+            external = False
+        if need(full, False) > width:
+            use_short = True
+        self.btn_external.setVisible(external)
+        for btn in full:
+            btn.setText(short[btn] if use_short else full[btn])
+            btn.setToolTip(full[btn] if use_short else "")
 
     def _cur_call(self, name: str) -> None:
         v = self.stack.currentWidget()
@@ -242,6 +285,7 @@ QFrame#WebBrowserPanel QPushButton:pressed {{ background: {c.bg_selected}; }}
             self.stack.currentWidget().setUrl(QUrl(url))
             return True
         view = QWebEngineView()
+        self._style_view(view)
         view.urlChanged.connect(lambda u, v=view: self._url_changed(v, u))
         view.titleChanged.connect(lambda t, v=view: self._title_changed(v, t))
         view.setUrl(QUrl(url))

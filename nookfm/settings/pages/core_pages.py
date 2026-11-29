@@ -696,6 +696,13 @@ def build_files_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     cb_browser.setChecked(bool(core.config.get("browser.builtin", False)))
     cb_browser.toggled.connect(lambda v: core.config.set("browser.builtin", bool(v)))
     form.addRow("Web tab:", cb_browser)
+    cmb_pt = QComboBox()
+    for label, key in (("Follow the app theme", "auto"), ("Always dark", "dark"), ("Always light", "light")):
+        cmb_pt.addItem(label, key)
+    cmb_pt.setCurrentIndex(max(0, cmb_pt.findData(str(core.config.get("browser.page_theme", "auto")))))
+    cmb_pt.currentIndexChanged.connect(lambda _i: core.config.set("browser.page_theme", cmb_pt.currentData()))
+    cmb_pt.setToolTip("Dark pages use Chromium's forced dark rendering. Light pages are left as the site made them.")
+    form.addRow("Page colours:", cmb_pt)
     cb_ads = QCheckBox("Block ads and trackers in the web tab")
     cb_ads.setToolTip("A built-in blocker that uses EasyList-style filter lists. It is not the uBlock Origin extension.")
     cb_ads.setChecked(bool(core.config.get("browser.adblock", True)))

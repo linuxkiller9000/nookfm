@@ -3074,6 +3074,10 @@ class MainWindow(QMainWindow):
             return
         panel.btn_download.setVisible(bool(self._core.config.get("browser.downloader", True)))
         self._sync_ads_button()
+        mode = str(self._core.config.get("browser.page_theme", "auto") or "auto")
+        from nookfm.design.parts import theme_is_dark
+
+        panel.set_page_dark(mode == "dark" or (mode == "auto" and theme_is_dark(self._core.config)))
         try:
             panel.apply_theme(self._core.themes.current_tokens())
         except Exception:

@@ -122,6 +122,10 @@ Every major milestone, feature addition, refactor, removal, and stability fix ac
   - Added executable root `./build.sh` supporting one-command local AUR build & install via `paru -Bi packaging/arch` (`--pkg-only`, `--srcinfo`, `--check`/`--dry-run`, `--noconfirm`, `--all`) AND portable AppImage generation via `./build.sh --appimage` (`packaging/appimage/build_appimage.sh`, with `--download-tool` / `--appdir-only` and `--portable` sidecar config mode).
   - Organized Arch packaging cleanly under `packaging/arch/` (`PKGBUILD`, `.SRCINFO`), AppImage tooling under `packaging/appimage/`, and desktop assets under `packaging/xdg/` (`nookfm.desktop`, `nookfm.svg`).
 
+### v2.3.5 (unreleased) — Page dark mode
+- Web pages follow the app theme: setting `browser.page_theme` = auto (default, follows the theme), dark, or light. Uses Chromium's forced dark rendering, so light pages are darkened; pages that already have a dark style keep it. Updates live when the theme or setting changes. Settings > Files > Page colours.
+- Web tab toolbar keeps a usable address field on narrow widths: the Browser button hides, then Back/Forward/Reload shorten.
+
 ### v2.3.5 (unreleased) — Ad blocker for the web tab
 - Built-in blocker (not the uBlock Origin extension): a request interceptor reads EasyList-style filter lists (`||host^`, `|`, `*`, `^`, `@@` exceptions, `$third-party`, `$domain=`, resource types) plus generic element-hiding rules. Not supported: scriptlets, `:has()` and procedural cosmetic rules, `$redirect`, `$csp`.
 - Setting `browser.adblock` (default on), Settings > Files > Ad blocker, with an Update lists button (downloads EasyList and EasyPrivacy to the app data folder). A built-in small list works without any download.
