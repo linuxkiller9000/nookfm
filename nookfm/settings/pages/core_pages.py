@@ -82,6 +82,10 @@ def build_general_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     btn_clear_home = QPushButton("Clear recent folders")
     btn_clear_home.clicked.connect(lambda: __import__("nookfm.filesystem.home", fromlist=["x"]).clear_recent(core.config))
 
+    cb_hover = QCheckBox("Hide the status bar until the pointer reaches the bottom edge")
+    cb_hover.setChecked(bool(core.config.get("design.hover_chrome", False)))
+    cb_hover.toggled.connect(lambda v: core.config.set("design.hover_chrome", v))
+
     combo_click = QComboBox()
     combo_click.addItems(["double", "single"])
     combo_click.setCurrentText(str(core.config.get("general.click_mode", "double")))
@@ -118,6 +122,7 @@ def build_general_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     form.addRow("Music:", cb_stop_music)
     form.addRow("Notifications:", cb_toast_key)
     form.addRow("Music Bar:", cb_thick)
+    form.addRow("Status Bar:", cb_hover)
     form.addRow("Start Page:", cb_home)
     form.addRow("", btn_clear_home)
     form.addRow("Open Items On:", combo_click)

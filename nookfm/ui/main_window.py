@@ -288,6 +288,9 @@ class MainWindow(QMainWindow):
         root_lay.addWidget(self._status_bar)
 
         self._context_builder = ContextMenuBuilder(core, self)
+        from nookfm.ui.hover_chrome import HoverChrome
+
+        self._hover_chrome = HoverChrome(self, self._status_bar, lambda: bool(self._core.config.get("design.hover_chrome", False)))
 
         self._configure_spring_hover()
         self._wire_signals()
@@ -976,7 +979,9 @@ class MainWindow(QMainWindow):
     def _handle_config_key(self, key: str) -> None:
         if not is_qt_valid(self):
             return
-        if key in ("sidebars.left_visible", "sidebars.right_visible"):
+        if key == "design.hover_chrome":
+            self._hover_chrome.apply()
+        elif key in ("sidebars.left_visible", "sidebars.right_visible"):
             self._apply_layout_and_chrome()
         elif key == "appearance.split_orientation":
             self.set_split_orientation(str(self._core.config.get("appearance.split_orientation", "horizontal")))

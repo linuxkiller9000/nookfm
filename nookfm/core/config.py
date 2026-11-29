@@ -69,6 +69,7 @@ def default_config() -> dict[str, Any]:
             "home_page": False,  # a Home view with pinned and recent folders
             "home_recent_limit": 12,
             "home_recent": [],
+            "hover_chrome": False,  # the status bar shows only when the pointer reaches the bottom edge
             "thick_seek": False,  # a thicker music bar seek slider (Atlas look)
             "toast_shows_shortcut": False,  # toasts name the key that triggered them
         },
