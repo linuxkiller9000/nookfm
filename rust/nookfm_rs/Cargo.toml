@@ -1,6 +1,6 @@
 [package]
 name = "nookfm_rs"
-version = "2.4.1"
+version = "2.4.2"
 edition = "2021"
 description = "Lightweight native Rust core & backend for NookFM (exposed to Python/PySide6 UI via PyO3)"
 license = "GPL-3.0-only"

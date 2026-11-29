@@ -122,7 +122,7 @@ Every major milestone, feature addition, refactor, removal, and stability fix ac
   - Added executable root `./build.sh` supporting one-command local AUR build & install via `paru -Bi packaging/arch` (`--pkg-only`, `--srcinfo`, `--check`/`--dry-run`, `--noconfirm`, `--all`) AND portable AppImage generation via `./build.sh --appimage` (`packaging/appimage/build_appimage.sh`, with `--download-tool` / `--appdir-only` and `--portable` sidecar config mode).
   - Organized Arch packaging cleanly under `packaging/arch/` (`PKGBUILD`, `.SRCINFO`), AppImage tooling under `packaging/appimage/`, and desktop assets under `packaging/xdg/` (`nookfm.desktop`, `nookfm.svg`).
 
-### Unreleased (after v2.4.1): one player at a time, no black previews, no stray mpv
+### v2.4.2 — one player at a time, no black previews, no stray mpv
 
 - Only one thing plays at a time: the music bar, the right-panel preview and the Space preview share one playback hub, so starting one pauses the others. Opening a file in another app stops them all first.
 - Video in the previews is drawn by NookFM itself from the decoder's frames (no native video widget, which could stay black inside the panel).
