@@ -48,7 +48,7 @@ SHORTCUT_CATALOG: tuple[ShortcutSpec, ...] = (
     ShortcutSpec("search_alt", "Search & Filter", "s-search (Primary)", "Toggle async fd + ripgrep search drawer", DEFAULT_SHORTCUTS["search_alt"]),
     ShortcutSpec("search", "Search & Filter", "s-search (Alt)", "Toggle s-search filename & content drawer", DEFAULT_SHORTCUTS["search"]),
     ShortcutSpec("toggle_hidden", "View & Preview", "Toggle Hidden Files", "Show or hide dotfiles in file views", DEFAULT_SHORTCUTS["toggle_hidden"]),
-    ShortcutSpec("quick_preview", "View & Preview", "side-view Quick Preview", "Open quick preview modal with hardware-accelerated ffmpeg thumbnails / text / PDF", DEFAULT_SHORTCUTS["quick_preview"]),
+    ShortcutSpec("quick_preview", "View & Preview", "Preview (Space)", "Open quick preview modal with hardware-accelerated ffmpeg thumbnails / text / PDF", DEFAULT_SHORTCUTS["quick_preview"]),
     ShortcutSpec("refresh", "View & Preview", "Refresh View", "Reload current directory listing", DEFAULT_SHORTCUTS["refresh"]),
     ShortcutSpec("refresh_alt", "View & Preview", "Refresh View (F5)", "Reload current directory listing", DEFAULT_SHORTCUTS["refresh_alt"]),
     ShortcutSpec("properties", "View & Preview", "Properties & Permissions", "Open POSIX permissions, metadata & hashes", DEFAULT_SHORTCUTS["properties"]),

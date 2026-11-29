@@ -43,34 +43,34 @@ class TagsUiCase(unittest.TestCase):
         self.addCleanup(self.win.close)
 
     def entry(self, name: str):
-        return next(e for e in self.win.file_area.model.entries() if e.name == name)
+        return next(e for e in self.win.file_area().model.entries() if e.name == name)
 
     def test_star_shows_in_the_tags_column(self) -> None:
         entry = self.entry("alpha.txt")
         self.win.toggle_star_entries([entry])
         pump(self.app)
-        self.assertIn(tags_mod.STAR_TAG, self.win.file_area.model.tags_for(entry))
+        self.assertIn(tags_mod.STAR_TAG, self.win.file_area().model.tags_for(entry))
 
     def test_tagging_then_opening_the_tag_view_lists_it(self) -> None:
         self.win.add_tag_to_entries_named([self.entry("beta.txt")], "work")
         pump(self.app)
         self.win.open_special_view("tag:work")
         pump(self.app)
-        self.assertEqual([e.name for e in self.win.file_area.model.entries()], ["beta.txt"])
+        self.assertEqual([e.name for e in self.win.file_area().model.entries()], ["beta.txt"])
 
     def test_starred_view(self) -> None:
         self.win.toggle_star_entries([self.entry("alpha.txt")])
         pump(self.app)
         self.win.open_special_view("starred")
         pump(self.app)
-        self.assertEqual([e.name for e in self.win.file_area.model.entries()], ["alpha.txt"])
+        self.assertEqual([e.name for e in self.win.file_area().model.entries()], ["alpha.txt"])
         self.assertIn("Starred", self.win._status_left.text())
 
     def test_empty_tag_view_explains_itself(self) -> None:
         self.win.open_special_view("tag:nothing")
         pump(self.app)
-        self.assertIs(self.win.file_area._stack.currentWidget(), self.win.file_area._empty_state)
-        self.assertIn("tagged", self.win.file_area._empty_state.title_label.text().lower())
+        self.assertIs(self.win.file_area()._stack.currentWidget(), self.win.file_area()._empty_state)
+        self.assertIn("tagged", self.win.file_area()._empty_state.title_label.text().lower())
 
     def test_sidebar_has_a_tags_section_with_a_starred_row(self) -> None:
         self.win.add_tag_to_entries_named([self.entry("alpha.txt")], "urgent")
@@ -86,7 +86,7 @@ class TagsUiCase(unittest.TestCase):
         entry = self.entry("alpha.txt")
         self.win.toggle_star_entries([entry])
         self.core.config.set("files.tags_enabled", False, save=False)
-        self.assertEqual(self.win.file_area.model.tags_for(entry), "")
+        self.assertEqual(self.win.file_area().model.tags_for(entry), "")
 
 
 if __name__ == "__main__":

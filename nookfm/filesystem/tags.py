@@ -115,6 +115,58 @@ def remove_tag(path: Path, config: Any, tag: str) -> list[str]:
     return set_tags(path, config, [t for t in get_tags(path, config) if t != value])
 
 
+def bulk_set_tags(paths: Iterable[Path], config: Any, tags: Iterable[str]) -> int:
+    """Clear or set the same tags on many files with one config write.
+
+    `set_tags` shells out to gio per file; for a whole selection that is what
+    made "Clear All Tags" crawl. Here the config map is written once and gio is
+    told only about files that had tags.
+    """
+    value = [clean_tag(t) for t in tags]
+    value = [t for i, t in enumerate(value) if t and t not in value[:i]]
+    gio = _gio()
+    data = _config_map(config)
+    changed = 0
+    for path in paths:
+        path = Path(path)
+        if gio:
+            _run([gio, "set", "-t", "stringv", str(path), META_KEY, ",".join(value)])
+        key = str(path)
+        if value:
+            data[key] = list(value)
+        else:
+            data.pop(key, None)
+        changed += 1
+    try:
+        config.set(CONFIG_KEY, data)
+    except Exception:  # noqa: BLE001
+        logger.debug("could not store bulk tags", exc_info=True)
+    return changed
+
+
+def follow_move(old: Path, new: Path, config: Any) -> list[str]:
+    """Keep a moved or renamed file's tags attached to its new path.
+
+    gio metadata travels with the file itself, but the config fallback is keyed
+    by path, so a move has to re-key it or the tags are lost.
+    """
+    old, new = Path(old), Path(new)
+    tags = get_tags(old, config)
+    data = _config_map(config)
+    if str(old) in data:
+        data.pop(str(old), None)
+    if tags:
+        data[str(new)] = tags
+        gio = _gio()
+        if gio:
+            _run([gio, "set", "-t", "stringv", str(new), META_KEY, ",".join(tags)])
+    try:
+        config.set(CONFIG_KEY, data)
+    except Exception:  # noqa: BLE001
+        logger.debug("could not follow tags from %s to %s", old, new, exc_info=True)
+    return tags
+
+
 def is_starred(path: Path, config: Any) -> bool:
     return STAR_TAG in get_tags(path, config)
 

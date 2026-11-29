@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 from typing import Optional
 
-from PySide6.QtCore import QByteArray, QEvent, QItemSelectionModel, QPoint, Qt, QTimer, Signal
+from PySide6.QtCore import QByteArray, QEvent, QFileSystemWatcher, QItemSelectionModel, QPoint, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
@@ -216,6 +216,17 @@ class MainWindow(QMainWindow):
         self.vertical_tabs = VerticalTabsRail(self._left_panel)
         self.vertical_tabs.hide()
         self.sidebar = NavigationSidebar(core, self._left_panel)
+        # Live folder view: watch the open folders so outside changes (and our own
+        # paste/move/rename) show up without pressing Refresh.
+        self._fs_watcher = QFileSystemWatcher(self)
+        self._fs_watcher.directoryChanged.connect(self._on_watched_dir_changed)
+        self._fs_refresh_timer = QTimer(self)
+        self._fs_refresh_timer.setSingleShot(True)
+        self._fs_refresh_timer.setInterval(250)
+        self._fs_refresh_timer.timeout.connect(self._refresh_after_fs_change)
+        self._fs_watched: set[str] = set()
+        QTimer.singleShot(0, self._sync_fs_watcher)
+
         left_lay.addWidget(self.vertical_tabs)
         left_lay.addWidget(self.sidebar, 1)
         self.splitter.addWidget(self._left_panel)
@@ -320,7 +331,7 @@ class MainWindow(QMainWindow):
 
         self.toolbar.set_plugin_actions(
             core.plugins.toolbar_actions(),
-            lambda: (self.current_dir(), self.file_area.selected_entries()),
+            lambda: (self.current_dir(), self.file_area().selected_entries()),
         )
 
         # Coalesced single-shot UI refresh (zero idle wakeups)
@@ -432,8 +443,8 @@ class MainWindow(QMainWindow):
         self.toolbar.toggle_hidden_requested.connect(self.set_show_hidden)
         self.toolbar.toggle_search_requested.connect(self.toggle_search)
         self.toolbar.zoxide_requested.connect(self.open_zoxide_jump)
-        self.toolbar.convert_requested.connect(lambda: self.open_converter([e.path for e in self.file_area.selected_entries()]))
-        self.toolbar.batch_requested.connect(lambda: self.open_batch_actions([e.path for e in self.file_area.selected_entries()]))
+        self.toolbar.convert_requested.connect(lambda: self.open_converter([e.path for e in self.file_area().selected_entries()]))
+        self.toolbar.batch_requested.connect(lambda: self.open_batch_actions([e.path for e in self.file_area().selected_entries()]))
         self.toolbar.hotkeys_requested.connect(self.show_shortcuts_overlay)
         self.toolbar.settings_requested.connect(self.open_settings)
         self.toolbar.palette_requested.connect(self.show_command_palette)
@@ -524,8 +535,8 @@ class MainWindow(QMainWindow):
             "search": self.toggle_search,
             "search_alt": self.toggle_search,
             "toggle_hidden": self.toggle_hidden,
-            "copy": lambda: self.copy_entries(self.file_area.selected_entries()),
-            "cut": lambda: self.cut_entries(self.file_area.selected_entries()),
+            "copy": lambda: self.copy_entries(self.file_area().selected_entries()),
+            "cut": lambda: self.cut_entries(self.file_area().selected_entries()),
             "paste": self.paste_into_current,
             "undo": self.undo_last,
             "select_all": self.select_all,
@@ -536,15 +547,15 @@ class MainWindow(QMainWindow):
             "up": self.go_up,
             "new_folder": lambda: self.create_new_folder(),
             "rename": self.rename_selection,
-            "trash": lambda: self.trash_entries(self.file_area.selected_entries()),
-            "permanent_delete": lambda: self.delete_entries(self.file_area.selected_entries()),
-            "properties": lambda: self.file_area.selected_entries() and self.show_properties(self.file_area.selected_entries()[0]),
-            "quick_preview": lambda: self.file_area.selected_entries() and self.quick_preview(self.file_area.selected_entries()[0]),
-            "quick_filter": lambda: self.file_area.toggle_filter_bar(),
+            "trash": lambda: self.trash_entries(self.file_area().selected_entries()),
+            "permanent_delete": lambda: self.delete_entries(self.file_area().selected_entries()),
+            "properties": lambda: self.file_area().selected_entries() and self.show_properties(self.file_area().selected_entries()[0]),
+            "quick_preview": self.preview_selection,
+            "quick_filter": lambda: self.file_area().toggle_filter_bar(),
             "zoxide_jump": self.open_zoxide_jump,
             "open_terminal": lambda: self.open_terminal(self.current_dir()),
-            "open_converter": lambda: self.open_converter([e.path for e in self.file_area.selected_entries()]),
-            "batch_actions": lambda: self.open_batch_actions([e.path for e in self.file_area.selected_entries()]),
+            "open_converter": lambda: self.open_converter([e.path for e in self.file_area().selected_entries()]),
+            "batch_actions": lambda: self.open_batch_actions([e.path for e in self.file_area().selected_entries()]),
             "toggle_split": self.toggle_split_view,
             "toggle_split_alt": self.toggle_split_view,
             "toggle_inspector": self._toggle_inspector,
@@ -693,7 +704,8 @@ class MainWindow(QMainWindow):
             self._launch_focus_applied = True
             # Thunar puts the cursor in the file list on launch; typing and the
             # arrow keys should work without clicking first.
-            QTimer.singleShot(0, self.file_area.focus_view)
+            QTimer.singleShot(0, self.file_area().focus_view)
+        self._sync_fs_watcher()
 
     def eventFilter(self, watched, event) -> bool:
         etype = event.type()
@@ -1265,6 +1277,10 @@ class MainWindow(QMainWindow):
             pass
 
     def navigate_to(self, path: Path) -> None:
+        self._navigate_to_impl(path)
+        self._sync_fs_watcher()
+
+    def _navigate_to_impl(self, path: Path) -> None:
         pane_id = self._active_pane_id if self._split_enabled else "primary"
         self._navigate_in_pane(pane_id, path)
 
@@ -1413,6 +1429,43 @@ class MainWindow(QMainWindow):
             self._load_pane("primary", tab)
         if self._split_enabled:
             self._load_pane("secondary", self._secondary_session)
+        self._sync_fs_watcher()
+
+    # ---- live folder updates ---------------------------------------
+    def _watched_dirs(self) -> set[str]:
+        dirs: set[str] = set()
+        try:
+            cur = self.current_dir()
+        except Exception:
+            cur = None
+        if cur is not None and Path(cur).is_dir():
+            dirs.add(str(cur))
+        if self._split_enabled:
+            try:
+                other = self._secondary_session.state.path
+            except Exception:
+                other = None
+            if other is not None and Path(other).is_dir():
+                dirs.add(str(other))
+        return dirs
+
+    def _sync_fs_watcher(self) -> None:
+        """Point the watcher at the folders that are on screen right now."""
+        wanted = self._watched_dirs()
+        stale = self._fs_watched - wanted
+        fresh = wanted - self._fs_watched
+        if stale:
+            self._fs_watcher.removePaths(sorted(stale))
+        if fresh:
+            self._fs_watcher.addPaths(sorted(fresh))
+        self._fs_watched = wanted
+
+    def _on_watched_dir_changed(self, path: str) -> None:
+        # Coalesce bursts (a paste fires one event per file).
+        self._fs_refresh_timer.start()
+
+    def _refresh_after_fs_change(self) -> None:
+        self.refresh()
 
     def go_back(self) -> None:
         pane_id = self._active_pane_id if self._split_enabled else "primary"
@@ -1507,7 +1560,7 @@ class MainWindow(QMainWindow):
         if not entries:
             return
         starred = [tags_mod.toggle_star(e.path, self._core.config) for e in entries]
-        self.file_area.refresh_tags()
+        self.file_area().refresh_tags()
         self.refresh_sidebar()
         self.toast.show_message("Starred" if any(starred) else "Unstarred", "success")
 
@@ -1524,26 +1577,25 @@ class MainWindow(QMainWindow):
         value = tags_mod.clean_tag(str(tag))
         for entry in entries:
             tags_mod.add_tag(entry.path, self._core.config, value)
-        self.file_area.refresh_tags()
+        self.file_area().refresh_tags()
         self.refresh_sidebar()
         self.toast.show_message(f"Tagged {len(entries)} item(s) '{value}'", "success")
 
     def add_tag_to_entries_named(self, entries: list, tag: str) -> None:
         for entry in entries:
             tags_mod.add_tag(entry.path, self._core.config, tag)
-        self.file_area.refresh_tags()
+        self.file_area().refresh_tags()
         self.refresh_sidebar()
 
     def remove_tag_from_entries(self, entries: list, tag: str) -> None:
         for entry in entries:
             tags_mod.remove_tag(entry.path, self._core.config, tag)
-        self.file_area.refresh_tags()
+        self.file_area().refresh_tags()
         self.refresh_sidebar()
 
     def clear_tags(self, entries: list) -> None:
-        for entry in entries:
-            tags_mod.set_tags(entry.path, self._core.config, [])
-        self.file_area.refresh_tags()
+        tags_mod.bulk_set_tags([e.path for e in entries], self._core.config, [])
+        self.file_area().refresh_tags()
         self.refresh_sidebar()
 
     def refresh_sidebar(self) -> None:
@@ -1586,7 +1638,7 @@ class MainWindow(QMainWindow):
         except Exception:  # noqa: BLE001 - toolbar may not be built yet
             pass
         if vis:
-            self.inspector.show_git_changes_for(self.file_area.selected_entries())
+            self.inspector.show_git_changes_for(self.file_area().selected_entries())
 
     def _on_pane_selection_changed(self, pane_id: str, entries: list[FileEntry]) -> None:
         if self._split_enabled and pane_id != self._active_pane_id:
@@ -1921,7 +1973,7 @@ class MainWindow(QMainWindow):
         cwd = Path(wd_raw).expanduser() if wd_raw else self.current_dir()
         if not cwd.is_dir():
             cwd = self.current_dir()
-        selected = [e.path for e in self.file_area.selected_entries()]
+        selected = [e.path for e in self.file_area().selected_entries()]
         pref_term = str(self._core.config.get("general.preferred_terminal", "auto"))
         ok = self._core.mime.run_custom_command(
             cmd,
@@ -2027,7 +2079,7 @@ class MainWindow(QMainWindow):
 
     def rename_selection(self) -> None:
         """F2: inline rename for one item, Thunar-style bulk rename for several."""
-        entries = self.file_area.selected_entries()
+        entries = self.file_area().selected_entries()
         if not entries:
             return
         if len(entries) == 1:
@@ -2042,7 +2094,9 @@ class MainWindow(QMainWindow):
         name, ok = QInputDialog.getText(self, "Rename", "New name:", text=entry.name)
         if ok and name.strip() and name.strip() != entry.name:
             try:
+                old_path = entry.path
                 new_path = self._core.operations.rename(entry.path, name.strip())
+                tags_mod.follow_move(old_path, new_path, self._core.config)
                 self._core.undo.push(RenameAction(entry.path, new_path))
                 self.refresh()
             except Exception as exc:
@@ -2123,7 +2177,7 @@ class MainWindow(QMainWindow):
         self.refresh()
 
     def open_batch_actions(self, initial_paths: Optional[list[Path]] = None, initial_tab: int = 0) -> None:
-        paths = initial_paths if initial_paths is not None else [e.path for e in self.file_area.selected_entries()]
+        paths = initial_paths if initial_paths is not None else [e.path for e in self.file_area().selected_entries()]
         from nookfm.ui.dialogs.batch_actions import BatchActionsDialog
 
         dlg = BatchActionsDialog(
@@ -2586,11 +2640,11 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(250, lambda: self._select_path(path))
 
     def _select_path(self, path: Path) -> None:
-        model = self.file_area.model
+        model = self.file_area().model
         for row in range(model.rowCount()):
             entry = model.entry_at(row)
             if entry is not None and entry.path == path:
-                view = self.file_area._active_item_view()
+                view = self.file_area()._active_item_view()
                 index = model.index(row, 0)
                 view.setCurrentIndex(index)
                 view.scrollTo(index)
@@ -2618,6 +2672,19 @@ class MainWindow(QMainWindow):
 
     def show_hashes(self, entry: FileEntry) -> None:
         self.show_properties(entry, tab=2)
+
+    def preview_selection(self) -> None:
+        """Space: preview the selected file, or the row under the cursor."""
+        area = self.file_area()
+        entries = area.selected_entries()
+        if not entries and hasattr(area, "current_entry"):
+            entry = area.current_entry()
+            if entry is not None:
+                entries = [entry]
+        if not entries:
+            self.toast.show_message("Select a file to preview", "info")
+            return
+        self.quick_preview(entries[0])
 
     def quick_preview(self, entry: FileEntry) -> None:
         from nookfm.ui.dialogs.misc import QuickPreviewDialog
@@ -2704,10 +2771,10 @@ class MainWindow(QMainWindow):
             self.toast.show_message(f"Failed to launch command: {cmd}", "error")
 
     def select_all(self) -> None:
-        self.file_area.select_all()
+        self.file_area().select_all()
 
     def invert_selection(self) -> None:
-        self.file_area.invert_selection()
+        self.file_area().invert_selection()
 
     def cleanup_before_quit(self) -> None:
         if self._cleaned_up:

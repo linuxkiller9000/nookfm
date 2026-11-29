@@ -544,7 +544,7 @@ class NavigationSidebar(QFrame):
                 w.deleteLater()
         self._sections.clear()
 
-        visible = set(self._core.config.get("sidebars.visible_sections", ["places", "library", "favorites", "bookmarks", "devices", "custom"]) or [])
+        visible = set(self._core.config.get("sidebars.visible_sections", ["places", "library", "favorites", "bookmarks", "tags", "devices", "custom"]) or [])
         collapsed = set(self._core.config.get("sidebars.collapsed_sections", []) or [])
 
         if "places" in visible:

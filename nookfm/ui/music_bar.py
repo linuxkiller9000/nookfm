@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 from nookfm.core.application import NookCoreApp
+from nookfm.ui.glyphs import glyph
 from nookfm.ui.icons import action_icon
 
 
@@ -426,7 +427,7 @@ class MusicBar(QFrame):
             self.play_btn.setIcon(icon)
             self.play_btn.setText("")
         else:
-            self.play_btn.setText("❚❚" if playing else "▶")
+            self.play_btn.setText(glyph("pause") if playing else glyph("play"))
         self.play_btn.setToolTip("Pause" if playing else "Play")
 
     def _on_media_status(self, status) -> None:

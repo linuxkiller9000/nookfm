@@ -282,7 +282,10 @@ class FileTableModel(QAbstractTableModel):
 
     def _commit_rename(self, entry: FileEntry, new_name: str) -> None:
         try:
+            old_path = entry.path
             new_path = self._core.operations.rename(entry.path, new_name)
+            from nookfm.filesystem import tags as tags_mod
+            tags_mod.follow_move(old_path, new_path, self._core.config)
         except Exception as exc:  # noqa: BLE001 - surfaced to the user as a toast
             self.rename_failed.emit(str(exc))
             return
@@ -405,7 +408,7 @@ class FileTableModel(QAbstractTableModel):
 
         if (
             self._gen_thumbs
-            and entry.category in ("image", "video", "pdf")
+            and entry.category in ("image", "video", "pdf", "audio")
             and key not in self._no_thumb_known
         ):
             cached = self._core.thumbnails.get_cached(entry.path, self._thumb_size)
