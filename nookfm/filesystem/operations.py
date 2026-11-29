@@ -233,21 +233,41 @@ class FileOperationsService:
             dest = path.with_name(f"{new_stem}{ext}")
             planned.append((path, dest))
 
-        # Validate no collisions
+        # Validate no collisions. A target that is itself being renamed away is fine (swaps, shifts).
+        sources = {src for src, _ in planned}
         seen: set[Path] = set()
         for src, dst in planned:
             if dst in seen:
                 raise FileExistsError(f"Batch rename produces duplicate target: {dst.name}")
             seen.add(dst)
-            if dst != src and (dst.exists() or dst.is_symlink()):
+            if dst != src and dst not in sources and (dst.exists() or dst.is_symlink()):
                 raise FileExistsError(f"Target already exists: {dst.name}")
 
-        results: list[tuple[Path, Path]] = []
-        for src, dst in planned:
-            if src != dst:
-                src.rename(dst)
-            results.append((src, dst))
-        return results
+        # Two phases through temporary names, so overlapping names never clobber each other.
+        moving = [(src, dst) for src, dst in planned if src != dst]
+        temps: list[tuple[Path, Path, Path]] = []
+        try:
+            for n, (src, dst) in enumerate(moving):
+                tmp = src.with_name(f".nookfm-rename-{os.getpid()}-{n}")
+                src.rename(tmp)
+                temps.append((src, tmp, dst))
+            done: list[tuple[Path, Path, Path]] = []
+            for src, tmp, dst in temps:
+                tmp.rename(dst)
+                done.append((src, tmp, dst))
+        except OSError:
+            # Put everything back as it was.
+            finished = {d for _s, _t, d in locals().get("done", [])}
+            for src, tmp, dst in reversed(temps):
+                try:
+                    if dst in finished:
+                        dst.rename(src)
+                    else:
+                        tmp.rename(src)
+                except OSError:
+                    pass
+            raise
+        return [(src, dst) for src, dst in planned]
 
     def duplicate(self, targets: list[Path], ctx: Optional[TaskContext] = None) -> list[Path]:
         created: list[Path] = []

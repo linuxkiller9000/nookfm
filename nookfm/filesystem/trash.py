@@ -46,6 +46,18 @@ class TrashService:
         self._info_dir.mkdir(parents=True, exist_ok=True)
 
     def _unique_trash_name(self, base_name: str) -> str:
+        # The .trashinfo file adds 10 bytes (and a counter up to 6): a very long name must be shortened
+        # or the info file cannot be created and the item could not be trashed at all.
+        limit = 255 - len(".trashinfo") - 6
+        if len(base_name.encode("utf-8", "surrogateescape")) > limit:
+            suffix = Path(base_name).suffix
+            if len(suffix.encode("utf-8", "surrogateescape")) > 20:
+                suffix = ""
+            stem = base_name[: len(base_name) - len(suffix)] if suffix else base_name
+            budget = limit - len(suffix.encode("utf-8", "surrogateescape"))
+            while stem and len(stem.encode("utf-8", "surrogateescape")) > budget:
+                stem = stem[:-1]
+            base_name = stem + suffix
         candidate = base_name
         counter = 1
         while (self._files_dir / candidate).exists() or (self._info_dir / f"{candidate}.trashinfo").exists():
