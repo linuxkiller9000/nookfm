@@ -44,7 +44,7 @@ class SettingsSweep(unittest.TestCase):
                 page = win._stack.widget(idx)
                 break
         self.assertIsNotNone(page)
-        box = page.findChildren(QCheckBox)[0]
+        box = next(b for b in page.findChildren(QCheckBox) if "hidden" in b.text().lower())
         before = bool(self.core.config.get("files.show_hidden", False))
         box.setChecked(not before)
         self.app.processEvents()

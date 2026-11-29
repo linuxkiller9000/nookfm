@@ -2861,6 +2861,15 @@ class MainWindow(QMainWindow):
     def invert_selection(self) -> None:
         self.file_area().invert_selection()
 
+    def find_duplicates(self, directory: Path) -> None:
+        if not bool(self._core.config.get("files.duplicate_finder", True)):
+            self.toast.show_message("The duplicate finder is switched off in Settings", "warning")
+            return
+        from nookfm.ui.dialogs.duplicates import DuplicatesDialog
+
+        dlg = DuplicatesDialog(Path(directory), self.trash_paths, self)
+        dlg.show()
+
     def select_by_pattern(self) -> None:
         from PySide6.QtWidgets import QInputDialog
 
