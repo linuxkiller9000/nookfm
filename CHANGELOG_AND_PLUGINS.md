@@ -122,6 +122,13 @@ Every major milestone, feature addition, refactor, removal, and stability fix ac
   - Added executable root `./build.sh` supporting one-command local AUR build & install via `paru -Bi packaging/arch` (`--pkg-only`, `--srcinfo`, `--check`/`--dry-run`, `--noconfirm`, `--all`) AND portable AppImage generation via `./build.sh --appimage` (`packaging/appimage/build_appimage.sh`, with `--download-tool` / `--appdir-only` and `--portable` sidecar config mode).
   - Organized Arch packaging cleanly under `packaging/arch/` (`PKGBUILD`, `.SRCINFO`), AppImage tooling under `packaging/appimage/`, and desktop assets under `packaging/xdg/` (`nookfm.desktop`, `nookfm.svg`).
 
+### v2.3.5 (unreleased) — uBlock Origin pieces in the ad blocker (GPLv3, see THIRD-PARTY-NOTICES.md)
+- uBlock Origin's own scriptlets (153 incl. helpers: set-constant, abort-on-property-read, json-prune, prevent-fetch/xhr, remove-node-text, cookies, ...) are generated from its source into `nookfm/web/ubo/scriptlets.json` and run by a page script per site (main world and isolated world). `##+js()` filters and `#@#+js()` exceptions from the lists are applied; `trusted-*` scriptlets only for the uBO-* lists.
+- `$redirect=` / `$redirect-rule=` use uBlock Origin's replacement resources (noop.js, 1x1.gif, google-analytics, gpt, ima ...), served by a small loopback-only server because Chromium refuses a redirect to data: URLs.
+- Site specific element hiding (`site##.x`, `site#@#.x`), `:style()`, and procedural filters `:has-text()`, `:upward()`, `:remove()`, `:matches-css()`, `:min-text-length()` (re-implemented, not copied). Entity domains (`site.*`) and `$important`, `$denyallow` are supported.
+- Update lists now also downloads uBlock filters, badware, privacy, quick-fixes and unbreak (about 7 MB in total, 130k rules; loads in about 1.5 s). Setting `browser.adblock_ubo` (default on) turns the uBlock pieces off.
+- Still not supported: HTML filtering (`##^`), `$removeparam`, `$csp`, `$header`, `:xpath()`, `:matches-attr()`, `:matches-path()`, `:others()`, `:watch-attr()`, dynamic filtering, the logger and element picker, and scriptlets inside iframes use the top page's rules only for the top frame.
+
 ### v2.3.5 (unreleased) — Page dark mode
 - Web pages follow the app theme: setting `browser.page_theme` = auto (default, follows the theme), dark, or light. Uses Chromium's forced dark rendering, so light pages are darkened; pages that already have a dark style keep it. Updates live when the theme or setting changes. Settings > Files > Page colours.
 - Web tab toolbar keeps a usable address field on narrow widths: the Browser button hides, then Back/Forward/Reload shorten.

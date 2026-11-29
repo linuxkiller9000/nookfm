@@ -219,6 +219,7 @@ QFrame#WebBrowserPanel QPushButton:pressed {{ background: {c.bg_selected}; }}
 
     _ADDR_MIN = 150
     _force_dark = False
+    page_factory = None  # set by the main window: builds the page that carries the ad blocker rules
 
     def set_page_dark(self, dark: bool) -> None:
         """Dark mode for web pages (Chromium's forced dark rendering). Pages that already have a dark style keep it."""
@@ -285,6 +286,11 @@ QFrame#WebBrowserPanel QPushButton:pressed {{ background: {c.bg_selected}; }}
             self.stack.currentWidget().setUrl(QUrl(url))
             return True
         view = QWebEngineView()
+        if self.page_factory is not None:
+            try:
+                view.setPage(self.page_factory(view))
+            except Exception:
+                pass
         self._style_view(view)
         view.urlChanged.connect(lambda u, v=view: self._url_changed(v, u))
         view.titleChanged.connect(lambda t, v=view: self._title_changed(v, t))

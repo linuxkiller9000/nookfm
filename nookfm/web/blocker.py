@@ -9,10 +9,10 @@ import urllib.request
 from pathlib import Path
 from typing import Optional
 
-from PySide6.QtCore import QObject, Signal
-from PySide6.QtWebEngineCore import QWebEngineProfile, QWebEngineScript, QWebEngineUrlRequestInfo, QWebEngineUrlRequestInterceptor
+from PySide6.QtCore import QObject, QUrl, Signal
+from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineScript, QWebEngineUrlRequestInfo, QWebEngineUrlRequestInterceptor
 
-from nookfm.web import adblock
+from nookfm.web import adblock, ubo
 
 _RT = QWebEngineUrlRequestInfo.ResourceType
 _TYPE_NAMES = {
@@ -41,7 +41,15 @@ class _Interceptor(QWebEngineUrlRequestInterceptor):
             if owner.is_allowed(adblock.host_of(first)):
                 return
             url = info.requestUrl().toString()
-            if owner.engine.should_block(url, first, _TYPE_NAMES.get(rtype, "other")):
+            action, res = owner.engine.decide(url, first, _TYPE_NAMES.get(rtype, "other"))
+            if action == "redirect":
+                target = ubo.resource_url(res) if owner.use_ubo else ""
+                if target:
+                    info.redirect(QUrl(target))
+                    owner.blocked += 1
+                    return
+                action = "block"
+            if action == "block":
                 info.block(True)
                 owner.blocked += 1
         except Exception:
@@ -56,6 +64,7 @@ class AdBlocker(QObject):
         self._dir = Path(data_dir) / "adblock"
         self._config = config
         self.enabled = bool(config.get("browser.adblock", True))
+        self.use_ubo = bool(config.get("browser.adblock_ubo", True)) and ubo.available()
         self._allow: set[str] = {str(h).lower() for h in (config.get("browser.adblock_allow", []) or [])}
         self.blocked = 0
         self.engine = adblock.build_engine()
@@ -90,13 +99,15 @@ class AdBlocker(QObject):
         return sorted(self._dir.glob("*.txt")) if self._dir.is_dir() else []
 
     def reload_lists(self) -> None:
-        texts = []
+        plain, trusted = [], []
         for f in self.list_files():
             try:
-                texts.append(f.read_text(encoding="utf-8", errors="replace"))
+                text = f.read_text(encoding="utf-8", errors="replace")
             except OSError:
                 continue
-        self.engine = adblock.build_engine(*texts)
+            # scriptlets named trusted-* may only come from the uBlock Origin lists, as in uBlock Origin itself
+            (trusted if f.stem.startswith("uBO-") else plain).append(text)
+        self.engine = adblock.build_engine(*plain, trusted_texts=tuple(trusted))
 
     def status_text(self) -> str:
         files = self.list_files()
@@ -138,32 +149,57 @@ class AdBlocker(QObject):
     def attach(self, profile: Optional[QWebEngineProfile] = None) -> None:
         self._profile = profile or QWebEngineProfile.defaultProfile()
         self._profile.setUrlRequestInterceptor(self._interceptor)
-        self._install_script()
 
-    def _install_script(self) -> None:
-        profile = self._profile
-        if profile is None:
+    def make_page(self, parent=None, profile: Optional[QWebEngineProfile] = None) -> QWebEnginePage:
+        """A web page that gets the site's hiding rules and scriptlets before each navigation."""
+        return _AdPage(self, profile or self._profile or QWebEngineProfile.defaultProfile(), parent)
+
+    def prepare(self, page: QWebEnginePage, url: str) -> None:
+        scripts = page.scripts()
+        for name in (SCRIPT_NAME, SCRIPT_NAME + "-js", SCRIPT_NAME + "-iso"):
+            for old in scripts.find(name):
+                scripts.remove(old)
+        host = adblock.host_of(url)
+        if not self.enabled or not host or self.is_allowed(host) or not url.startswith(("http://", "https://")):
             return
-        scripts = profile.scripts()
-        for old in scripts.find(SCRIPT_NAME):
-            scripts.remove(old)
-        css = self.engine.hiding_css() if self.enabled else ""
-        if not css:
-            return
-        allow = json.dumps(sorted(self._allow))
-        js = (
-            "(function(){try{var a=" + allow + ";var h=location.hostname;"
-            "for(var i=0;i<a.length;i++){if(h===a[i]||h.endsWith('.'+a[i]))return;}"
-            "var s=document.createElement('style');s.textContent=" + json.dumps(css) + ";"
-            "(document.head||document.documentElement).appendChild(s);}catch(e){}})();"
-        )
+        rules = self.engine.page_rules(url)
+        if self.use_ubo and rules["scriptlets"]:
+            code = ubo.scriptlet_js(rules["scriptlets"], "MAIN")
+            if code:
+                self._insert(scripts, SCRIPT_NAME + "-js", code, QWebEngineScript.ScriptWorldId.MainWorld)
+            code = ubo.scriptlet_js(rules["scriptlets"], "ISOLATED")
+            if code:
+                self._insert(scripts, SCRIPT_NAME + "-iso", code, QWebEngineScript.ScriptWorldId.ApplicationWorld)
+        code = ubo.cosmetic_js(rules["css"], rules["procedural"] if self.use_ubo else [])
+        if code:
+            self._insert(scripts, SCRIPT_NAME, code, QWebEngineScript.ScriptWorldId.ApplicationWorld)
+
+    @staticmethod
+    def _insert(scripts, name: str, code: str, world) -> None:
         script = QWebEngineScript()
-        script.setName(SCRIPT_NAME)
-        script.setSourceCode(js)
-        script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentReady)
-        script.setWorldId(QWebEngineScript.ScriptWorldId.ApplicationWorld)
-        script.setRunsOnSubFrames(True)
+        script.setName(name)
+        script.setSourceCode(code)
+        script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
+        script.setWorldId(world)
+        script.setRunsOnSubFrames(False)
         scripts.insert(script)
+
+    def _install_script(self) -> None:  # kept for callers; per-page scripts are built on navigation now
+        return
+
+
+class _AdPage(QWebEnginePage):
+    def __init__(self, blocker: AdBlocker, profile, parent=None) -> None:
+        super().__init__(profile, parent)
+        self._blocker = blocker
+
+    def acceptNavigationRequest(self, url, nav_type, is_main_frame) -> bool:  # noqa: N802
+        if is_main_frame:
+            try:
+                self._blocker.prepare(self, url.toString())
+            except Exception:
+                pass
+        return super().acceptNavigationRequest(url, nav_type, is_main_frame)
 
 
 def get_adblocker(core) -> AdBlocker:

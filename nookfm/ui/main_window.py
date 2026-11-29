@@ -3019,6 +3019,8 @@ class MainWindow(QMainWindow):
         blocker = get_adblocker(self._core)
         blocker.enabled = bool(self._core.config.get("browser.adblock", True))
         blocker.attach()
+        if self._web_panel is not None:
+            self._web_panel.page_factory = lambda parent: blocker.make_page(parent)
 
     def _sync_ads_button(self) -> None:
         panel = self._web_panel

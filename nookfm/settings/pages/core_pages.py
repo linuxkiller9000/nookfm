@@ -713,7 +713,20 @@ def build_files_page(core: NookCoreApp, parent: QWidget) -> QWidget:
             core._adblocker.set_enabled(bool(v))
 
     cb_ads.toggled.connect(_ads_toggled)
+    cb_ubo = QCheckBox("Use uBlock Origin scriptlets, redirects and site rules (GPLv3 parts)")
+    cb_ubo.setToolTip("Runs uBlock Origin's own scriptlets and replacement resources, and the uBlock filter lists' site rules. Takes effect for pages opened afterwards.")
+    cb_ubo.setChecked(bool(core.config.get("browser.adblock_ubo", True)))
+
+    def _ubo_toggled(v: bool) -> None:
+        core.config.set("browser.adblock_ubo", bool(v))
+        if hasattr(core, "_adblocker"):
+            from nookfm.web import ubo as _ubo
+
+            core._adblocker.use_ubo = bool(v) and _ubo.available()
+
+    cb_ubo.toggled.connect(_ubo_toggled)
     form.addRow("Ad blocker:", cb_ads)
+    form.addRow("", cb_ubo)
     from nookfm.web.blocker import get_adblocker
 
     ads_status = QLabel(get_adblocker(core).status_text())

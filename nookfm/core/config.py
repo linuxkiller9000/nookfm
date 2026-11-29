@@ -152,6 +152,7 @@ def default_config() -> dict[str, Any]:
             "builtin": False,
             "page_theme": "auto",  # web pages: auto follows the app theme, or dark / light
             "adblock": True,  # built-in ad and tracker blocker for the web tab (filter lists, per-site switch)
+            "adblock_ubo": True,  # uBlock Origin scriptlets, redirect resources and procedural filters (GPLv3 parts)
             "adblock_allow": [],  # sites where blocking is switched off
             "downloader": True,  # media downloader button in the web tab (needs yt-dlp and ffmpeg)
             "download_folder": "",  # empty: ~/Downloads

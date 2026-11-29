@@ -43,13 +43,48 @@ class EngineTests(unittest.TestCase):
         self.assertTrue(e.should_block("https://ad5.tracker5.com/x.js", "https://a.com/", "script"))
 
 
+class UboPieces(unittest.TestCase):
+    def test_scriptlet_filters_and_redirect_parsing(self):
+        e = adblock.build_engine(
+            "example.com,~sub.example.com##+js(set-constant, a.b, false)\n"
+            "example.org#@#+js(set-constant, a.b, false)\n"
+            "example.org##+js(set-constant, a.b, false)\n"
+            "||ads.test^$script,redirect=noop.js\n"
+            "a.com##.box:style(color: red !important)\n"
+            "##+js(abort-on-property-read, x)\n"
+            "b.com##p:upward(2)\n"
+            "c.com##^script:has-text(x)\n",
+            trusted_texts=("d.com##+js(trusted-set-cookie, a, b)\n",),
+        )
+        self.assertEqual(len(e.page_rules("https://www.example.com/")["scriptlets"]), 1)
+        self.assertEqual(e.page_rules("https://sub.example.com/")["scriptlets"], [])  # ~sub.example.com is excluded
+        self.assertEqual(e.page_rules("https://example.org/")["scriptlets"], [])  # exception wins
+        self.assertEqual(e.decide("https://ads.test/x.js", "https://s.com/", "script"), ("redirect", "noop.js"))
+        self.assertTrue(any("color: red" in c for c in e.page_rules("https://a.com/")["css"]))
+        self.assertEqual(len(e.page_rules("https://b.com/")["procedural"]), 1)
+        self.assertEqual(e.page_rules("https://c.com/")["scriptlets"], [])
+        self.assertEqual(len(e.page_rules("https://d.com/")["scriptlets"]), 1)
+        e2 = adblock.build_engine("d.com##+js(trusted-set-cookie, a, b)\n")
+        self.assertEqual(e2.page_rules("https://d.com/")["scriptlets"], [])  # trusted-* needs a uBlock list
+
+    def test_scriptlet_bundle_and_resources(self):
+        from nookfm.web import ubo
+
+        self.assertTrue(ubo.available())
+        self.assertGreater(len(ubo.scriptlet_names()), 100)
+        js = ubo.scriptlet_js([["set-constant", "x", "true"], ["nosuch-scriptlet"]])
+        self.assertIn("setConstant", js)
+        self.assertTrue(ubo.resource_data_url("googletagservices.com/gpt.js").startswith("data:application/javascript"))
+        self.assertTrue(ubo.resource_data_url("1x1.gif").startswith("data:image/gif"))
+
+
 class _H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
     def do_GET(self):
         if self.path == "/page":
-            body = b"<html><body><img id=a src='http://localhost:%d/ad.gif'><img id=b src='/ok.gif'><div class='ad-banner'>x</div></body></html>" % self.server.server_port
+            body = b"<html><body><img id=a src='http://localhost:%d/ad.gif'><img id=c src='http://localhost:%d/r.gif'><img id=b src='/ok.gif'><div class='ad-banner'>x</div><div id=sp>Sponsored thing</div></body></html>" % (self.server.server_port, self.server.server_port)
             ctype = "text/html"
         else:
             body = b"GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff!\xf9\x04\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;"
@@ -75,10 +110,12 @@ class InterceptorSmoke(unittest.TestCase):
         base = Path(tempfile.mkdtemp())
         core = NookCoreApp(base_dir_override=base)
         blocker = get_adblocker(core)
-        blocker.engine = adblock.build_engine("||localhost^$third-party\n##.ad-banner\n")
+        blocker.engine = adblock.build_engine(
+            "||localhost^$third-party\n/r.gif$redirect=1x1.gif,third-party\n##.ad-banner\n127.0.0.1##+js(set-constant, nookFlag, true)\n127.0.0.1##div:has-text(Sponsored)\n"
+        )
         profile = QWebEngineProfile("adtest")
         blocker.attach(profile)
-        page = QWebEnginePage(profile)
+        page = blocker.make_page(profile=profile)
         done = []
         page.loadFinished.connect(lambda ok: done.append(ok))
         page.load(QUrl(f"http://127.0.0.1:{port}/page"))
@@ -87,8 +124,12 @@ class InterceptorSmoke(unittest.TestCase):
             app.processEvents()
             time.sleep(0.01)
         self.assertTrue(done and done[0])
+        t0 = time.time() + 0.6  # procedural rules run shortly after the page is ready
+        while time.time() < t0:
+            app.processEvents()
+            time.sleep(0.01)
         res = []
-        js = "JSON.stringify([document.getElementById('a').complete && document.getElementById('a').naturalWidth, document.getElementById('b').naturalWidth, getComputedStyle(document.querySelector('.ad-banner')).display])"
+        js = "JSON.stringify([document.getElementById('a').complete && document.getElementById('a').naturalWidth, document.getElementById('b').naturalWidth, getComputedStyle(document.querySelector('.ad-banner')).display, window.nookFlag === true, getComputedStyle(document.getElementById('sp')).display, document.getElementById('c').naturalWidth])"
         end = time.time() + 5
         while not (res and res[0]) and time.time() < end:
             res.clear()
@@ -104,6 +145,9 @@ class InterceptorSmoke(unittest.TestCase):
         self.assertEqual(res[0][0], 0)  # blocked image has no size
         self.assertEqual(res[0][1], 1)  # first-party image loads
         self.assertEqual(res[0][2], "none")  # cosmetic rule applied
+        self.assertEqual(res[0][3], True)  # uBlock scriptlet set-constant ran in the page
+        self.assertEqual(res[0][4], "none")  # procedural :has-text rule hid the element
+        self.assertEqual(res[0][5], 1)  # $redirect served the 1x1 gif instead of blocking
         self.assertGreaterEqual(blocker.blocked, 1)
         page.deleteLater()
 
