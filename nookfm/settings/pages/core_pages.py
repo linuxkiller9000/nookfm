@@ -696,6 +696,37 @@ def build_files_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     cb_browser.setChecked(bool(core.config.get("browser.builtin", False)))
     cb_browser.toggled.connect(lambda v: core.config.set("browser.builtin", bool(v)))
     form.addRow("Web tab:", cb_browser)
+    cb_ads = QCheckBox("Block ads and trackers in the web tab")
+    cb_ads.setToolTip("A built-in blocker that uses EasyList-style filter lists. It is not the uBlock Origin extension.")
+    cb_ads.setChecked(bool(core.config.get("browser.adblock", True)))
+
+    def _ads_toggled(v: bool) -> None:
+        core.config.set("browser.adblock", bool(v))
+        if hasattr(core, "_adblocker"):
+            core._adblocker.set_enabled(bool(v))
+
+    cb_ads.toggled.connect(_ads_toggled)
+    form.addRow("Ad blocker:", cb_ads)
+    from nookfm.web.blocker import get_adblocker
+
+    ads_status = QLabel(get_adblocker(core).status_text())
+    ads_status.setWordWrap(True)
+    ads_status.setObjectName("MutedLabel")
+    btn_ads_update = QPushButton("Update lists")
+    btn_ads_update.setToolTip("Download EasyList and EasyPrivacy (free) and use them")
+
+    def _ads_update() -> None:
+        btn_ads_update.setEnabled(False)
+        ads_status.setText("Downloading lists...")
+        blocker = get_adblocker(core)
+        blocker.updated.connect(lambda text: (ads_status.setText(text), btn_ads_update.setEnabled(True)))
+        blocker.update_lists()
+
+    btn_ads_update.clicked.connect(_ads_update)
+    ads_row = QHBoxLayout()
+    ads_row.addWidget(btn_ads_update)
+    ads_row.addWidget(ads_status, 1)
+    form.addRow("", ads_row)
     cb_dl = QCheckBox("Media downloader in the web tab (audio and video)")
     cb_dl.setToolTip("Adds a Download button to the web tab. Needs yt-dlp and ffmpeg installed; spotdl is optional for Spotify.")
     cb_dl.setChecked(bool(core.config.get("browser.downloader", True)))

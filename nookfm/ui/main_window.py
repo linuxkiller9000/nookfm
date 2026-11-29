@@ -2997,6 +2997,9 @@ class MainWindow(QMainWindow):
                 self._web_panel.files_requested.connect(self.show_files_view)
                 self._web_panel.tabs_changed.connect(self._sync_web_rail)
                 self._web_panel.download_requested.connect(self.open_media_downloader)
+                self._web_panel.ads_toggle_requested.connect(self._toggle_ads_for_site)
+                self._web_panel.tabs_changed.connect(self._sync_ads_button)
+                self._attach_adblocker()
                 self._web_panel.btn_download.setVisible(bool(self._core.config.get("browser.downloader", True)))
                 self._apply_web_look()
                 self._center_layout.insertWidget(1, self._web_panel, 1)
@@ -3009,6 +3012,44 @@ class MainWindow(QMainWindow):
             self.toast.show_message("The built-in browser could not start. Opening in your default browser.", "warning")
         if not web_tab.open_external(url):
             self.toast.show_message("Could not open the address in your default browser (xdg-open failed)", "error")
+
+    def _attach_adblocker(self) -> None:
+        from nookfm.web.blocker import get_adblocker
+
+        blocker = get_adblocker(self._core)
+        blocker.enabled = bool(self._core.config.get("browser.adblock", True))
+        blocker.attach()
+
+    def _sync_ads_button(self) -> None:
+        panel = self._web_panel
+        if panel is None:
+            return
+        on = bool(self._core.config.get("browser.adblock", True))
+        panel.btn_ads.setVisible(on)
+        if not on:
+            return
+        from nookfm.web import adblock
+        from nookfm.web.blocker import get_adblocker
+
+        blocker = get_adblocker(self._core)
+        host = adblock.host_of(panel.url_edit.text())
+        site_off = blocker.is_allowed(host)
+        blocker.enabled = True
+        panel.btn_ads.setText("Ads off" if site_off else f"Ads {blocker.blocked}")
+        panel.btn_ads.setToolTip(f"Ad blocker is {'off' if site_off else 'on'} for {host or 'this site'}. Click to switch.")
+
+    def _toggle_ads_for_site(self, url: str) -> None:
+        from nookfm.web import adblock
+        from nookfm.web.blocker import get_adblocker
+
+        host = adblock.host_of(url if "://" in url else "https://" + url)
+        if not host:
+            return
+        now_on = get_adblocker(self._core).toggle_site(host)
+        self.toast.show_message(f"Ad blocker {'on' if now_on else 'off'} for {host}. Reloading the page.", "info")
+        if self._web_panel is not None:
+            self._web_panel._cur_call("reload")
+        self._sync_ads_button()
 
     def open_media_downloader(self, url: str = "") -> None:
         """Download audio or video from a link (web tab button)."""
@@ -3032,6 +3073,7 @@ class MainWindow(QMainWindow):
         if panel is None:
             return
         panel.btn_download.setVisible(bool(self._core.config.get("browser.downloader", True)))
+        self._sync_ads_button()
         try:
             panel.apply_theme(self._core.themes.current_tokens())
         except Exception:

@@ -105,6 +105,7 @@ class WebBrowserPanel(QFrame):
     files_requested = Signal()
     tabs_changed = Signal()
     download_requested = Signal(str)
+    ads_toggle_requested = Signal(str)
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -131,18 +132,23 @@ class WebBrowserPanel(QFrame):
         self.url_edit.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.btn_external = QPushButton("Browser")
         self.btn_files = QPushButton("Files")
+        self.btn_ads = QPushButton("Ads")
+        self.btn_ads.setToolTip("Ad blocker: click to switch it off or on for this site")
+        self.btn_ads.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+        self.btn_ads.clicked.connect(lambda: self.ads_toggle_requested.emit(self.url_edit.text().strip()))
         self.btn_download = QPushButton("Download")
         self.btn_download.setToolTip("Download the audio or video of this page")
         self.btn_download.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
         self.btn_download.clicked.connect(lambda: self.download_requested.emit(self.url_edit.text().strip()))
         self.btn_external.setToolTip("Open this page in your default browser")
         self.btn_files.setToolTip("Back to the files. The web tabs stay open (Ctrl+Shift+B brings them back)")
-        for b in (self.btn_back, self.btn_fwd, self.btn_reload, self.btn_external, self.btn_files):
-            b.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+        for b in (self.btn_back, self.btn_fwd, self.btn_reload, self.btn_external, self.btn_files, self.btn_ads, self.btn_download):
+            b.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)  # keep the full label; the address field gives way
         for b in (self.btn_back, self.btn_fwd, self.btn_reload):
             row.addWidget(b)
         self.url_edit.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         row.addWidget(self.url_edit, 1)
+        row.addWidget(self.btn_ads)
         row.addWidget(self.btn_download)
         row.addWidget(self.btn_external)
         row.addWidget(self.btn_files)
@@ -210,6 +216,12 @@ QFrame#WebBrowserPanel QPushButton:pressed {{ background: {c.bg_selected}; }}
         if qss != getattr(self, "_last_qss", None):
             self._last_qss = qss
             self.setStyleSheet(qss)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        narrow = self.width() < 640  # keep every label whole: drop the least used button instead of cutting text
+        if self.btn_external.isVisibleTo(self) == narrow:
+            self.btn_external.setVisible(not narrow)
 
     def _cur_call(self, name: str) -> None:
         v = self.stack.currentWidget()

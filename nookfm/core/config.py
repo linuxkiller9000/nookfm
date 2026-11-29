@@ -150,6 +150,8 @@ def default_config() -> dict[str, Any]:
         "browser": {
             # Built-in web tab. Off by default: it needs the optional qt6-webengine package (see ui/web_tab.py COST_NOTE).
             "builtin": False,
+            "adblock": True,  # built-in ad and tracker blocker for the web tab (filter lists, per-site switch)
+            "adblock_allow": [],  # sites where blocking is switched off
             "downloader": True,  # media downloader button in the web tab (needs yt-dlp and ffmpeg)
             "download_folder": "",  # empty: ~/Downloads
             "download_mode": "audio",
