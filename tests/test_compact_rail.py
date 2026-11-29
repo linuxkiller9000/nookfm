@@ -15,7 +15,7 @@ from PySide6.QtWidgets import QApplication, QPushButton
 from nookfm.core.application import NookCoreApp
 from nookfm.design import presets as P
 from nookfm.ui.main_window import MainWindow
-from nookfm.ui.navigation_sidebar import RAIL_WIDTH
+from nookfm.ui.navigation_sidebar import RAIL_WIDTH, rail_width
 
 
 def _spin(app, secs=0.4):
@@ -45,7 +45,7 @@ class CompactRailTests(unittest.TestCase):
     def test_defaults_off(self):
         self.assertFalse(self.core.config.get("sidebars.icons_only"))
         self.assertEqual(self.core.config.get("appearance.address_bar_position"), "top")
-        self.assertGreater(self.win.sidebar.width(), RAIL_WIDTH + 50)
+        self.assertGreater(self.win.sidebar.width(), 100)
 
     def test_icons_only_toggle_and_tooltips(self):
         self.core.config.set("sidebars.icons_only", True)
@@ -59,9 +59,23 @@ class CompactRailTests(unittest.TestCase):
         self.assertTrue(headers and all(not h.isVisible() for h in headers))
         self.core.config.set("sidebars.icons_only", False)
         _spin(self.app)
-        self.assertGreater(sb.width(), RAIL_WIDTH + 50)
+        self.assertGreater(sb.width(), 100)
         home = [b for b in sb.findChildren(QPushButton) if b.text() == "Home"]
         self.assertTrue(home)
+
+    def test_rail_width_and_icon_size_settings(self):
+        self.assertEqual(RAIL_WIDTH, 40)
+        self.core.config.set("sidebars.icons_only", True)
+        _spin(self.app)
+        self.assertEqual(self.win.sidebar.width(), 40)
+        self.core.config.set("sidebars.rail_width", 52)
+        self.core.config.set("sidebars.rail_icon_size", 22)
+        _spin(self.app)
+        self.assertEqual(self.win.sidebar.width(), 52)
+        btn = [b for b in self.win.sidebar.findChildren(QPushButton) if b.property("rail_text") == "Home"][0]
+        self.assertEqual(btn.iconSize().width(), 22)
+        self.core.config.set("sidebars.rail_width", 5)
+        self.assertEqual(rail_width(self.core.config), 32)
 
     def test_current_place_marked_in_rail(self):
         self.core.config.set("sidebars.icons_only", True)
@@ -89,7 +103,7 @@ class CompactRailTests(unittest.TestCase):
         P.apply_preset(self.core.config, "atlas")
         _spin(self.app)
         self.assertFalse(self.core.config.get("sidebars.icons_only"))
-        self.assertGreater(self.win.sidebar.width(), RAIL_WIDTH + 50)
+        self.assertGreater(self.win.sidebar.width(), 100)
         self.assertLess(self.win.toolbar.y(), self.win.splitter.y())
 
 

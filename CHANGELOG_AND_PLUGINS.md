@@ -122,6 +122,11 @@ Every major milestone, feature addition, refactor, removal, and stability fix ac
   - Added executable root `./build.sh` supporting one-command local AUR build & install via `paru -Bi packaging/arch` (`--pkg-only`, `--srcinfo`, `--check`/`--dry-run`, `--noconfirm`, `--all`) AND portable AppImage generation via `./build.sh --appimage` (`packaging/appimage/build_appimage.sh`, with `--download-tool` / `--appdir-only` and `--portable` sidecar config mode).
   - Organized Arch packaging cleanly under `packaging/arch/` (`PKGBUILD`, `.SRCINFO`), AppImage tooling under `packaging/appimage/`, and desktop assets under `packaging/xdg/` (`nookfm.desktop`, `nookfm.svg`).
 
+### v2.2.3 — Compact Rail Polish
+- Compact Rail: drive and network entries now get a drive or network icon instead of a letter; the preset was re-checked at real size (56 px icons-only rail, address bar at the bottom, files visible).
+- Rail is now 40 px with 18 px icons and tight spacing by default; `sidebars.rail_width` (32-72) and `sidebars.rail_icon_size` (14-28) are settings.
+- The video preview no longer says "1 frames" (it reads "1 frame") and hides the one-thumbnail strip; the Inspector details card has more padding and a fixed key column, so audio and video metadata are no longer cramped.
+
 ### v2.2.2 — Design Presets and Restyled Settings
 - **Design presets** (`nookfm/design/presets.py`): Settings > Appearance > Design picks a whole look in one step: Atlas Dark (default), Jux, Source List (Finder-style), Compact GTK (Thunar-style), Panels (Dolphin-style), Navigation Pane (Explorer-style) and Mix (Jux plus source list). A preset only writes ordinary settings (theme, accent, density, icon sizes, default view, window layout, toolbar elements, sidebar, per-part looks), so everything stays editable and Restore Previous returns your own values. Original looks from public docs, no trademarks or assets; research notes are in `docs/DESIGN-NOTES.md`.
 - **Settings window follows the preset**: left list or top tab strip, navigation width, row padding and selection style, with search unchanged. Switch: `design.presets`.

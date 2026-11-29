@@ -221,6 +221,8 @@ def default_config() -> dict[str, Any]:
             "section_titles": {},
             "show_icons": True,
             "density": "comfortable",
+            "rail_width": 40,  # px, 32-72, used by the icons-only rail
+            "rail_icon_size": 18,  # px, 14-28
             "icons_only": False,  # Compact Rail: narrow icons-only left sidebar, names in tooltips
             "highlight_current": True,  # mark the sidebar place that matches the folder you are in
             "left_side": "left",

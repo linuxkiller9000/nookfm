@@ -197,10 +197,10 @@ def _compact_rail() -> DesignPreset:
     atlas = PRESETS[0]
     values = dict(atlas.values)
     values.update({"appearance.address_bar_position": "bottom", "sidebars.icons_only": True,
-                   "sidebars.left_width": 56, "appearance.density": "compact", "sidebars.density": "compact"})
+                   "sidebars.left_width": 40, "appearance.density": "compact", "sidebars.density": "compact"})
     return DesignPreset(
         "compact_rail", "Compact Rail", "Icons on the left, address bar at the bottom",
-        "Atlas look with a 56 px icons-only sidebar (names in tooltips, thin dividers, the current place lit) "
+        "Atlas look with a 40 px icons-only sidebar (names in tooltips, thin dividers, the current place lit) "
         "and the address bar at the bottom. Both are plain options and work in any design.",
         values, SettingsVariant("atlas"),
     )

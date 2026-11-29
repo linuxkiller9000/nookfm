@@ -983,9 +983,9 @@ class MainWindow(QMainWindow):
             root.insertWidget(1, self.toolbar)
         rail = bool(cfg.get("sidebars.icons_only", False))
         if rail:
-            from nookfm.ui.navigation_sidebar import RAIL_WIDTH
+            from nookfm.ui.navigation_sidebar import rail_width
 
-            self._left_panel.setFixedWidth(RAIL_WIDTH)
+            self._left_panel.setFixedWidth(rail_width(cfg))
         else:
             self._left_panel.setMinimumWidth(0)
             self._left_panel.setMaximumWidth(16777215)
@@ -1046,7 +1046,7 @@ class MainWindow(QMainWindow):
             self.set_split_orientation(str(self._core.config.get("appearance.split_orientation", "horizontal")))
         elif key == "sidebars.density":
             self.sidebar.apply_look(self._core.config)
-        elif key in ("sidebars.icons_only", "appearance.address_bar_position"):
+        elif key in ("sidebars.icons_only", "sidebars.rail_width", "sidebars.rail_icon_size", "appearance.address_bar_position"):
             self._apply_layout_and_chrome()
         elif key.startswith("sidebars."):
             return

@@ -505,7 +505,7 @@ class SideViewMediaPlayer(QFrame):
                 w.hide()
                 w.setParent(None)
                 w.deleteLater()
-        if not frames or self._video_is_live():
+        if len(frames) < 2 or self._video_is_live():
             self._strip_host.hide()
             return
         for ts, thumb_p in frames:
@@ -675,7 +675,7 @@ class SideViewMediaPlayer(QFrame):
             caps = detect_ffmpeg_hwaccel()
             if not self._label_locked:
                 self._backend_lbl.setText(
-                    f"ffmpeg ({caps.preferred_hwaccel}) · {len(self._storyboard)} frames ({elapsed_ms:.0f}ms)"
+                    f"ffmpeg ({caps.preferred_hwaccel}) · {len(self._storyboard)} frame{'' if len(self._storyboard) == 1 else 's'} ({elapsed_ms:.0f}ms)"
                 )
 
     def _on_frame_ready(self, token: int, pos_sec: float, thumb_path: object) -> None:

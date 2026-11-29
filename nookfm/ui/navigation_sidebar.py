@@ -159,7 +159,22 @@ class _SidebarDropButton(QPushButton):
             event.acceptProposedAction()
 
 
-RAIL_WIDTH = 56
+RAIL_WIDTH = 40  # default; settings: sidebars.rail_width, sidebars.rail_icon_size
+RAIL_ICON = 18
+
+
+def rail_width(config) -> int:
+    try:
+        return max(32, min(72, int(config.get("sidebars.rail_width", RAIL_WIDTH))))
+    except Exception:
+        return RAIL_WIDTH
+
+
+def rail_icon_size(config) -> int:
+    try:
+        return max(14, min(28, int(config.get("sidebars.rail_icon_size", RAIL_ICON))))
+    except Exception:
+        return RAIL_ICON
 RAIL_ROLE = Qt.ItemDataRole.UserRole + 77
 
 
@@ -451,11 +466,11 @@ class NavigationSidebar(QFrame):
     def _on_config_event(self, _ev, payload) -> None:
         if isinstance(payload, dict):
             key = str(payload.get("key", ""))
-            if key in ("sidebars.visible_sections", "sidebars.icons_only"):
+            if key in ("sidebars.visible_sections", "sidebars.icons_only", "sidebars.rail_width", "sidebars.rail_icon_size"):
                 safe_emit(self, self._config_sig, key)
 
     def _handle_config_key(self, key: str) -> None:
-        if key in ("sidebars.visible_sections", "sidebars.icons_only") and not self._rebuild_queued and is_qt_valid(self):
+        if key in ("sidebars.visible_sections", "sidebars.icons_only", "sidebars.rail_width", "sidebars.rail_icon_size") and not self._rebuild_queued and is_qt_valid(self):
             self._rebuild_queued = True
             QTimer.singleShot(0, self._deferred_rebuild)
 
@@ -529,6 +544,7 @@ class NavigationSidebar(QFrame):
         else:
             self.setMaximumWidth(16777215)
             self._layout.setContentsMargins(6, 6, 6, 8)
+            self._layout.setSpacing(6)
 
     def icons_only(self) -> bool:
         return bool(self._core.config.get("sidebars.icons_only", False))
@@ -537,14 +553,18 @@ class NavigationSidebar(QFrame):
         """Compact Rail: a narrow strip of icons. Names move to tooltips; sections get thin dividers."""
         if not self.icons_only():
             return
-        self.setMinimumWidth(RAIL_WIDTH)
-        self.setMaximumWidth(RAIL_WIDTH)
-        self._layout.setContentsMargins(4, 6, 4, 8)
+        rw = rail_width(self._core.config)
+        ic = rail_icon_size(self._core.config)
+        self.setMinimumWidth(rw)
+        self.setMaximumWidth(rw)
+        self._layout.setContentsMargins(3, 4, 3, 6)
+        self._layout.setSpacing(2)
         first = True
         for section in self._sections.values():
             section.header_btn.hide()
             section.divider.setVisible(not first)
-            section.body_layout.setContentsMargins(0, 2, 0, 2)
+            section.body_layout.setContentsMargins(0, 1, 0, 1)
+            section.body_layout.setSpacing(1)
             first = False
         for button in self.findChildren(QPushButton):
             if not is_qt_valid(button) or button.property("section_id") is not None:
@@ -559,10 +579,10 @@ class NavigationSidebar(QFrame):
                 button.setText(name[:1].upper())
             else:
                 button.setText("")
-            button.setFixedWidth(RAIL_WIDTH - 12)
-            button.setMinimumHeight(34)
-            button.setIconSize(QSize(20, 20))
-            button.setStyleSheet("text-align: center; padding: 6px 0px;")
+            button.setFixedWidth(rw - 6)
+            button.setMinimumHeight(ic + 12)
+            button.setIconSize(QSize(ic, ic))
+            button.setStyleSheet("text-align: center; padding: 4px 0px;")
         for lst in self.findChildren(BookmarkDropList):
             for i in range(lst.count()):
                 item = lst.item(i)
@@ -572,7 +592,7 @@ class NavigationSidebar(QFrame):
                 item.setToolTip(name)
                 item.setText("" if not item.icon().isNull() else name[:1].upper())
                 item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-            lst.setIconSize(QSize(20, 20))
+            lst.setIconSize(QSize(ic, ic))
         for label in self.findChildren(QLabel):
             if is_qt_valid(label) and label.objectName() == "MutedLabel":
                 label.hide()
@@ -931,6 +951,10 @@ class NavigationSidebar(QFrame):
                 f"{dev.device} · {dev.fs_type}{free_info}\nMounted: {'Yes' if dev.is_mounted else 'No'}",
                 lambda _=False, d=dev: self._activate_device(d),
                 drop_dir=dev.mount_point if dev.is_mounted else None,
+                icon_names=("network-workgroup", "folder-remote") if dev.is_network else (
+                    ("drive-removable-media-usb", "drive-removable-media", "drive-harddisk") if dev.is_removable
+                    else ("drive-harddisk", "drive-harddisk-system", "computer", "folder")
+                ),
             )
             row.addWidget(btn, 1)
             if dev.is_removable and dev.is_mounted:
