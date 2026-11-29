@@ -122,6 +122,14 @@ Every major milestone, feature addition, refactor, removal, and stability fix ac
   - Added executable root `./build.sh` supporting one-command local AUR build & install via `paru -Bi packaging/arch` (`--pkg-only`, `--srcinfo`, `--check`/`--dry-run`, `--noconfirm`, `--all`) AND portable AppImage generation via `./build.sh --appimage` (`packaging/appimage/build_appimage.sh`, with `--download-tool` / `--appdir-only` and `--portable` sidecar config mode).
   - Organized Arch packaging cleanly under `packaging/arch/` (`PKGBUILD`, `.SRCINFO`), AppImage tooling under `packaging/appimage/`, and desktop assets under `packaging/xdg/` (`nookfm.desktop`, `nookfm.svg`).
 
+### v2.2.1 — Start Page, Disk Usage, Safer Replace & Robustness Pass
+- **Start Page** (`design.home_page`): optional productivity-first home with recent, pinned and quick actions; off by default-safe toggle in Settings.
+- **Disk Usage view** (`files.disk_usage`): per-folder size breakdown.
+- **Thick seek bar** (`design.thick_seek`) and **hover chrome** (`design.hover_chrome`) Atlas options; text and video quick actions.
+- **Replace to Trash** (`files.replace_to_trash`, default on): Replace sends the old file to Trash first, and the whole operation undoes as one step. Replace guard, cancelled-copy cleanup, and undo pairing fixes.
+- **Live refresh** (`files.live_refresh`) with vanished-folder handling; tags follow folder moves; batch rename overlap and long-name fixes; invalid-UTF-8 names and non-blocking gio lookups; search edge cases; config sections of the wrong type no longer crash startup.
+- **Fixed**: F2 inline rename lost focus (real bug in `file_area()` use), with the two focus tests repaired.
+
 ### v2.2.0 — Atlas Interface Redesign, Layout Editor, Faster Startup & Background Mode
 - **Atlas interface looks (`nookfm/design/parts.py`)**: a per-part look registry now styles the toolbar, sidebar, file list and grid, right inspector, status bar, dialogs, media player, music bar, terminal panel, and the settings window. Every part can be switched independently in Settings > Appearance, and choosing Classic everywhere restores the old interface exactly. The toolbar gains a Command Palette (Ctrl+K) button, and dialogs pick up the app's look through a dedicated one-check filter instead of app-wide event filtering.
 - **Layout editor (`nookfm/ui/layout_editor.py`)**:
