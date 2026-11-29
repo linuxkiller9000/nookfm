@@ -122,28 +122,32 @@ Every major milestone, feature addition, refactor, removal, and stability fix ac
   - Added executable root `./build.sh` supporting one-command local AUR build & install via `paru -Bi packaging/arch` (`--pkg-only`, `--srcinfo`, `--check`/`--dry-run`, `--noconfirm`, `--all`) AND portable AppImage generation via `./build.sh --appimage` (`packaging/appimage/build_appimage.sh`, with `--download-tool` / `--appdir-only` and `--portable` sidecar config mode).
   - Organized Arch packaging cleanly under `packaging/arch/` (`PKGBUILD`, `.SRCINFO`), AppImage tooling under `packaging/appimage/`, and desktop assets under `packaging/xdg/` (`nookfm.desktop`, `nookfm.svg`).
 
-### v2.3.5 (unreleased) — uBlock Origin pieces in the ad blocker (GPLv3, see THIRD-PARTY-NOTICES.md)
+### v2.4.0 — Browser release: downloader, ad blocker, page dark mode, web tabs in the sidebar
+
+Includes everything below down to "Web tab follows the theme".
+
+#### uBlock Origin pieces in the ad blocker (GPLv3, see THIRD-PARTY-NOTICES.md)
 - uBlock Origin's own scriptlets (153 incl. helpers: set-constant, abort-on-property-read, json-prune, prevent-fetch/xhr, remove-node-text, cookies, ...) are generated from its source into `nookfm/web/ubo/scriptlets.json` and run by a page script per site (main world and isolated world). `##+js()` filters and `#@#+js()` exceptions from the lists are applied; `trusted-*` scriptlets only for the uBO-* lists.
 - `$redirect=` / `$redirect-rule=` use uBlock Origin's replacement resources (noop.js, 1x1.gif, google-analytics, gpt, ima ...), served by a small loopback-only server because Chromium refuses a redirect to data: URLs.
 - Site specific element hiding (`site##.x`, `site#@#.x`), `:style()`, and procedural filters `:has-text()`, `:upward()`, `:remove()`, `:matches-css()`, `:min-text-length()` (re-implemented, not copied). Entity domains (`site.*`) and `$important`, `$denyallow` are supported.
 - Update lists now also downloads uBlock filters, badware, privacy, quick-fixes and unbreak (about 7 MB in total, 130k rules; loads in about 1.5 s). Setting `browser.adblock_ubo` (default on) turns the uBlock pieces off.
 - Still not supported: HTML filtering (`##^`), `$removeparam`, `$csp`, `$header`, `:xpath()`, `:matches-attr()`, `:matches-path()`, `:others()`, `:watch-attr()`, dynamic filtering, the logger and element picker, and scriptlets inside iframes use the top page's rules only for the top frame.
 
-### v2.3.5 (unreleased) — Page dark mode
+#### Page dark mode
 - Web pages follow the app theme: setting `browser.page_theme` = auto (default, follows the theme), dark, or light. Uses Chromium's forced dark rendering, so light pages are darkened; pages that already have a dark style keep it. Updates live when the theme or setting changes. Settings > Files > Page colours.
 - Web tab toolbar keeps a usable address field on narrow widths: the Browser button hides, then Back/Forward/Reload shorten.
 
-### v2.3.5 (unreleased) — Ad blocker for the web tab
+#### Ad blocker for the web tab
 - Built-in blocker (not the uBlock Origin extension): a request interceptor reads EasyList-style filter lists (`||host^`, `|`, `*`, `^`, `@@` exceptions, `$third-party`, `$domain=`, resource types) plus generic element-hiding rules. Not supported: scriptlets, `:has()` and procedural cosmetic rules, `$redirect`, `$csp`.
 - Setting `browser.adblock` (default on), Settings > Files > Ad blocker, with an Update lists button (downloads EasyList and EasyPrivacy to the app data folder). A built-in small list works without any download.
 - Per-site switch: the Ads button in the web tab (`browser.adblock_allow`). It shows the blocked count.
 - Chrome extensions: QtWebEngine 6.12 can load an unpacked extension folder, but uBlock Origin is a Manifest V2 extension and was not made to work here, so no extension manager was built.
 - Web tab buttons keep whole labels; the Browser button hides when the panel is narrow.
 
-### v2.3.5 (unreleased) — Media downloader
+#### Media downloader
 - **Download button in the web tab** and a **Downloader section in the left sidebar** (paste a link, pick Audio or Video and quality, Download). One shared engine (`nookfm/media/downloader.py`, ported from Yank MB3): yt-dlp for audio (mp3, m4a, opus, flac, wav) and video (mp4, mkv, webm, up to best/2160p..360p), ffmpeg for conversion and joining, spotdl optional for Spotify links. Queue with progress and Cancel; folder, format and quality are remembered. Clear messages when yt-dlp or ffmpeg is missing. Settings: `browser.downloader` (web tab button) and `sidebars.downloader` (sidebar section), both on by default.
 
-### v2.3.4 (unreleased) — Web tab follows the theme
+#### Web tab follows the theme and lives in the sidebar tab list
 - Web tabs are listed in the sidebar TABS list under the folder tabs (with the vertical-tabs layouts), one list: click a web tab to show it, click a folder tab to go back to the files, x closes. The top strip keeps only Back/Forward/Reload/address/Browser, coloured from the active theme. Without the sidebar list the old top tab strip and a Files button remain. Ctrl+Shift+B (Files / Web in Shortcuts) switches between files and web.
 
 ### v2.3.3 — Web addresses in the address bar

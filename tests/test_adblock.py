@@ -124,24 +124,29 @@ class InterceptorSmoke(unittest.TestCase):
             app.processEvents()
             time.sleep(0.01)
         self.assertTrue(done and done[0])
-        t0 = time.time() + 0.6  # procedural rules run shortly after the page is ready
-        while time.time() < t0:
-            app.processEvents()
-            time.sleep(0.01)
-        res = []
+        import json
+
         js = "JSON.stringify([document.getElementById('a').complete && document.getElementById('a').naturalWidth, document.getElementById('b').naturalWidth, getComputedStyle(document.querySelector('.ad-banner')).display, window.nookFlag === true, getComputedStyle(document.getElementById('sp')).display, document.getElementById('c').naturalWidth])"
-        end = time.time() + 5
-        while not (res and res[0]) and time.time() < end:
-            res.clear()
-            page.runJavaScript(js, lambda r: res.append(r))
-            t2 = time.time() + 0.6
-            while time.time() < t2 and not res:
+        got = []
+        end = time.time() + 20  # procedural rules and images settle shortly after load; wait for them, not for a fixed time
+        while time.time() < end:
+            box = []
+            page.runJavaScript(js, lambda r: box.append(r))
+            t2 = time.time() + 1.0
+            while time.time() < t2 and not box:
                 app.processEvents()
                 time.sleep(0.01)
+            if box and box[0]:
+                got = [json.loads(box[0])]
+                if got[0][2] == "none" and got[0][4] == "none" and got[0][5] == 1:
+                    break
+            t3 = time.time() + 0.3
+            while time.time() < t3:
+                app.processEvents()
+                time.sleep(0.01)
+        res = got
         srv.shutdown()
         self.assertTrue(res, "no script result")
-        import json
-        res = [json.loads(res[0])]
         self.assertEqual(res[0][0], 0)  # blocked image has no size
         self.assertEqual(res[0][1], 1)  # first-party image loads
         self.assertEqual(res[0][2], "none")  # cosmetic rule applied
