@@ -122,7 +122,7 @@ Every major milestone, feature addition, refactor, removal, and stability fix ac
   - Added executable root `./build.sh` supporting one-command local AUR build & install via `paru -Bi packaging/arch` (`--pkg-only`, `--srcinfo`, `--check`/`--dry-run`, `--noconfirm`, `--all`) AND portable AppImage generation via `./build.sh --appimage` (`packaging/appimage/build_appimage.sh`, with `--download-tool` / `--appdir-only` and `--portable` sidecar config mode).
   - Organized Arch packaging cleanly under `packaging/arch/` (`PKGBUILD`, `.SRCINFO`), AppImage tooling under `packaging/appimage/`, and desktop assets under `packaging/xdg/` (`nookfm.desktop`, `nookfm.svg`).
 
-### Unreleased - smoother preview video, right-click keeps your selection
+### v2.4.3 - smoother preview video, right-click keeps your selection
 
 - Preview video is now decoded, scaled and rate-limited by ffmpeg in a separate process, and the interface only paints finished small frames. The built-in Qt picture is the fallback. In my headless 1-core test of a 1080p clip the app's own CPU fell from about 34% to about 10% of a core. ffmpeg's own CPU is extra and not in that number. Not tested on real hardware.
 - New settings (Settings > Media): preview picture engine, preview frame rate (20), preview picture width (640), hardware decoding.

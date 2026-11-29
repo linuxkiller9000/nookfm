@@ -1,6 +1,6 @@
 # NookFM
 
-**NookFM (v2.4.2)** is a fast, calm, offline-first Linux file manager. A native Rust core (PyO3) sits under a Python + PySide6 (Qt6) UI. It is built for **Arch Linux** on XFCE (X11) and Niri (Wayland), and tuned for modest hardware.
+**NookFM (v2.4.3)** is a fast, calm, offline-first Linux file manager. A native Rust core (PyO3) sits under a Python + PySide6 (Qt6) UI. It is built for **Arch Linux** on XFCE (X11) and Niri (Wayland), and tuned for modest hardware.
 
 ![Hearth design](docs/img/hearth.webp)
 
@@ -55,7 +55,7 @@ If the player does not load, open the [showcase video](docs/nookfm_showcase.mp4)
 - `rust/nookfm_rs/` & `.cargo/config.toml` — Native Rust core crate (`PyO3` `abi3-py310` + `PYO3_USE_ABI3_FORWARD_COMPATIBILITY=1`).
 - `nookfm/` — Python + PySide6 UI, design system, settings center, and pure-Python bridge fallbacks.
 - `scripts/` — Dev helpers (`build_rust.sh`, `nookfm.sh`, `diagnostics.py`, `verify_all.sh`).
-- `docs/` & `CHANGELOG_AND_PLUGINS.md` — Architecture, Arch installation, full changelog (`v0.1.0` → `v2.4.2`), and Plugin API v1.0 guide.
+- `docs/` & `CHANGELOG_AND_PLUGINS.md` — Architecture, Arch installation, full changelog (`v0.1.0` → `v2.4.3`), and Plugin API v1.0 guide.
 
 ## Quick Start, Arch AUR & Portable AppImage
 
@@ -63,7 +63,7 @@ If the player does not load, open the [showcase video](docs/nookfm_showcase.mp4)
 # Build & install NookFM as a local Arch Linux AUR package using paru:
 ./build.sh
 
-# Or build a standalone portable AppImage (dist/NookFM-2.4.2-<arch>.AppImage):
+# Or build a standalone portable AppImage (dist/NookFM-2.4.3-<arch>.AppImage):
 ./build.sh --appimage --download-tool
 
 # Inspect / dry-run build configuration:
@@ -83,7 +83,7 @@ python3 -m nookfm --diagnostics
 ./scripts/nookfm.sh
 ```
 
-See **`CHANGELOG_AND_PLUGINS.md`** for the complete chronological changelog (`v0.1.0` → `v2.4.2`) and full **Plugin Developer Guide**, `docs/INSTALL_ARCH.md` for Arch Linux installation, `docs/PLUGINS.md` for API v1.0 quick reference, and `docs/ARCHITECTURE.md` for module layout and limitations.
+See **`CHANGELOG_AND_PLUGINS.md`** for the complete chronological changelog (`v0.1.0` → `v2.4.3`) and full **Plugin Developer Guide**, `docs/INSTALL_ARCH.md` for Arch Linux installation, `docs/PLUGINS.md` for API v1.0 quick reference, and `docs/ARCHITECTURE.md` for module layout and limitations.
 
 ## Licence
 

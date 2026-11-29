@@ -3,6 +3,6 @@
 from __future__ import annotations
 
 __app_name__ = "NookFM"
-__version__ = "2.4.2"
+__version__ = "2.4.3"
 __plugin_api_version__ = "1.0"
 __core_backend__ = "rust+python"
