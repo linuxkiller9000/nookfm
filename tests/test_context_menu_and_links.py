@@ -246,3 +246,35 @@ class TestQueueAdd(unittest.TestCase):
     def test_audio_gets_add_to_queue_in_menu(self) -> None:
         TestQuickActions.setUpClass()
         self.assertIn("Add to Queue", TestQuickActions()._menu("a.flac", "audio/flac"))
+
+
+class TestTextVideoQuickActions(unittest.TestCase):
+    def test_menu_entries(self) -> None:
+        TestQuickActions.setUpClass()
+        qa = TestQuickActions()
+        self.assertIn("Copy Text", qa._menu("n.txt", "text/plain"))
+        self.assertIn("Copy Video Details", qa._menu("m.mkv", "video/x-matroska"))
+
+    def test_read_text_limited(self) -> None:
+        import tempfile
+
+        from nookfm.filesystem.quickinfo import read_text_limited
+
+        d = Path(tempfile.mkdtemp())
+        (d / "a.txt").write_text("héllo")
+        (d / "b.bin").write_bytes(b"ab\x00cd")
+        (d / "big.txt").write_text("x" * 50)
+        self.assertEqual(read_text_limited(d / "a.txt"), "héllo")
+        self.assertIsNone(read_text_limited(d / "b.bin"))
+        self.assertIsNone(read_text_limited(d / "big.txt", limit=10))
+        self.assertIsNone(read_text_limited(d / "missing.txt"))
+
+    def test_format_video_summary(self) -> None:
+        from nookfm.filesystem.quickinfo import format_video_summary
+
+        probe = {
+            "streams": [{"codec_type": "video", "width": 1920, "height": 1080, "codec_name": "h264", "avg_frame_rate": "24000/1001"}],
+            "format": {"duration": "723.4"},
+        }
+        self.assertEqual(format_video_summary(probe, 50 * 1024 * 1024), "1920x1080, h264, 24 fps, 12:03, 50.0 MB")
+        self.assertEqual(format_video_summary({}, 1024 * 1024), "1.0 MB")

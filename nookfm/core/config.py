@@ -146,7 +146,7 @@ def default_config() -> dict[str, Any]:
             "compare_files": True,  # Compare Files when two files are selected
             "disk_usage": True,  # Disk Usage in the folder menus
             "duplicate_finder": True,  # Find Duplicate Files in the folder menus
-            "quick_actions": True,  # type-specific action at the top of the file menu
+            "quick_actions": True,  # type-specific action at the top of the file menu (archive, audio, video, text, image)
             "context_menu_style": "compact",  # "compact" groups rarely used actions into submenus
             "group_by": "none",
             "remember_open_with": False,

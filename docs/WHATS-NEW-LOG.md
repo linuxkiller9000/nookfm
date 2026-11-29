@@ -30,3 +30,4 @@ Every item has a setting to turn it off. Newest first.
 - Start Page (Settings, Design; off by default): pinned folders then recently visited ones, in the sidebar Library section.
 - Fixed: F2 inline rename and selection after rename raised an error and fell back to a dialog (a real bug, also in v2.2.0).
 - Disk Usage: right-click a folder (More) or empty space > Disk Usage. Biggest items first with share bars; double-click a folder to open it; can move to Trash. Setting: Settings > Files > Disk Usage.
+- Quick actions for text (Copy Text, up to 1 MB) and video (Copy Video Details: resolution, codec, fps, length, size via ffprobe). Same setting as the other quick actions (Settings > Files).

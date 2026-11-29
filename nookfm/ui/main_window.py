@@ -78,12 +78,14 @@ class MainWindow(QMainWindow):
     _ev_appearance_sig = Signal()
     _ev_notify_sig = Signal(str, str)
     _git_ready_sig = Signal(object)
+    _video_details_sig = Signal(str, str)
 
     def __init__(self, core: NookCoreApp, start_path: Optional[Path] = None) -> None:
         super().__init__()
         mark_alive(self)
         self._core = core
         MainWindow._all_windows.append(self)
+        self._video_details_sig.connect(self._on_video_details)
 
         self.setWindowTitle("NookFM")
         # Remember how the window was left; fall back to a size that fits 1366x768.
@@ -2790,6 +2792,37 @@ class MainWindow(QMainWindow):
             return
         QGuiApplication.clipboard().setImage(image)
         self.toast.show_message(f"Copied image: {entry.name}")
+
+    def copy_text_contents(self, entry: FileEntry) -> None:
+        """Put a text file's contents on the clipboard (up to 1 MB)."""
+        from nookfm.filesystem.quickinfo import read_text_limited
+
+        text = read_text_limited(entry.path)
+        if text is None:
+            self.toast.show_message(f"{entry.name} is too large (over 1 MB) or not plain text", "warning")
+            return
+        self._core.clipboard.copy_text(text)
+        self.toast.show_message(f"Copied the text of {entry.name}")
+
+    def copy_video_details(self, entry: FileEntry) -> None:
+        """Copy 'resolution, codec, fps, length, size' for a video; ffprobe runs off the UI thread."""
+        import threading
+
+        from nookfm.filesystem.quickinfo import video_summary
+
+        name, path = entry.name, entry.path
+
+        def work() -> None:
+            safe_emit(self, self._video_details_sig, name, video_summary(path) or "")
+
+        threading.Thread(target=work, name="nookfm-videoinfo", daemon=True).start()
+
+    def _on_video_details(self, name: str, text: str) -> None:
+        if not text:
+            self.toast.show_message(f"Could not read details of {name} (is ffprobe installed?)", "warning")
+            return
+        self._core.clipboard.copy_text(f"{name}: {text}")
+        self.toast.show_message(f"Copied: {text}")
 
     def copy_path_text(self, entries: list[FileEntry], full: bool = True) -> None:
         text = "\n".join(str(e.path) if full else e.name for e in entries)

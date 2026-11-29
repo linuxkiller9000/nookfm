@@ -79,6 +79,10 @@ class ContextMenuBuilder:
             )
         elif mime.startswith("audio/") and hasattr(self._h, "add_to_music_queue"):
             menu.addAction("Add to Queue", lambda: self._h.add_to_music_queue([entry.path]))
+        elif mime.startswith("video/") and hasattr(self._h, "copy_video_details"):
+            menu.addAction("Copy Video Details", lambda: self._h.copy_video_details(entry))
+        elif (mime.startswith("text/") or mime in ("application/json", "application/xml", "application/x-yaml")) and hasattr(self._h, "copy_text_contents"):
+            menu.addAction("Copy Text", lambda: self._h.copy_text_contents(entry))
         elif mime.startswith("image/") and hasattr(self._h, "copy_image_to_clipboard"):
             menu.addAction("Copy Image", lambda: self._h.copy_image_to_clipboard(entry))
 
