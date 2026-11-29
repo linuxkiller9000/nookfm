@@ -104,6 +104,7 @@ class WebBrowserPanel(QFrame):
     closed = Signal()
     files_requested = Signal()
     tabs_changed = Signal()
+    download_requested = Signal(str)
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -130,6 +131,10 @@ class WebBrowserPanel(QFrame):
         self.url_edit.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.btn_external = QPushButton("Browser")
         self.btn_files = QPushButton("Files")
+        self.btn_download = QPushButton("Download")
+        self.btn_download.setToolTip("Download the audio or video of this page")
+        self.btn_download.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+        self.btn_download.clicked.connect(lambda: self.download_requested.emit(self.url_edit.text().strip()))
         self.btn_external.setToolTip("Open this page in your default browser")
         self.btn_files.setToolTip("Back to the files. The web tabs stay open (Ctrl+Shift+B brings them back)")
         for b in (self.btn_back, self.btn_fwd, self.btn_reload, self.btn_external, self.btn_files):
@@ -138,6 +143,7 @@ class WebBrowserPanel(QFrame):
             row.addWidget(b)
         self.url_edit.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         row.addWidget(self.url_edit, 1)
+        row.addWidget(self.btn_download)
         row.addWidget(self.btn_external)
         row.addWidget(self.btn_files)
         self.btn_files.hide()  # the folder tabs in the sidebar lead back to the files; shown only with the top tab strip

@@ -2996,6 +2996,8 @@ class MainWindow(QMainWindow):
                 self._web_panel.closed.connect(self._close_web_panel)
                 self._web_panel.files_requested.connect(self.show_files_view)
                 self._web_panel.tabs_changed.connect(self._sync_web_rail)
+                self._web_panel.download_requested.connect(self.open_media_downloader)
+                self._web_panel.btn_download.setVisible(bool(self._core.config.get("browser.downloader", True)))
                 self._apply_web_look()
                 self._center_layout.insertWidget(1, self._web_panel, 1)
             if self._web_panel.open_url(url):
@@ -3008,10 +3010,28 @@ class MainWindow(QMainWindow):
         if not web_tab.open_external(url):
             self.toast.show_message("Could not open the address in your default browser (xdg-open failed)", "error")
 
+    def open_media_downloader(self, url: str = "") -> None:
+        """Download audio or video from a link (web tab button)."""
+        if not bool(self._core.config.get("browser.downloader", True)):
+            self.toast.show_message("The media downloader is turned off (Settings > Files & Folders > Web tab)", "warning")
+            return
+        from nookfm.ui.dialogs.media_download import MediaDownloadDialog
+
+        dlg = getattr(self, "_media_dialog", None)
+        if dlg is None:
+            dlg = MediaDownloadDialog(self, self._core.config, url)
+            self._media_dialog = dlg
+        elif url:
+            dlg.url_edit.setText(url)
+        dlg.show()
+        dlg.raise_()
+        dlg.activateWindow()
+
     def _apply_web_look(self) -> None:
         panel = self._web_panel
         if panel is None:
             return
+        panel.btn_download.setVisible(bool(self._core.config.get("browser.downloader", True)))
         try:
             panel.apply_theme(self._core.themes.current_tokens())
         except Exception:

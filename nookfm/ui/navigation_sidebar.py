@@ -466,11 +466,11 @@ class NavigationSidebar(QFrame):
     def _on_config_event(self, _ev, payload) -> None:
         if isinstance(payload, dict):
             key = str(payload.get("key", ""))
-            if key in ("sidebars.visible_sections", "sidebars.icons_only", "sidebars.rail_width", "sidebars.rail_icon_size"):
+            if key in ("sidebars.visible_sections", "sidebars.icons_only", "sidebars.rail_width", "sidebars.rail_icon_size", "sidebars.downloader"):
                 safe_emit(self, self._config_sig, key)
 
     def _handle_config_key(self, key: str) -> None:
-        if key in ("sidebars.visible_sections", "sidebars.icons_only", "sidebars.rail_width", "sidebars.rail_icon_size") and not self._rebuild_queued and is_qt_valid(self):
+        if key in ("sidebars.visible_sections", "sidebars.icons_only", "sidebars.rail_width", "sidebars.rail_icon_size", "sidebars.downloader") and not self._rebuild_queued and is_qt_valid(self):
             self._rebuild_queued = True
             QTimer.singleShot(0, self._deferred_rebuild)
 
@@ -654,6 +654,9 @@ class NavigationSidebar(QFrame):
                 w.setParent(None)
                 w.deleteLater()
         self._sections.clear()
+        quick = getattr(self, "_quick_dl", None)
+        if quick is not None:
+            quick.setParent(None)  # survives the rebuild so a running download is not lost
 
         visible = set(self._core.config.get("sidebars.visible_sections", ["places", "library", "favorites", "bookmarks", "tags", "devices", "custom"]) or [])
         collapsed = set(self._core.config.get("sidebars.collapsed_sections", []) or [])
@@ -784,6 +787,15 @@ class NavigationSidebar(QFrame):
                 hint.setObjectName("MutedLabel")
                 hint.setWordWrap(True)
                 sec.body_layout.addWidget(hint)
+
+        if bool(self._core.config.get("sidebars.downloader", True)):
+            from nookfm.ui.quick_download import QuickDownload
+
+            sec = self._make_section("downloader", "Downloader", "downloader" in collapsed)
+            if getattr(self, "_quick_dl", None) is None:
+                self._quick_dl = QuickDownload(self._core.config)
+            sec.body_layout.addWidget(self._quick_dl)
+            self._quick_dl.show()
 
         # Plugin sidebar pages
         for spec in self._core.plugins.sidebar_pages():

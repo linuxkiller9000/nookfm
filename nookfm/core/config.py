@@ -150,6 +150,13 @@ def default_config() -> dict[str, Any]:
         "browser": {
             # Built-in web tab. Off by default: it needs the optional qt6-webengine package (see ui/web_tab.py COST_NOTE).
             "builtin": False,
+            "downloader": True,  # media downloader button in the web tab (needs yt-dlp and ffmpeg)
+            "download_folder": "",  # empty: ~/Downloads
+            "download_mode": "audio",
+            "download_audio_format": "mp3",
+            "download_audio_quality": "192",
+            "download_video_format": "mp4",
+            "download_video_quality": "1080",
             "address_bar_urls": True,  # a web address typed in the address bar opens in the web tab or the default browser
         },
         "files": {
@@ -217,6 +224,7 @@ def default_config() -> dict[str, Any]:
         },
         "sidebars": {
             "left_visible": True,
+            "downloader": True,  # Downloader section: paste a link, download audio or video
             "left_width": 190,
             "right_visible": True,
             "right_width": 290,

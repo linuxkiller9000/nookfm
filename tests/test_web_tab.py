@@ -164,6 +164,19 @@ class WebTabWindowTests(unittest.TestCase):
         self.assertTrue(win._center_splitter.isVisible())
 
     @unittest.skipUnless(web_tab.webengine_available(), "QtWebEngine not installed")
+    def test_download_button_follows_setting(self):
+        win = self._win(**{"browser.builtin": True})
+        win.open_web_address("about:blank")
+        _spin(1.0)
+        self.assertFalse(win._web_panel.btn_download.isHidden())
+        win._core.config.set("browser.downloader", False, save=False)
+        win._apply_web_look()
+        self.assertTrue(win._web_panel.btn_download.isHidden())
+        with mock.patch.object(win.toast, "show_message") as toast:
+            win.open_media_downloader("https://x.org")
+        self.assertIn("turned off", toast.call_args[0][0])
+
+    @unittest.skipUnless(web_tab.webengine_available(), "QtWebEngine not installed")
     def test_builtin_tab_opens_and_closes(self):
         win = self._win(**{"browser.builtin": True})
         win.open_web_address("about:blank")
@@ -175,6 +188,28 @@ class WebTabWindowTests(unittest.TestCase):
         _spin(0.3)
         self.assertTrue(win._center_splitter.isVisible())
         self.assertFalse(win._web_panel.isVisible())
+
+
+
+
+class SidebarDownloaderTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def test_section_follows_setting(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            core = NookCoreApp(base_dir_override=root / "s", load_plugins=False)
+            win = MainWindow(core, start_path=root)
+            win.show()
+            _spin(0.8)
+            self.assertIn("downloader", win.sidebar._sections)
+            core.config.set("sidebars.downloader", False, save=False)
+            win.sidebar.rebuild()
+            _spin(0.3)
+            self.assertNotIn("downloader", win.sidebar._sections)
+            win.close()
 
 
 if __name__ == "__main__":

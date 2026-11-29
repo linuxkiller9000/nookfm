@@ -122,6 +122,9 @@ Every major milestone, feature addition, refactor, removal, and stability fix ac
   - Added executable root `./build.sh` supporting one-command local AUR build & install via `paru -Bi packaging/arch` (`--pkg-only`, `--srcinfo`, `--check`/`--dry-run`, `--noconfirm`, `--all`) AND portable AppImage generation via `./build.sh --appimage` (`packaging/appimage/build_appimage.sh`, with `--download-tool` / `--appdir-only` and `--portable` sidecar config mode).
   - Organized Arch packaging cleanly under `packaging/arch/` (`PKGBUILD`, `.SRCINFO`), AppImage tooling under `packaging/appimage/`, and desktop assets under `packaging/xdg/` (`nookfm.desktop`, `nookfm.svg`).
 
+### v2.3.5 (unreleased) — Media downloader
+- **Download button in the web tab** and a **Downloader section in the left sidebar** (paste a link, pick Audio or Video and quality, Download). One shared engine (`nookfm/media/downloader.py`, ported from Yank MB3): yt-dlp for audio (mp3, m4a, opus, flac, wav) and video (mp4, mkv, webm, up to best/2160p..360p), ffmpeg for conversion and joining, spotdl optional for Spotify links. Queue with progress and Cancel; folder, format and quality are remembered. Clear messages when yt-dlp or ffmpeg is missing. Settings: `browser.downloader` (web tab button) and `sidebars.downloader` (sidebar section), both on by default.
+
 ### v2.3.4 (unreleased) — Web tab follows the theme
 - Web tabs are listed in the sidebar TABS list under the folder tabs (with the vertical-tabs layouts), one list: click a web tab to show it, click a folder tab to go back to the files, x closes. The top strip keeps only Back/Forward/Reload/address/Browser, coloured from the active theme. Without the sidebar list the old top tab strip and a Files button remain. Ctrl+Shift+B (Files / Web in Shortcuts) switches between files and web.
 
