@@ -28,4 +28,4 @@ manifest-path = "rust/nookfm_rs/Cargo.toml"
 module-name = "nookfm._nookfm_rs"
 bindings = "pyo3"
 python-source = "."
-include = ["nookfm/resources/**/*"]
+include = ["nookfm/resources/**/*", "nookfm/web/ubo/*.json", "nookfm/web/ubo/LICENSE"]
