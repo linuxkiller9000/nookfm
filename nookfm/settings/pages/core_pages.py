@@ -151,6 +151,52 @@ def _add_look_group(core: NookCoreApp, form: QFormLayout) -> None:
 
     choices = look_choices()
 
+    from nookfm.design.presets import (
+        apply_preset, current_preset, has_backup, preset_choices, get_preset, restore_previous,
+    )
+
+    preset_combo = QComboBox()
+    for pid, plabel in preset_choices():
+        preset_combo.addItem(plabel, pid)
+    preset_combo.setCurrentIndex(max(0, preset_combo.findData(current_preset(core.config))))
+    preset_note = QLabel("")
+    preset_note.setWordWrap(True)
+    preset_note.setObjectName("MutedLabel")
+
+    def _preset_note() -> None:
+        pr = get_preset(str(preset_combo.currentData()))
+        preset_note.setText(pr.description if pr else "")
+
+    _preset_note()
+    btn_apply_preset = QPushButton("Apply Design")
+    btn_apply_preset.setToolTip("Sets theme, density, icon sizes, default view, toolbar, sidebar and the Settings window look")
+    btn_restore_preset = QPushButton("Restore Previous")
+    btn_restore_preset.setToolTip("Put back what the first applied design replaced")
+    btn_restore_preset.setEnabled(has_backup(core.config))
+
+    def _apply_preset_clicked() -> None:
+        apply_preset(core.config, str(preset_combo.currentData()))
+        btn_restore_preset.setEnabled(has_backup(core.config))
+
+    def _restore_preset_clicked() -> None:
+        restore_previous(core.config)
+        preset_combo.setCurrentIndex(max(0, preset_combo.findData(current_preset(core.config))))
+        btn_restore_preset.setEnabled(has_backup(core.config))
+
+    preset_combo.currentIndexChanged.connect(lambda _i: _preset_note())
+    btn_apply_preset.clicked.connect(_apply_preset_clicked)
+    btn_restore_preset.clicked.connect(_restore_preset_clicked)
+    preset_row = QHBoxLayout()
+    preset_row.addWidget(preset_combo, 1)
+    preset_row.addWidget(btn_apply_preset)
+    preset_row.addWidget(btn_restore_preset)
+    form.addRow("Design:", preset_row)
+    form.addRow("", preset_note)
+    cb_presets = QCheckBox("Restyle this Settings window to match the design")
+    cb_presets.setChecked(bool(core.config.get("design.presets", True)))
+    cb_presets.toggled.connect(lambda v: core.config.set("design.presets", bool(v)))
+    form.addRow("", cb_presets)
+
     master = QComboBox()
     for look_id, label in choices:
         master.addItem(f"{label} everywhere", look_id)

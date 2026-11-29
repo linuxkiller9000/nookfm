@@ -132,6 +132,7 @@ class SettingsWindow(QDialog):
         root.addLayout(search_row)
 
         body = QHBoxLayout()
+        self._body_layout = body
         root.addLayout(body, 1)
 
         self._nav = QListWidget()
@@ -194,6 +195,9 @@ class SettingsWindow(QDialog):
         self._nav.currentRowChanged.connect(self._on_nav_row_changed)
         self._search_edit.textChanged.connect(self._on_search_changed)
         self._nav.setCurrentRow(0)
+        from nookfm.design.presets import apply_settings_variant
+
+        apply_settings_variant(core.config, self)
 
         sc_find = QShortcut(QKeySequence("Ctrl+F"), self)
         sc_find.activated.connect(self._focus_search)

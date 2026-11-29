@@ -72,6 +72,7 @@ def default_config() -> dict[str, Any]:
             "hover_chrome": False,  # the status bar shows only when the pointer reaches the bottom edge
             "thick_seek": False,  # a thicker music bar seek slider (Atlas look)
             "toast_shows_shortcut": False,  # toasts name the key that triggered them
+            "presets": True,  # design presets restyle the Settings window too; off keeps the plain Atlas one
         },
         "music": {
             "stop_on_close": True,  # stop playback when the window/app closes (kept only in background mode if off)
@@ -105,6 +106,9 @@ def default_config() -> dict[str, Any]:
                 "settings": "atlas",
             },
             "ui_style": "atlas",
+            "design_preset": "atlas",  # one of nookfm.design.presets
+            "design_preset_backup": {},  # what the first applied preset replaced, for Restore previous
+            "settings_variant": "atlas",
             "theme": "Atlas Dark",
             "layout": "classic",  # "classic", "zen_sidebar", "zen_single", "zen_compact", "zen_clean"
             "split_orientation": "horizontal",  # "horizontal" or "vertical"

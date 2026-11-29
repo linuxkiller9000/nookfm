@@ -1,0 +1,350 @@
+"""Complete design presets: one choice that sets a whole arrangement and look.
+
+A preset is only a bundle of normal setting values (theme, density, icon sizes, default
+view, toolbar elements, sidebar arrangement, per-part looks, Settings window style).
+Applying one writes those keys, so everything stays editable in Settings and in the
+layout editor, and the previous values are remembered so "Restore previous" undoes it.
+
+The looks are original: they borrow general layout ideas (source-list sidebar, wide
+toolbar, details-first list) from public descriptions of each style, with no
+trademarks, logos or proprietary assets.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from typing import Any
+
+DEFAULT_PRESET = "atlas"
+PRESET_KEY = "appearance.design_preset"
+BACKUP_KEY = "appearance.design_preset_backup"
+SETTINGS_VARIANT_KEY = "appearance.settings_variant"
+ENABLED_KEY = "design.presets"  # master switch: off keeps the plain Atlas Settings window
+
+_ALL_ELEMENTS = (
+    "nav_buttons", "location_bar", "view_switcher", "split_view", "hidden_toggle", "zoxide",
+    "search", "convert", "batch", "hotkeys", "inspector", "settings", "layout_editor",
+)
+
+
+def _elements(*on: str) -> dict[str, bool]:
+    return {key: key in on for key in _ALL_ELEMENTS}
+
+
+def _parts(style: str) -> dict[str, str]:
+    from nookfm.design.parts import PART_IDS
+
+    return {part: style for part in PART_IDS}
+
+
+@dataclass(frozen=True)
+class SettingsVariant:
+    """How the Settings window itself looks for a preset."""
+
+    variant_id: str
+    nav_position: str = "left"  # "left" list or "top" tab strip
+    nav_width: int = 210
+    row_pad: int = 7
+    radius: int = 8
+    selection: str = "pill"  # "pill", "bar", "flat", "block"
+    spacing: int = 8
+    title_pt: int = 0  # 0 = keep default
+
+
+@dataclass(frozen=True)
+class DesignPreset:
+    preset_id: str
+    label: str
+    tagline: str
+    description: str
+    values: dict[str, Any] = field(default_factory=dict)
+    settings: SettingsVariant = SettingsVariant("atlas")
+
+
+def _build() -> list[DesignPreset]:
+    atlas_parts = _parts("atlas")
+    classic_parts = _parts("classic")
+    return [
+        DesignPreset(
+            "atlas", "Atlas Dark (default)", "Calm, dark, spacious",
+            "The shipping look: near-black neutrals, hairline borders, one blue accent.",
+            {
+                "appearance.theme": "Atlas Dark", "appearance.accent_color": "", "appearance.selection_color": "",
+                "appearance.layout": "classic", "appearance.density": "comfortable",
+                "appearance.icon_size": 56, "appearance.grid_spacing": 10, "appearance.row_height": 32,
+                "appearance.show_breadcrumbs": True, "appearance.topbar_elements": _elements(*_ALL_ELEMENTS),
+                "appearance.part_styles": atlas_parts, "files.default_view": "detailed", "files.list_icon_size": 32,
+                "sidebars.density": "comfortable", "sidebars.left_width": 190, "sidebars.left_side": "left",
+                "sidebars.right_visible": True,
+            },
+            SettingsVariant("atlas"),
+        ),
+        DesignPreset(
+            "jux", "Jux", "Hierarchy first, chrome out of the way",
+            "Neutral canvas with one vivid accent, big type scale steps, generous spacing, "
+            "one path per job: a short toolbar, a quiet sidebar, thick controls and hover chrome.",
+            {
+                "appearance.theme": "Atlas Dark", "appearance.accent_color": "#ff8a3d", "appearance.selection_color": "",
+                "appearance.layout": "zen_clean", "appearance.density": "spacious",
+                "appearance.icon_size": 72, "appearance.grid_spacing": 16, "appearance.row_height": 38,
+                "appearance.show_breadcrumbs": True,
+                "appearance.topbar_elements": _elements("nav_buttons", "location_bar", "view_switcher", "search", "inspector", "settings"),
+                "appearance.part_styles": atlas_parts, "files.default_view": "grid", "files.list_icon_size": 40,
+                "sidebars.density": "spacious", "sidebars.left_width": 200, "sidebars.left_side": "left",
+                "sidebars.right_visible": False, "design.thick_seek": True, "design.hover_chrome": True,
+                "design.home_page": True, "design.toast_shows_shortcut": True,
+            },
+            SettingsVariant("jux", "left", 200, 10, 12, "pill", 14, 22),
+        ),
+        DesignPreset(
+            "finder", "Source List (Finder-style)", "Light source list, icon grid",
+            "A bright source-list sidebar, a slim toolbar with view switcher and search, "
+            "rounded selections and an icon grid by default.",
+            {
+                "appearance.theme": "Atlas Light", "appearance.accent_color": "#0a84ff", "appearance.selection_color": "",
+                "appearance.layout": "classic", "appearance.density": "comfortable",
+                "appearance.icon_size": 64, "appearance.grid_spacing": 12, "appearance.row_height": 28,
+                "appearance.show_breadcrumbs": True,
+                "appearance.topbar_elements": _elements("nav_buttons", "location_bar", "view_switcher", "search", "inspector", "settings"),
+                "appearance.part_styles": atlas_parts, "files.default_view": "grid", "files.list_icon_size": 24,
+                "sidebars.density": "comfortable", "sidebars.left_width": 180, "sidebars.left_side": "left",
+                "sidebars.right_visible": False,
+            },
+            SettingsVariant("finder", "left", 190, 6, 7, "pill", 8),
+        ),
+        DesignPreset(
+            "thunar", "Compact GTK (Thunar-style)", "Plain, fast, details list",
+            "A dense details list, a narrow places sidebar, a full toolbar with the address bar, "
+            "square selections and a classic light theme.",
+            {
+                "appearance.theme": "Classic", "appearance.accent_color": "", "appearance.selection_color": "",
+                "appearance.layout": "classic", "appearance.density": "compact",
+                "appearance.icon_size": 48, "appearance.grid_spacing": 6, "appearance.row_height": 24,
+                "appearance.show_breadcrumbs": True,
+                "appearance.topbar_elements": _elements("nav_buttons", "location_bar", "view_switcher", "hidden_toggle", "search", "settings"),
+                "appearance.part_styles": classic_parts, "files.default_view": "detailed", "files.list_icon_size": 24,
+                "sidebars.density": "compact", "sidebars.left_width": 170, "sidebars.left_side": "left",
+                "sidebars.right_visible": False,
+            },
+            SettingsVariant("thunar", "left", 180, 4, 2, "flat", 6),
+        ),
+        DesignPreset(
+            "dolphin", "Panels (Dolphin-style)", "Places panel, split view, info panel",
+            "Power-user layout: places panel, details view with an info panel on the right, "
+            "split and filter within reach, blue accent.",
+            {
+                "appearance.theme": "Nook Light", "appearance.accent_color": "#3daee9", "appearance.selection_color": "",
+                "appearance.layout": "classic", "appearance.density": "comfortable",
+                "appearance.icon_size": 56, "appearance.grid_spacing": 8, "appearance.row_height": 28,
+                "appearance.show_breadcrumbs": True,
+                "appearance.topbar_elements": _elements("nav_buttons", "location_bar", "view_switcher", "split_view", "hidden_toggle", "search", "inspector", "settings"),
+                "appearance.part_styles": classic_parts, "files.default_view": "detailed", "files.list_icon_size": 28,
+                "sidebars.density": "comfortable", "sidebars.left_width": 200, "sidebars.left_side": "left",
+                "sidebars.right_visible": True,
+            },
+            SettingsVariant("dolphin", "left", 220, 6, 4, "bar", 8),
+        ),
+        DesignPreset(
+            "explorer", "Navigation Pane (Explorer-style)", "Navigation pane, details, command bar",
+            "Navigation pane on the left, a details list with a preview pane, a command-style toolbar, "
+            "light surfaces and a single blue accent.",
+            {
+                "appearance.theme": "Arctic", "appearance.accent_color": "#0067c0", "appearance.selection_color": "",
+                "appearance.layout": "classic", "appearance.density": "comfortable",
+                "appearance.icon_size": 48, "appearance.grid_spacing": 8, "appearance.row_height": 30,
+                "appearance.show_breadcrumbs": True,
+                "appearance.topbar_elements": _elements("nav_buttons", "location_bar", "view_switcher", "search", "batch", "inspector", "settings"),
+                "appearance.part_styles": atlas_parts, "files.default_view": "detailed", "files.list_icon_size": 24,
+                "sidebars.density": "comfortable", "sidebars.left_width": 200, "sidebars.left_side": "left",
+                "sidebars.right_visible": True,
+            },
+            SettingsVariant("explorer", "top", 210, 6, 4, "bar", 8),
+        ),
+        DesignPreset(
+            "mix", "Mix (Jux + Source List)", "Jux hierarchy, bright source list",
+            "The calm hierarchy and hover chrome of Jux with the bright source list and "
+            "rounded selections of the Finder-style preset.",
+            {
+                "appearance.theme": "Atlas Light", "appearance.accent_color": "#ff8a3d", "appearance.selection_color": "",
+                "appearance.layout": "zen_clean", "appearance.density": "spacious",
+                "appearance.icon_size": 68, "appearance.grid_spacing": 14, "appearance.row_height": 36,
+                "appearance.show_breadcrumbs": True,
+                "appearance.topbar_elements": _elements("nav_buttons", "location_bar", "view_switcher", "search", "inspector", "settings"),
+                "appearance.part_styles": atlas_parts, "files.default_view": "grid", "files.list_icon_size": 32,
+                "sidebars.density": "comfortable", "sidebars.left_width": 190, "sidebars.left_side": "left",
+                "sidebars.right_visible": False, "design.thick_seek": True, "design.hover_chrome": True,
+                "design.home_page": True, "design.toast_shows_shortcut": True,
+            },
+            SettingsVariant("mix", "left", 200, 9, 10, "pill", 12, 20),
+        ),
+    ]
+
+
+PRESETS: list[DesignPreset] = _build()
+
+
+def preset_ids() -> list[str]:
+    return [p.preset_id for p in PRESETS]
+
+
+def get_preset(preset_id: str | None) -> DesignPreset | None:
+    for preset in PRESETS:
+        if preset.preset_id == preset_id:
+            return preset
+    return None
+
+
+def preset_choices() -> list[tuple[str, str]]:
+    return [(p.preset_id, p.label) for p in PRESETS]
+
+
+def current_preset(config: Any) -> str:
+    value = str(config.get(PRESET_KEY, DEFAULT_PRESET) or DEFAULT_PRESET)
+    return value if value in preset_ids() else DEFAULT_PRESET
+
+
+def _copy(value: Any) -> Any:
+    return json.loads(json.dumps(value, default=str))
+
+
+def apply_preset(config: Any, preset_id: str) -> int:
+    """Write a preset's keys. The values it replaces are saved so it can be undone.
+
+    Returns how many keys were written; an unknown id writes nothing.
+    """
+    preset = get_preset(preset_id)
+    if preset is None:
+        return 0
+    backup = config.get(BACKUP_KEY, None)
+    # Keep the oldest backup while presets are chained, so Restore returns to the user's own setup.
+    if not isinstance(backup, dict) or not backup.get("values"):
+        backup = {"preset": current_preset(config), "values": {key: _copy(config.get(key, None)) for key in preset.values}}
+    else:
+        values = dict(backup["values"])
+        for key in preset.values:
+            values.setdefault(key, _copy(config.get(key, None)))
+        backup = {"preset": backup.get("preset", DEFAULT_PRESET), "values": values}
+    config.set(BACKUP_KEY, backup, save=False)
+    for key, value in preset.values.items():
+        config.set(key, _copy(value), save=False)
+    config.set("appearance.topbar_order", [], save=False)
+    config.set(SETTINGS_VARIANT_KEY, preset.settings.variant_id, save=False)
+    config.set(PRESET_KEY, preset.preset_id, save=False)
+    from nookfm.design.parts import overall_style
+
+    config.set("appearance.ui_style", overall_style(config), save=False)
+    config.save()
+    return len(preset.values)
+
+
+def has_backup(config: Any) -> bool:
+    backup = config.get(BACKUP_KEY, None)
+    return isinstance(backup, dict) and bool(backup.get("values"))
+
+
+def restore_previous(config: Any) -> int:
+    """Put back the values the first applied preset replaced."""
+    backup = config.get(BACKUP_KEY, None)
+    if not isinstance(backup, dict) or not backup.get("values"):
+        return 0
+    count = 0
+    for key, value in backup["values"].items():
+        if value is None:
+            continue
+        config.set(key, _copy(value), save=False)
+        count += 1
+    config.set(PRESET_KEY, str(backup.get("preset", DEFAULT_PRESET)), save=False)
+    config.set(SETTINGS_VARIANT_KEY, "atlas", save=False)
+    config.set(BACKUP_KEY, {}, save=False)
+    config.save()
+    return count
+
+
+def settings_variant(config: Any) -> SettingsVariant:
+    """The Settings window style for the active preset (Atlas when presets are off)."""
+    if not bool(config.get(ENABLED_KEY, True)):
+        return SettingsVariant("atlas")
+    wanted = str(config.get(SETTINGS_VARIANT_KEY, "atlas") or "atlas")
+    for preset in PRESETS:
+        if preset.settings.variant_id == wanted:
+            return preset.settings
+    return SettingsVariant("atlas")
+
+
+def settings_variant_qss(config: Any, variant: SettingsVariant) -> str:
+    """Extra stylesheet that gives the Settings window the preset's navigation look."""
+    from nookfm.design.parts import ATLAS_COLORS_DARK, theme_is_dark
+
+    dark = theme_is_dark(config)
+    accent = str(config.get("appearance.accent_color", "") or "") or "#6f9bff"
+    if dark:
+        c = dict(ATLAS_COLORS_DARK)
+    else:
+        c = {"window": "#f6f5f2", "surface": "#ffffff", "sidebar": "#efeeea", "hairline": "#dcdad4", "text": "#1f1e1c",
+             "secondary": "#5c5b56", "muted": "#8a8984", "hover": "#e8e6e0", "selected": "#e2e0da"}
+    top = variant.nav_position == "top"
+    if variant.selection == "pill":
+        sel = f"background: {accent}; color: #ffffff; border-radius: {variant.radius}px; font-weight: 600;"
+    elif variant.selection == "bar":
+        edge = "border-bottom" if top else "border-left"
+        sel = f"background: {c['selected']}; color: {c['text']}; border-radius: {variant.radius}px; {edge}: 3px solid {accent};"
+    elif variant.selection == "flat":
+        sel = f"background: {accent}; color: #ffffff; border-radius: {variant.radius}px;"
+    else:
+        sel = f"background: {c['selected']}; color: {c['text']};"
+    pad = variant.row_pad
+    nav_item = f"padding: {pad}px {pad + 4}px; border-radius: {variant.radius}px; color: {c['secondary']};"
+    if top:
+        nav_item += " margin-right: 2px;"
+    title = f"QLabel#PageTitle {{ font-size: {variant.title_pt}pt; }}" if variant.title_pt else ""
+    return f"""
+    QListWidget#SettingsNav {{ background: {c['sidebar']}; border: 1px solid {c['hairline']}; border-radius: {variant.radius + 2}px; padding: {max(3, pad // 2)}px; outline: 0; }}
+    QListWidget#SettingsNav::item {{ {nav_item} }}
+    QListWidget#SettingsNav::item:hover {{ background: {c['hover']}; color: {c['text']}; }}
+    QListWidget#SettingsNav::item:selected {{ {sel} }}
+    {title}
+    """
+
+
+def apply_settings_variant(config: Any, window: Any) -> None:
+    """Restyle a Settings window for the active preset: nav position, width, rows, spacing."""
+    variant = settings_variant(config)
+    try:
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import QBoxLayout, QListView
+    except Exception:
+        return
+    nav = getattr(window, "_nav", None)
+    body = getattr(window, "_body_layout", None)
+    if nav is None:
+        return
+    top = variant.nav_position == "top"
+    if body is not None:
+        body.setDirection(QBoxLayout.TopToBottom if top else QBoxLayout.LeftToRight)
+        body.setSpacing(variant.spacing)
+    if top:
+        nav.setFlow(QListView.LeftToRight)
+        nav.setWrapping(True)
+        nav.setMinimumWidth(0)
+        nav.setMaximumWidth(16777215)
+        nav.setFixedHeight(112)
+        nav.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+    else:
+        nav.setFlow(QListView.TopToBottom)
+        nav.setWrapping(False)
+        nav.setMinimumHeight(0)
+        nav.setMaximumHeight(16777215)
+        nav.setFixedWidth(variant.nav_width)
+    root = window.layout()
+    if root is not None:
+        root.setSpacing(variant.spacing)
+    window.setProperty("_nookfm_settings_variant", variant.variant_id)
+    try:
+        base = window.styleSheet()
+        marker = "/*variant*/"
+        if marker in base:
+            base = base.split(marker)[0]
+        window.setStyleSheet(base + marker + settings_variant_qss(config, variant))
+    except Exception:
+        pass
