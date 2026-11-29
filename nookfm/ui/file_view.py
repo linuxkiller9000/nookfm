@@ -308,7 +308,7 @@ class FileTableModel(QAbstractTableModel):
             return ""
         from nookfm.filesystem import tags as tags_mod
 
-        tags = tags_mod.get_tags(entry.path, self._core.config)
+        tags = tags_mod.get_tags_fast(entry.path, self._core.config)
         if not tags:
             return ""
         if tags_mod.STAR_TAG in tags:
@@ -1520,8 +1520,17 @@ class FileAreaWidget(QWidget):
     def _apply_group_spans(self) -> None:
         """A group header spans the whole row so its label is not cut at the Name column."""
         view = self._detail_view
-        for row in range(self.model.rowCount()):
-            view.setFirstColumnSpanned(row, QModelIndex(), self.model.is_group_header(row))
+        previous = getattr(self, "_spanned_rows", [])
+        grouped = bool(self.model.group_by())
+        if not grouped and not previous:
+            return  # flat list: nothing to span, and 20k Python calls per listing is pure cost
+        root = QModelIndex()
+        for row in previous:
+            view.setFirstColumnSpanned(row, root, False)
+        rows = [r for r in range(self.model.rowCount()) if self.model.is_group_header(r)] if grouped else []
+        for row in rows:
+            view.setFirstColumnSpanned(row, root, True)
+        self._spanned_rows = rows
 
     def refresh_tags(self) -> None:
         """Repaint the Tags column after a star or tag change."""

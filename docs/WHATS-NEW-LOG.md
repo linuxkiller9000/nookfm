@@ -11,3 +11,11 @@ Every item has a setting to turn it off. Newest first.
 - New > Link, Ctrl+V of a URL makes a link item, link items open in the browser.
 - Music stops when NookFM closes (Settings > Music > "Stop music when NookFM closes", default on). mpv children die with NookFM (kernel parent-death signal plus atexit). NookFM does not use MPD.
 - Startup: a hung background process no longer swallows a launch; stale socket is removed and a normal launch continues.
+
+## Stress-test fixes
+- Tags column no longer runs `gio` once per cell on the UI thread. 5,000-file folder, headless: 11.8 s -> 0.73 s to list. Tags set by other apps (extended attributes) are not shown in the column any more; actions still read them.
+- Flat lists no longer loop over every row to set group-header spans (20,000 Python calls per listing, and a native crash at 20k files).
+- Open/close of 12 windows: widget count and RSS flat (360 widgets, 128 MB), no leak found.
+
+## Opt-in design options (see docs/DESIGN-NOTES.md)
+- Settings > General > Notifications: show the shortcut in notifications (off by default).

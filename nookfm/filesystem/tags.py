@@ -75,6 +75,24 @@ def parse_meta(raw: str) -> list[str]:
     return [t.strip() for t in text.split(",") if t.strip()]
 
 
+def get_tags_fast(path: Path, config: Any) -> list[str]:
+    """Tags NookFM stored in its own config: one dict lookup, no subprocess.
+
+    Painting a list cell must never spawn `gio`. Tags written by other apps
+    (extended attributes) still show through get_tags(), used by actions.
+    """
+    try:
+        value = config.get(CONFIG_KEY, {}) or {}
+    except Exception:  # noqa: BLE001
+        return []
+    raw = value.get(str(path)) if isinstance(value, dict) else None
+    if isinstance(raw, (list, tuple)):
+        return [str(t) for t in raw]
+    if isinstance(raw, str) and raw:
+        return [t for t in raw.split(",") if t]
+    return []
+
+
 def get_tags(path: Path, config: Any) -> list[str]:
     gio = _gio()
     if gio:
