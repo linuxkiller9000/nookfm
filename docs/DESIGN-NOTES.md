@@ -38,3 +38,31 @@ Main idea first, then user flow, wireframes, design system (colours, type scale,
 
 ## Icons
 Atlas uses MonoSlate. No new icons are required for items 1, 2 (reuses folder, clock, pin), 5, 7, 8. Item 2 would use existing "pin" and "clock"; if MonoSlate lacks a "home" glyph, the one extra icon needed is: name `home`, use: new-tab Home page tab icon and toolbar Home entry.
+
+# Design presets (v2.2.2): research notes per look
+
+Presets are bundles of ordinary settings (`nookfm/design/presets.py`). Nothing is copied: no logos, icons, names or proprietary assets. We take only general layout ideas that the projects document publicly, and describe them in our own words. Atlas Dark stays the default; Settings > Appearance > Design > Restore Previous undoes a preset.
+
+## Sources read
+- Thunar: docs.xfce.org/xfce/thunar/the-file-manager-window and /4.18/preferences, docs.xubuntu.org/user/C/file-management.html
+- Dolphin: docs.kde.org/stable_kf6/en/dolphin/dolphin/panels.html and dolphin-view.html, userbase.kde.org/Dolphin/File_Management/en
+- Explorer: support.microsoft.com (File Explorer in Windows), learn.microsoft.com/en-us/archive/blogs/b8/improvements-in-windows-explorer
+- Finder: support.apple.com/guide/mac-help (change how folders are displayed, organize your files in the Finder), support.apple.com/en-us/102650 (shortcuts)
+- Jux: see the sections above.
+These are written descriptions only. We did not inspect any screenshots of these apps, so colour and spacing are our own choices.
+
+## What each preset takes
+| Preset | Idea taken from public docs | NookFM settings it sets |
+|---|---|---|
+| Jux | Hierarchy first, one accent, chrome out of the way, Home page, thick controls | Atlas Dark, orange accent, spacious density, grid view, short toolbar, hover chrome, Start Page, thick seek, shortcut toasts, Zen Floating Canvas layout |
+| Source List (Finder-style) | A sidebar of favourites on the left, a slim toolbar with a view switcher and search, Icon/List/Column/Gallery views, path bar | Atlas Light, blue accent, grid view, slim toolbar, rounded selections, no right panel |
+| Compact GTK (Thunar-style) | Side pane on the left (shortcuts list by default, tree optional), location bar above the main area, plain details list | Classic look, Classic theme, compact density, details view, small icons, square selections, no right panel |
+| Panels (Dolphin-style) | Movable panels (Places, Information) next to the view, split view, filter bar | Nook Light, blue accent, details view, split toggle on the toolbar, right panel on |
+| Navigation Pane (Explorer-style) | Navigation pane, details view, preview/details pane toggles, command-style toolbar | Arctic, blue accent, details view, batch action on the toolbar, right panel on, Settings with a top tab strip |
+| Mix | Jux hierarchy and hover chrome with the bright source list and rounded selections | Atlas Light, orange accent, spacious density, grid view |
+
+## Settings window per preset
+Left list or top tab strip, navigation width, row padding and selection style (pill, bar or flat) follow the preset. Search stays on top and works the same in every variant. Switch: `design.presets`.
+
+## Still plain, honestly
+Sidebar and list header styling are shared between presets; only theme, accent, density, sizes and toolbar differ. Per-preset sidebar styles are the next step.
