@@ -33,3 +33,4 @@ Every item has a setting to turn it off. Newest first.
 - Quick actions for text (Copy Text, up to 1 MB) and video (Copy Video Details: resolution, codec, fps, length, size via ffprobe). Same setting as the other quick actions (Settings > Files).
 - Hover chrome (Settings, Design; off by default): the status bar hides and slides back when the pointer reaches the bottom edge of the window.
 - Fixed: file names that are not valid UTF-8 made the list raise errors while painting (gio output decoding), and custom-icon lookups ran a gio process per file on the UI thread. Lookups now run on one background worker with a cache.
+- Fixed: moving a folder out of a folder that is then replaced (Replace on a name that matches a parent folder) deleted the item being moved. It now refuses with a clear message. Cancelling a copy no longer leaves a half-written file behind.

@@ -53,6 +53,17 @@ def _resolve_conflict(
     return action, dst
 
 
+def _guard_replace_target(src: Path, dst: Path) -> None:
+    """Replacing a folder that contains the item being moved would delete the item itself."""
+    try:
+        if not dst.is_dir() or dst.is_symlink():
+            return
+        src.resolve().relative_to(dst.resolve())
+    except (ValueError, OSError):
+        return
+    raise ValueError(f"Cannot replace {dst.name}: it contains {src.name}, the item being moved")
+
+
 def _total_bytes(paths: list[Path]) -> int:
     total = 0
     for p in paths:
@@ -91,20 +102,28 @@ def _copy_single_file(
         os.symlink(target, dst)
         return
 
-    with src.open("rb") as fsrc, dst.open("wb") as fdst:
-        while True:
-            if ctx is not None:
-                ctx.wait_if_paused()
-            buf = fsrc.read(COPY_CHUNK_BYTES)
-            if not buf:
-                break
-            fdst.write(buf)
-            copied_so_far[0] += len(buf)
-            if ctx is not None and grand_total > 0:
-                ctx.set_progress(
-                    min(1.0, copied_so_far[0] / grand_total),
-                    f"Copying {src.name}",
-                )
+    try:
+        with src.open("rb") as fsrc, dst.open("wb") as fdst:
+            while True:
+                if ctx is not None:
+                    ctx.wait_if_paused()
+                buf = fsrc.read(COPY_CHUNK_BYTES)
+                if not buf:
+                    break
+                fdst.write(buf)
+                copied_so_far[0] += len(buf)
+                if ctx is not None and grand_total > 0:
+                    ctx.set_progress(
+                        min(1.0, copied_so_far[0] / grand_total),
+                        f"Copying {src.name}",
+                    )
+    except BaseException:
+        # A cancelled or failed copy must not leave a half-written file that looks real.
+        try:
+            dst.unlink()
+        except OSError:
+            pass
+        raise
     try:
         shutil.copystat(src, dst, follow_symlinks=False)
     except OSError:
@@ -324,6 +343,9 @@ class FileOperationsService:
         resolver: Optional[ConflictResolver] = None,
         ctx: Optional[TaskContext] = None,
     ) -> list[Path]:
+        if conflict_action == ConflictAction.REPLACE:
+            for src in sources:
+                _guard_replace_target(src, dest_dir / src.name)
         dest_dir.mkdir(parents=True, exist_ok=True)
         rs = load_rust_core()
         if rs is not None and ctx is None and resolver is None:
@@ -352,6 +374,7 @@ class FileOperationsService:
             if action == ConflictAction.SKIP:
                 continue
             if final_dst.exists() and action == ConflictAction.REPLACE:
+                _guard_replace_target(src, final_dst)
                 if final_dst.is_dir() and not final_dst.is_symlink():
                     shutil.rmtree(final_dst)
                 else:
