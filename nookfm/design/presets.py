@@ -18,6 +18,7 @@ from typing import Any
 
 DEFAULT_PRESET = "atlas"
 PRESET_KEY = "appearance.design_preset"
+VARIANT_KEY_NAME = "appearance.design_variant"
 BACKUP_KEY = "appearance.design_preset_backup"
 SETTINGS_VARIANT_KEY = "appearance.settings_variant"
 ENABLED_KEY = "design.presets"  # master switch: off keeps the plain Hearth Settings window
@@ -315,6 +316,7 @@ def restore_previous(config: Any) -> int:
             config.set(key, _copy(value), save=False)
             count += 1
         config.set(PRESET_KEY, str(backup.get("preset", DEFAULT_PRESET)), save=False)
+        config.set(VARIANT_KEY_NAME, "default", save=False)
         config.set(SETTINGS_VARIANT_KEY, "atlas", save=False)
         config.set(BACKUP_KEY, {}, save=True)
     return count

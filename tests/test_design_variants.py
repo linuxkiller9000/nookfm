@@ -44,3 +44,16 @@ class Variants(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class VariantSync(unittest.TestCase):
+    def test_restore_resets_variant(self):
+        with tempfile.TemporaryDirectory() as d:
+            paths = AppPaths.resolve(base_override=Path(d) / "app")
+            paths.ensure_dirs()
+            cfg = ConfigManager(paths, EventBus())
+            cfg.load()
+            presets.apply_preset(cfg, "jux")
+            presets.apply_variant(cfg, "rose")
+            presets.restore_previous(cfg)
+            self.assertEqual(cfg.get("appearance.design_variant"), "default")

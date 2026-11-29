@@ -1,6 +1,6 @@
 pkgbase = nookfm-git
 	pkgdesc = Lightweight PySide6 file manager with a native Rust core, built for Arch Linux (XFCE and Niri)
-	pkgver = 2.3.2
+	pkgver = 2.3.3
 	pkgrel = 1
 	url = https://github.com/linuxkiller9000/nookfm
 	arch = x86_64

@@ -171,12 +171,21 @@ def _add_look_group(core: NookCoreApp, form: QFormLayout) -> None:
     btn_restore_preset.setToolTip("Put back what the first applied design replaced")
     btn_restore_preset.setEnabled(has_backup(core.config))
 
+    def _sync_variant_combo() -> None:
+        vc = _variant_ref.get("combo")
+        if vc is not None:
+            vc.setCurrentIndex(max(0, vc.findData(str(core.config.get("appearance.design_variant", "default")))))
+
+    _variant_ref: dict = {}
+
     def _apply_preset_clicked() -> None:
         apply_preset(core.config, str(preset_combo.currentData()))
         btn_restore_preset.setEnabled(has_backup(core.config))
+        _sync_variant_combo()
 
     def _restore_preset_clicked() -> None:
         restore_previous(core.config)
+        _sync_variant_combo()
         preset_combo.setCurrentIndex(max(0, preset_combo.findData(current_preset(core.config))))
         btn_restore_preset.setEnabled(has_backup(core.config))
 
@@ -197,6 +206,7 @@ def _add_look_group(core: NookCoreApp, form: QFormLayout) -> None:
     variant_combo.setToolTip("Show the current design in its own colours, dark, light, or with another accent")
     variant_combo.setEnabled(bool(core.config.get(VARIANTS_ENABLED_KEY, True)))
     variant_combo.activated.connect(lambda _i: apply_variant(core.config, str(variant_combo.currentData())))
+    _variant_ref["combo"] = variant_combo
     form.addRow("Variant:", variant_combo)
     form.addRow("", preset_note)
     cb_presets = QCheckBox("Restyle this Settings window to match the design")
