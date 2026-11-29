@@ -215,6 +215,10 @@ class TestPasteNeverSilent(unittest.TestCase):
                 self.assertEqual((root / "dst" / "note.txt").read_text(), "new")
                 self.assertEqual(len(FakeDialog.shown), 1, "paste did not ask about the clash")
                 self.assertTrue(win._core.undo.can_undo())
+                # Undo brings the replaced file back from Trash.
+                worked, _label = win._core.undo.undo()
+                self.assertTrue(worked)
+                self.assertEqual((root / "dst" / "note.txt").read_text(), "old")
             finally:
                 win.close()
                 win.deleteLater()

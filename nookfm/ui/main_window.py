@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (
 
 from nookfm.core.application import NookCoreApp
 from nookfm.core.async_scan import DirectoryScanner
-from nookfm.core.undo import CopyAction, CreateAction, MoveAction, RenameAction, TrashAction
+from nookfm.core.undo import CopyAction, CreateAction, MoveAction, RenameAction, ReplaceUndo, TrashAction
 from nookfm.design.components import NiceToast
 from nookfm.filesystem.archives import create_archive, extract_archive, resolve_extract_here_dir
 from nookfm.filesystem import home as home_mod
@@ -2360,16 +2360,18 @@ class MainWindow(QMainWindow):
         op_name = "Move" if payload.is_cut else "Copy"
 
         moved_pairs: list[tuple[Path, Path]] = []
+        replaced: Optional[list] = [] if bool(self._core.config.get("files.replace_to_trash", True)) else None
         pre_existing = {dest_dir / p.name for p in payload.paths if (dest_dir / p.name).exists()}
 
         def _work(ctx: TaskContext):
             if payload.is_cut:
                 return self._core.operations.move_items(
                     payload.paths, dest_dir, conflict_action=conflict_act, resolver=prompt, ctx=ctx,
-                    pairs_out=moved_pairs,
+                    pairs_out=moved_pairs, replaced_out=replaced,
                 )
             return self._core.operations.copy_items(
-                payload.paths, dest_dir, conflict_action=conflict_act, resolver=prompt, ctx=ctx
+                payload.paths, dest_dir, conflict_action=conflict_act, resolver=prompt, ctx=ctx,
+                replaced_out=replaced,
             )
 
         def _done(rec, res):
@@ -2381,12 +2383,12 @@ class MainWindow(QMainWindow):
             if rec.status.value == "completed" and created:
                 if payload.is_cut:
                     if moved_pairs:
-                        self._core.undo.push(MoveAction(list(moved_pairs)))
+                        self._push_transfer_undo(MoveAction(list(moved_pairs)), replaced)
                 else:
                     # A folder that already existed was merged into: undo must not delete it.
                     fresh = [p for p in created if not (p in pre_existing and p.is_dir())]
                     if fresh:
-                        self._core.undo.push(CopyAction(fresh))
+                        self._push_transfer_undo(CopyAction(fresh), replaced)
             self._report_transfer(rec, "Moved" if payload.is_cut else "Copied", len(payload.paths), created, prompt)
             self._schedule_refresh()
 
@@ -2401,6 +2403,13 @@ class MainWindow(QMainWindow):
             indeterminate=False,
             on_done=_done,
         )
+
+    def _push_transfer_undo(self, action, replaced) -> None:
+        """Push a copy or move undo; when it replaced items (now in Trash) undo also brings them back."""
+        if replaced:
+            self._core.undo.push(ReplaceUndo(action, list(replaced)))
+        else:
+            self._core.undo.push(action)
 
     def duplicate_entries(self, entries: list[FileEntry]) -> None:
         if not entries:
@@ -2500,16 +2509,18 @@ class MainWindow(QMainWindow):
         op_label = "Move" if is_move else "Copy"
 
         moved_pairs: list[tuple[Path, Path]] = []
+        replaced: Optional[list] = [] if bool(self._core.config.get("files.replace_to_trash", True)) else None
         pre_existing = {target_dir / p.name for p in sources if (target_dir / p.name).exists()}
 
         def _work(ctx: TaskContext):
             if is_move:
                 return self._core.operations.move_items(
                     sources, target_dir, conflict_action=conflict_act, resolver=prompt, ctx=ctx,
-                    pairs_out=moved_pairs,
+                    pairs_out=moved_pairs, replaced_out=replaced,
                 )
             return self._core.operations.copy_items(
-                sources, target_dir, conflict_action=conflict_act, resolver=prompt, ctx=ctx
+                sources, target_dir, conflict_action=conflict_act, resolver=prompt, ctx=ctx,
+                replaced_out=replaced,
             )
 
         def _done(rec, res):
@@ -2517,13 +2528,13 @@ class MainWindow(QMainWindow):
             if rec.status.value == "completed" and created:
                 if is_move:
                     if moved_pairs:
-                        self._core.undo.push(MoveAction(list(moved_pairs)))
+                        self._push_transfer_undo(MoveAction(list(moved_pairs)), replaced)
                     for src, dst in moved_pairs:
                         tags_mod.follow_move(src, dst, self._core.config)
                 else:
                     fresh = [p for p in created if not (p in pre_existing and p.is_dir())]
                     if fresh:
-                        self._core.undo.push(CopyAction(fresh))
+                        self._push_transfer_undo(CopyAction(fresh), replaced)
             self._report_transfer(rec, "Moved" if is_move else "Copied", len(sources), created, prompt)
             self._schedule_refresh()
 

@@ -133,6 +133,32 @@ class TrashAction(UndoAction):
 
 
 @dataclass
+class ReplaceUndo(UndoAction):
+    """A copy or move that replaced existing items: undo the transfer, then bring the old items back from Trash."""
+
+    inner: UndoAction
+    replaced: list[TrashedItem] = field(default_factory=list)
+    trash: Optional[TrashService] = None
+    label: str = ""
+
+    def __post_init__(self) -> None:
+        if not self.label:
+            self.label = f"{self.inner.label} (restores {len(self.replaced)} replaced item{'s' if len(self.replaced) != 1 else ''})"
+
+    def undo(self) -> bool:
+        ok = bool(self.inner.undo())
+        if self.trash is None:
+            return False
+        for item in reversed(self.replaced):
+            try:
+                self.trash.restore(item)
+            except OSError as exc:  # pragma: no cover - depends on permissions
+                logger.warning("Undo could not restore replaced %s: %s", item.original_path, exc)
+                ok = False
+        return ok
+
+
+@dataclass
 class CreateAction(UndoAction):
     path: Path
     label: str = ""
@@ -169,7 +195,7 @@ class UndoStack(QObject):
         self._stack: list[UndoAction] = []
 
     def push(self, action: UndoAction) -> None:
-        if isinstance(action, TrashAction) and action.trash is None:
+        if isinstance(action, (TrashAction, ReplaceUndo)) and action.trash is None:
             action.trash = self._trash
         self._stack.append(action)
         if len(self._stack) > MAX_UNDO_STEPS:

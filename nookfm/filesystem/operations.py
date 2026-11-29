@@ -136,6 +136,20 @@ class FileOperationsService:
     def __init__(self, trash_service: TrashService) -> None:
         self._trash = trash_service
 
+    def _displace(self, path: Path, bucket: Optional[list[TrashedItem]]) -> None:
+        """Clear a path that is about to be replaced. With a bucket the old item goes to Trash
+        (and its record is kept so an undo can bring it back); without one it is deleted."""
+        if bucket is not None:
+            try:
+                bucket.append(self._trash.move_to_trash(path))
+                return
+            except OSError:
+                pass  # fall through to a plain delete rather than fail the whole operation
+        if path.is_dir() and not path.is_symlink():
+            shutil.rmtree(path)
+        else:
+            path.unlink()
+
     def create_folder(self, parent: Path, name: str) -> Path:
         clean = name.strip()
         if not clean or "/" in clean or clean in (".", ".."):
@@ -255,7 +269,9 @@ class FileOperationsService:
         resolver: Optional[ConflictResolver] = None,
         override_names: Optional[dict[Path, str]] = None,
         ctx: Optional[TaskContext] = None,
+        replaced_out: Optional[list[TrashedItem]] = None,
     ) -> list[Path]:
+        """replaced_out: when given, a file this copy replaces goes to Trash and its record is added here."""
         dest_dir.mkdir(parents=True, exist_ok=True)
         rs = load_rust_core()
         if rs is not None and ctx is None and resolver is None:
@@ -289,8 +305,8 @@ class FileOperationsService:
             if src.is_dir() and not src.is_symlink():
                 self._copy_dir_recursive(src, final_dst, action, ctx, copied_so_far, grand_total)
             else:
-                if final_dst.exists() and action == ConflictAction.REPLACE and not final_dst.is_dir():
-                    final_dst.unlink()
+                if (final_dst.exists() or final_dst.is_symlink()) and action == ConflictAction.REPLACE and not final_dst.is_dir():
+                    self._displace(final_dst, replaced_out)
                 _copy_single_file(src, final_dst, ctx, copied_so_far, grand_total)
             results.append(final_dst)
         return results
@@ -343,6 +359,7 @@ class FileOperationsService:
         resolver: Optional[ConflictResolver] = None,
         ctx: Optional[TaskContext] = None,
         pairs_out: Optional[list[tuple[Path, Path]]] = None,
+        replaced_out: Optional[list[TrashedItem]] = None,
     ) -> list[Path]:
         """Move items. pairs_out, when given, receives (source, final destination) for each item
         actually moved, so callers can undo exactly those even when some items were skipped."""
@@ -378,10 +395,7 @@ class FileOperationsService:
                 continue
             if final_dst.exists() and action == ConflictAction.REPLACE:
                 _guard_replace_target(src, final_dst)
-                if final_dst.is_dir() and not final_dst.is_symlink():
-                    shutil.rmtree(final_dst)
-                else:
-                    final_dst.unlink()
+                self._displace(final_dst, replaced_out)
             try:
                 os.replace(src, final_dst)
             except OSError:
