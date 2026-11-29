@@ -2359,10 +2359,14 @@ class MainWindow(QMainWindow):
         conflict_act = ConflictAction.RENAME if prompt is not None else self._conflict_policy()
         op_name = "Move" if payload.is_cut else "Copy"
 
+        moved_pairs: list[tuple[Path, Path]] = []
+        pre_existing = {dest_dir / p.name for p in payload.paths if (dest_dir / p.name).exists()}
+
         def _work(ctx: TaskContext):
             if payload.is_cut:
                 return self._core.operations.move_items(
-                    payload.paths, dest_dir, conflict_action=conflict_act, resolver=prompt, ctx=ctx
+                    payload.paths, dest_dir, conflict_action=conflict_act, resolver=prompt, ctx=ctx,
+                    pairs_out=moved_pairs,
                 )
             return self._core.operations.copy_items(
                 payload.paths, dest_dir, conflict_action=conflict_act, resolver=prompt, ctx=ctx
@@ -2372,14 +2376,17 @@ class MainWindow(QMainWindow):
             created = [Path(p) for p in (res or [])]
             if payload.is_cut and rec.status.value == "completed":
                 self._core.clipboard.clear_cut_state()
-                if len(created) == len(payload.paths):
-                    for src, dst in zip(payload.paths, created):
-                        tags_mod.follow_move(src, dst, self._core.config)
+                for src, dst in moved_pairs:
+                    tags_mod.follow_move(src, dst, self._core.config)
             if rec.status.value == "completed" and created:
                 if payload.is_cut:
-                    self._core.undo.push(MoveAction(list(zip(payload.paths, created))))
+                    if moved_pairs:
+                        self._core.undo.push(MoveAction(list(moved_pairs)))
                 else:
-                    self._core.undo.push(CopyAction(created))
+                    # A folder that already existed was merged into: undo must not delete it.
+                    fresh = [p for p in created if not (p in pre_existing and p.is_dir())]
+                    if fresh:
+                        self._core.undo.push(CopyAction(fresh))
             self._report_transfer(rec, "Moved" if payload.is_cut else "Copied", len(payload.paths), created, prompt)
             self._schedule_refresh()
 
@@ -2492,10 +2499,14 @@ class MainWindow(QMainWindow):
         is_move = op == "move"
         op_label = "Move" if is_move else "Copy"
 
+        moved_pairs: list[tuple[Path, Path]] = []
+        pre_existing = {target_dir / p.name for p in sources if (target_dir / p.name).exists()}
+
         def _work(ctx: TaskContext):
             if is_move:
                 return self._core.operations.move_items(
-                    sources, target_dir, conflict_action=conflict_act, resolver=prompt, ctx=ctx
+                    sources, target_dir, conflict_action=conflict_act, resolver=prompt, ctx=ctx,
+                    pairs_out=moved_pairs,
                 )
             return self._core.operations.copy_items(
                 sources, target_dir, conflict_action=conflict_act, resolver=prompt, ctx=ctx
@@ -2505,12 +2516,14 @@ class MainWindow(QMainWindow):
             created = [Path(p) for p in (res or [])]
             if rec.status.value == "completed" and created:
                 if is_move:
-                    self._core.undo.push(MoveAction(list(zip(sources, created))))
-                    if len(created) == len(sources):
-                        for src, dst in zip(sources, created):
-                            tags_mod.follow_move(src, dst, self._core.config)
+                    if moved_pairs:
+                        self._core.undo.push(MoveAction(list(moved_pairs)))
+                    for src, dst in moved_pairs:
+                        tags_mod.follow_move(src, dst, self._core.config)
                 else:
-                    self._core.undo.push(CopyAction(created))
+                    fresh = [p for p in created if not (p in pre_existing and p.is_dir())]
+                    if fresh:
+                        self._core.undo.push(CopyAction(fresh))
             self._report_transfer(rec, "Moved" if is_move else "Copied", len(sources), created, prompt)
             self._schedule_refresh()
 

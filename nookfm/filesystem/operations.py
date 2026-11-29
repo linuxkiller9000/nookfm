@@ -342,7 +342,10 @@ class FileOperationsService:
         conflict_action: ConflictAction = ConflictAction.RENAME,
         resolver: Optional[ConflictResolver] = None,
         ctx: Optional[TaskContext] = None,
+        pairs_out: Optional[list[tuple[Path, Path]]] = None,
     ) -> list[Path]:
+        """Move items. pairs_out, when given, receives (source, final destination) for each item
+        actually moved, so callers can undo exactly those even when some items were skipped."""
         if conflict_action == ConflictAction.REPLACE:
             for src in sources:
                 _guard_replace_target(src, dest_dir / src.name)
@@ -386,6 +389,8 @@ class FileOperationsService:
                 self.copy_items([src], dest_dir, conflict_action=action, override_names={src: final_dst.name}, ctx=ctx)
                 self.delete_permanently([src])
             results.append(final_dst)
+            if pairs_out is not None:
+                pairs_out.append((src, final_dst))
             if ctx is not None:
                 ctx.set_progress(idx / total, f"Moved {src.name}")
         return results

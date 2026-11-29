@@ -63,3 +63,28 @@ class TestCancelledCopyLeavesNoPartialFile(unittest.TestCase):
         with self.assertRaises(TaskCancelledError):
             FileOperationsService(None).copy_items([d / "big.bin"], d / "out", ctx=Ctx())
         self.assertEqual(list((d / "out").iterdir()), [])
+
+
+class TestMovePairs(unittest.TestCase):
+    def test_pairs_skip_the_skipped_item(self) -> None:
+        d = Path(tempfile.mkdtemp())
+        (d / "src").mkdir()
+        (d / "dst").mkdir()
+        for n in "abc":
+            (d / "src" / n).write_text(n)
+        (d / "dst" / "b").write_text("existing")
+        pairs: list = []
+        FileOperationsService(None).move_items(
+            [d / "src" / "a", d / "src" / "b", d / "src" / "c"],
+            d / "dst",
+            conflict_action=ConflictAction.SKIP,
+            resolver=lambda s, t: ConflictAction.SKIP,
+            pairs_out=pairs,
+        )
+        self.assertEqual(pairs, [(d / "src" / "a", d / "dst" / "a"), (d / "src" / "c", d / "dst" / "c")])
+        from nookfm.core.undo import MoveAction
+
+        self.assertTrue(MoveAction(pairs).undo())
+        self.assertEqual((d / "src" / "c").read_text(), "c")
+        self.assertEqual((d / "src" / "b").read_text(), "b")
+        self.assertEqual((d / "dst" / "b").read_text(), "existing")
