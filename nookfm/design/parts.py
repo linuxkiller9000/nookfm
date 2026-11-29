@@ -318,6 +318,7 @@ def atlas_qss(part: str, dark: bool = False) -> str:
         QFrame#Sidebar QPushButton:checked, QFrame#Sidebar QToolButton:checked {{
             background: {colors['selected']}; font-weight: 600;
         }}
+        QFrame#Sidebar QPushButton[current="true"] {{ background: {colors['selected']}; font-weight: 600; }}
         QFrame#Sidebar QPushButton:disabled {{ color: {colors['muted']}; }}
         QFrame#Sidebar QListWidget {{ background: transparent; border: none; outline: none; }}
         QFrame#Sidebar QListWidget::item {{

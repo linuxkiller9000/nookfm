@@ -348,3 +348,43 @@ def apply_settings_variant(config: Any, window: Any) -> None:
         window.setStyleSheet(base + marker + settings_variant_qss(config, variant))
     except Exception:
         pass
+
+
+def sidebar_overlay_qss(config: Any) -> str:
+    """Extra sidebar rules for the active preset (empty for Atlas Dark or when presets are off)."""
+    if not bool(config.get(ENABLED_KEY, True)):
+        return ""
+    vid = settings_variant(config).variant_id
+    if vid == "atlas":
+        return ""
+    from nookfm.design.parts import theme_is_dark
+
+    dark = theme_is_dark(config)
+    accent = str(config.get("appearance.accent_color", "") or "") or "#6f9bff"
+    sel_text = "#ffffff"
+    hover = "rgba(255,255,255,0.06)" if dark else "rgba(0,0,0,0.05)"
+    idle = "rgba(255,255,255,0.10)" if dark else "rgba(0,0,0,0.08)"
+    sel = {"pill": f"background: {accent}; color: {sel_text}; font-weight: 600;"}
+    rules = {
+        # radius, selected rule, row min height
+        "jux": (12, sel["pill"], 30),
+        "mix": (10, sel["pill"], 28),
+        "finder": (7, f"background: {idle}; font-weight: 600;", 24),
+        "thunar": (0, f"background: {accent}; color: {sel_text};", 20),
+        "dolphin": (4, f"background: {idle}; border-left: 3px solid {accent};", 24),
+        "explorer": (3, f"background: {idle}; border-left: 3px solid {accent};", 26),
+    }
+    if vid not in rules:
+        return ""
+    radius, selected, row = rules[vid]
+    both = "QFrame#Sidebar, QFrame#SidebarPanel"
+    return f"""
+    QFrame#Sidebar QPushButton, QFrame#Sidebar QToolButton, QFrame#SidebarPanel QPushButton, QFrame#SidebarPanel QToolButton {{
+        border-radius: {radius}px; min-height: {row}px; text-align: left;
+    }}
+    QFrame#Sidebar QPushButton:hover, QFrame#Sidebar QToolButton:hover, QFrame#SidebarPanel QPushButton:hover, QFrame#SidebarPanel QToolButton:hover {{ background: {hover}; }}
+    QFrame#Sidebar QPushButton:checked, QFrame#Sidebar QToolButton:checked, QFrame#SidebarPanel QPushButton:checked, QFrame#SidebarPanel QToolButton:checked {{ {selected} }}
+    QFrame#Sidebar QPushButton[current="true"], QFrame#SidebarPanel QPushButton[current="true"] {{ {selected} }}
+    QFrame#Sidebar QListWidget::item, QFrame#SidebarPanel QListWidget::item {{ border-radius: {radius}px; }}
+    QFrame#Sidebar QListWidget::item:selected, QFrame#SidebarPanel QListWidget::item:selected {{ {selected} }}
+    """

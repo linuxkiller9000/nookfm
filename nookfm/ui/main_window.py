@@ -1080,6 +1080,10 @@ class MainWindow(QMainWindow):
         )
         special_lbl = {"trash": "Trash", "recent": "Recent Files", "home": "Start Page"}.get(sess.special)
         self.toolbar.set_path(sess.state.path, special_lbl)
+        try:
+            self.sidebar.mark_current(sess.state.path, sess.special or "")
+        except Exception:
+            pass
         self.search_panel.set_context_dirs(sess.state.path)
         self._on_pane_selection_changed(pane.pane_id, pane.file_area.selected_entries())
 
@@ -1407,6 +1411,10 @@ class MainWindow(QMainWindow):
         pane.set_path(path)
         if is_active:
             self.toolbar.set_path(path)
+            try:
+                self.sidebar.mark_current(path)
+            except Exception:
+                pass
             self.search_panel.set_context_dirs(path)
         show_hidden = bool(self._core.config.get("files.show_hidden", False))
         sort_by = str(folder_state.get("sort_by") or self._core.config.get("files.sort_by", "name"))

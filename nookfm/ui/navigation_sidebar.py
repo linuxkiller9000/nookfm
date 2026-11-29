@@ -498,17 +498,45 @@ class NavigationSidebar(QFrame):
             self.setObjectName("Sidebar")
             self.setAttribute(Qt.WA_StyledBackground, True)
             self.setMinimumWidth(200)
-            set_style_if_changed(self, atlas_qss_for(config, "sidebar"))
+            from nookfm.design.presets import sidebar_overlay_qss
+
+            set_style_if_changed(self, atlas_qss_for(config, "sidebar") + sidebar_overlay_qss(config))
             self._style_sidebar_buttons(pad, colors["text"], tint_icon)
         else:
+            from nookfm.design.presets import sidebar_overlay_qss
+
             pad = "2px 8px" if compact else "4px 8px"
             self.setObjectName("SidebarPanel")
-            set_style_if_changed(self, "")
+            set_style_if_changed(self, sidebar_overlay_qss(config))
             self.setMinimumWidth(160)
             self._style_sidebar_buttons(pad, None, tint_icon)
         style = self.style()
         style.unpolish(self)
         style.polish(self)
+
+    def mark_current(self, path: Optional[Path], special: str = "") -> None:
+        """Mark the place button that matches the folder in view (setting: sidebars.highlight_current)."""
+        self._current_place = (path, special)
+        wanted = ""
+        if path is not None and not special and bool(self._core.config.get("sidebars.highlight_current", True)):
+            wanted = str(path)
+        best = None
+        best_len = -1
+        for button in self.findChildren(QPushButton):
+            if not is_qt_valid(button):
+                continue
+            target = button.property("nav_target")
+            if wanted and target and (wanted == target):
+                best, best_len = button, len(str(target))
+        for button in self.findChildren(QPushButton):
+            if not is_qt_valid(button):
+                continue
+            on = "true" if (button is best) else "false"
+            if button.property("nav_target") is not None and button.property("current") != on:
+                button.setProperty("current", on)
+                style = button.style()
+                style.unpolish(button)
+                style.polish(button)
 
     def _style_sidebar_buttons(self, pad: str, icon_color: Optional[str], tint_icon) -> None:
         """Row padding follows the density setting; pack icons take one color per look."""
@@ -681,6 +709,7 @@ class NavigationSidebar(QFrame):
                 sec.body_layout.addWidget(spec.widget_factory(self))
             except Exception:
                 pass
+        self._remark_current()
 
         self._apply_section_order()
         self.apply_look(self._core.config)
@@ -688,6 +717,11 @@ class NavigationSidebar(QFrame):
             self._apply_edit_filters()
         self._layout.addStretch(1)
         self._refresh_bookmarks()
+
+    def _remark_current(self) -> None:
+        place = getattr(self, "_current_place", None)
+        if place is not None:
+            self.mark_current(place[0], place[1])
 
     def _section_title(self, sec_id: str, default: str) -> str:
         titles = self._core.config.get("sidebars.section_titles", {}) or {}
@@ -756,6 +790,7 @@ class NavigationSidebar(QFrame):
         btn.setStyleSheet(f"text-align: left; padding: {pad};")
         btn.clicked.connect(slot)
         if drop_dir is not None:
+            btn.setProperty("nav_target", str(drop_dir))
             btn.dropped_paths.connect(lambda srcs, mods, dst=drop_dir: self._emit_dir_drop(srcs, mods, dst))
             btn.drag_hovered.connect(
                 lambda dst=drop_dir: self._spring_hover.arm(str(dst), dst)

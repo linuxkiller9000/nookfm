@@ -122,3 +122,31 @@ class TintIconTests(unittest.TestCase):
         out = tint_icon(QIcon(QPixmap.fromImage(img)), "#1d1d1f", 18).pixmap(QSize(18, 18)).toImage()
         self.assertEqual(out.pixelColor(8, 8).name(), "#1d1d1f")
         self.assertEqual(out.pixelColor(2, 2).alpha(), 0)
+
+
+class SidebarCurrentTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def test_sidebar_marks_current_place_and_setting_turns_it_off(self):
+        import tempfile as _t
+
+        from nookfm.ui.navigation_sidebar import NavigationSidebar
+
+        with _t.TemporaryDirectory() as tmp:
+            core = NookCoreApp(base_dir_override=Path(tmp), load_plugins=False)
+            sb = NavigationSidebar(core)
+            home = Path.home()
+            sb.mark_current(home)
+            marked = [b for b in sb.findChildren(__import__("PySide6.QtWidgets", fromlist=["QPushButton"]).QPushButton) if b.property("current") == "true"]
+            self.assertEqual(len(marked), 1)
+            self.assertEqual(marked[0].property("nav_target"), str(home))
+            sb.mark_current(Path("/nonexistent/zzz"))
+            self.assertFalse([b for b in sb.findChildren(type(marked[0])) if b.property("current") == "true"])
+            sb.mark_current(home, "trash")  # special views never match a folder
+            self.assertFalse([b for b in sb.findChildren(type(marked[0])) if b.property("current") == "true"])
+            core.config.set("sidebars.highlight_current", False)
+            sb.mark_current(home)
+            self.assertFalse([b for b in sb.findChildren(type(marked[0])) if b.property("current") == "true"])
+            sb.cleanup()

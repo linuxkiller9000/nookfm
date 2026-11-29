@@ -215,6 +215,7 @@ def default_config() -> dict[str, Any]:
             "section_titles": {},
             "show_icons": True,
             "density": "comfortable",
+            "highlight_current": True,  # mark the sidebar place that matches the folder you are in
             "left_side": "left",
             "right_tabs": ["overview", "changes", "activity", "history"],
             "right_pinned_tab": "",

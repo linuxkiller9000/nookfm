@@ -757,6 +757,10 @@ def build_sidebars_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     cb_icons.setChecked(bool(core.config.get("sidebars.show_icons", True)))
     cb_icons.toggled.connect(lambda v: core.config.set("sidebars.show_icons", v))
 
+    cb_current = QCheckBox("Highlight the sidebar place that matches the current folder")
+    cb_current.setChecked(bool(core.config.get("sidebars.highlight_current", True)))
+    cb_current.toggled.connect(lambda v: core.config.set("sidebars.highlight_current", v))
+
     cb_right = QCheckBox("Show the right panel")
     cb_right.setChecked(bool(core.config.get("sidebars.right_visible", True)))
     cb_right.toggled.connect(lambda v: core.config.set("sidebars.right_visible", v))
@@ -773,6 +777,7 @@ def build_sidebars_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     combo_rtab.currentTextChanged.connect(lambda v: core.config.set("sidebars.default_right_tab", v))
 
     form.addRow("Navigation sidebar:", cb_left)
+    form.addRow("", cb_current)
     form.addRow("Side:", combo_side)
     form.addRow("Width:", spin_lw)
     form.addRow("Density:", combo_density)
