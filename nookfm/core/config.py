@@ -149,6 +149,7 @@ def default_config() -> dict[str, Any]:
         "browser": {
             # Built-in web tab. Off by default: it needs the optional qt6-webengine package (see ui/web_tab.py COST_NOTE).
             "builtin": False,
+            "address_bar_urls": True,  # a web address typed in the address bar opens in the web tab or the default browser
         },
         "files": {
             "list_icon_size": 32,  # 16-48; the shipped icon pack carries a small label, so 32 reads cleanly

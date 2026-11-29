@@ -122,6 +122,9 @@ Every major milestone, feature addition, refactor, removal, and stability fix ac
   - Added executable root `./build.sh` supporting one-command local AUR build & install via `paru -Bi packaging/arch` (`--pkg-only`, `--srcinfo`, `--check`/`--dry-run`, `--noconfirm`, `--all`) AND portable AppImage generation via `./build.sh --appimage` (`packaging/appimage/build_appimage.sh`, with `--download-tool` / `--appdir-only` and `--portable` sidecar config mode).
   - Organized Arch packaging cleanly under `packaging/arch/` (`PKGBUILD`, `.SRCINFO`), AppImage tooling under `packaging/appimage/`, and desktop assets under `packaging/xdg/` (`nookfm.desktop`, `nookfm.svg`).
 
+### v2.3.3 (unreleased) — Web addresses in the address bar
+- A web address typed or pasted in the address bar opens in the web tab (if on and installed) or the default browser, instead of "Path does not exist". Setting: Files & Folders > Address bar. A missing qt6-webengine now shows a clear toast, and a failed browser hand-over falls back to xdg-open.
+
 ### v2.3.2 — Open With, settings and design variants
 - **Open With** lists every installed program: it now scans `XDG_DATA_DIRS`, Flatpak and Snap exports, and keeps hidden (NoDisplay) entries such as imv and imv-dir. A "Show all programs" box lists programs that do not declare the file type. A custom command line (for example `imv-dir %f`) can be typed, is saved in `files.open_with_commands`, and can be remembered per type.
 - **Layout Editor button** no longer disappears when a design is applied; old configs that lost it get it back once.

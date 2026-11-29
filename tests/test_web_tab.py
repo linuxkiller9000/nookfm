@@ -88,6 +88,28 @@ class WebTabWindowTests(unittest.TestCase):
         win.search_panel._activate_first_result()
         self.assertEqual(got, [])
 
+    def test_address_bar_url_goes_to_browser_not_path_error(self):
+        win = self._win()
+        with mock.patch.object(web_tab, "open_external", return_value=True) as ext:
+            win.toolbar.location_edit.setText("https://www.youtube.com/watch?v=abc")
+            win.toolbar._on_location_entered()
+        ext.assert_called_once_with("https://www.youtube.com/watch?v=abc")
+
+    def test_address_bar_url_setting_off(self):
+        win = self._win(**{"browser.address_bar_urls": False})
+        with mock.patch.object(web_tab, "open_external") as ext:
+            win.toolbar.location_edit.setText("https://example.com")
+            win.toolbar._on_location_entered()
+        ext.assert_not_called()
+
+    def test_missing_webengine_warns_in_toast(self):
+        win = self._win(**{"browser.builtin": True})
+        with mock.patch.object(web_tab, "webengine_available", return_value=False), \
+                mock.patch.object(web_tab, "open_external", return_value=True), \
+                mock.patch.object(win.toast, "show_message") as toast:
+            win.open_web_address("https://example.com")
+        self.assertIn("qt6-webengine", toast.call_args[0][0])
+
     @unittest.skipUnless(web_tab.webengine_available(), "QtWebEngine not installed")
     def test_builtin_tab_opens_and_closes(self):
         win = self._win(**{"browser.builtin": True})

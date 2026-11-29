@@ -466,6 +466,7 @@ class MainWindow(QMainWindow):
         self.toolbar.toggle_hidden_requested.connect(self.set_show_hidden)
         self.toolbar.toggle_search_requested.connect(self.toggle_search)
         self.toolbar.zoxide_requested.connect(self.open_zoxide_jump)
+        self.toolbar.url_requested.connect(self._address_bar_url)
         self.toolbar.convert_requested.connect(lambda: self.open_converter([e.path for e in self.file_area().selected_entries()]))
         self.toolbar.batch_requested.connect(lambda: self.open_batch_actions([e.path for e in self.file_area().selected_entries()]))
         self.toolbar.hotkeys_requested.connect(self.show_shortcuts_overlay)
@@ -2966,11 +2967,22 @@ class MainWindow(QMainWindow):
         text = "\n".join(str(e.path) if full else e.name for e in entries)
         self._core.clipboard.copy_text(text)
 
+    def _address_bar_url(self, url: str) -> None:
+        if bool(self._core.config.get("browser.address_bar_urls", True)):
+            self.open_web_address(url)
+        else:
+            self.toast.show_message("Web addresses in the address bar are turned off (Settings > Files & Folders > Address bar)", "warning")
+
     def open_web_address(self, url: str) -> None:
         """Open a web address in the built-in tab when enabled and available, else in the default browser."""
         from nookfm.ui import web_tab
 
         cfg = self._core.config
+        if bool(cfg.get("browser.builtin", False)) and not web_tab.webengine_available():
+            self.toast.show_message(
+                "The built-in browser needs the optional package qt6-webengine (pacman -S qt6-webengine). Opening in your default browser.",
+                "warning",
+            )
         if bool(cfg.get("browser.builtin", False)) and web_tab.webengine_available():
             if self._web_panel is None:
                 web_tab.prepare_for_webengine(MainWindow._all_windows)
@@ -2982,7 +2994,9 @@ class MainWindow(QMainWindow):
                 self._web_panel.show()
                 self.search_panel.hide()
                 return
-        web_tab.open_external(url)
+            self.toast.show_message("The built-in browser could not start. Opening in your default browser.", "warning")
+        if not web_tab.open_external(url):
+            self.toast.show_message("Could not open the address in your default browser (xdg-open failed)", "error")
 
     def _close_web_panel(self) -> None:
         if self._web_panel is not None:

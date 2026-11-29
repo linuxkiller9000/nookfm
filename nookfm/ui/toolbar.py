@@ -209,6 +209,7 @@ class NookToolbar(QFrame):
     toggle_hidden_requested = Signal(bool)
     toggle_search_requested = Signal()
     zoxide_requested = Signal()
+    url_requested = Signal(str)
     convert_requested = Signal()
     batch_requested = Signal()
     settings_requested = Signal()
@@ -787,6 +788,14 @@ class NookToolbar(QFrame):
         raw = self.location_edit.text().strip()
         if raw.startswith("z:"):
             self.zoxide_requested.emit()
+            return
+        from nookfm.ui import web_tab
+
+        if web_tab.is_web_address(raw):
+            clear_focus_safely(self.location_edit)
+            if self._show_breadcrumbs:
+                self._loc_stack.setCurrentWidget(self.breadcrumbs)
+            self.url_requested.emit(raw)
             return
         target = Path(raw).expanduser()
         clear_focus_safely(self.location_edit)

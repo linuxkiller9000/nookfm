@@ -59,7 +59,21 @@ def prepare_for_webengine(windows) -> None:
 
 
 def open_external(url: str) -> bool:
-    return bool(QDesktopServices.openUrl(QUrl(normalize(url))))
+    """Default browser through Qt, with xdg-open as the fallback when Qt cannot hand it over."""
+    target = normalize(url)
+    if QDesktopServices.openUrl(QUrl(target)):
+        return True
+    import shutil
+    import subprocess
+
+    opener = shutil.which("xdg-open")
+    if not opener:
+        return False
+    try:
+        subprocess.Popen([opener, target], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        return True
+    except OSError:
+        return False
 
 
 class WebBrowserPanel(QFrame):
