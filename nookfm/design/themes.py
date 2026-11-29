@@ -1206,6 +1206,12 @@ class ThemeManager:
             tokens.density,
         )
         qss = build_stylesheet(tokens)
+        try:
+            from nookfm.design.elements import element_qss
+
+            qss += element_qss(self._config, tokens)
+        except Exception:
+            logger.debug("Element style skipped", exc_info=True)
         if sig == self._last_applied_theme_sig and qss == self._last_applied_qss:
             return
         try:

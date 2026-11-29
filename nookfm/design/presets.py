@@ -183,6 +183,12 @@ def _build() -> list[DesignPreset]:
 
 PRESETS: list[DesignPreset] = _build()
 
+# Each design picks a default element style; Settings > Appearance > Element style overrides it.
+_PRESET_ELEMENT_STYLE = {"atlas": "default", "jux": "soft", "finder": "soft", "thunar": "default",
+                         "dolphin": "flat", "explorer": "square", "mix": "glass"}
+for _p in PRESETS:
+    _p.values["appearance.element_style"] = _PRESET_ELEMENT_STYLE.get(_p.preset_id, "default")
+
 
 def preset_ids() -> list[str]:
     return [p.preset_id for p in PRESETS]

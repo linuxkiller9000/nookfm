@@ -197,6 +197,21 @@ def _add_look_group(core: NookCoreApp, form: QFormLayout) -> None:
     cb_presets.toggled.connect(lambda v: core.config.set("design.presets", bool(v)))
     form.addRow("", cb_presets)
 
+    from nookfm.design.elements import ELEMENT_KEY, element_choices, get_element_style
+
+    el_combo = QComboBox()
+    for eid, elabel in element_choices():
+        el_combo.addItem(elabel, eid)
+    el_combo.setCurrentIndex(max(0, el_combo.findData(str(core.config.get(ELEMENT_KEY, "default")))))
+    el_combo.setToolTip(get_element_style(el_combo.currentData()).description)
+
+    def _element_changed(_i: int) -> None:
+        el_combo.setToolTip(get_element_style(el_combo.currentData()).description)
+        core.config.set(ELEMENT_KEY, str(el_combo.currentData()))
+
+    el_combo.currentIndexChanged.connect(_element_changed)
+    form.addRow("Element style:", el_combo)
+
     master = QComboBox()
     for look_id, label in choices:
         master.addItem(f"{label} everywhere", look_id)

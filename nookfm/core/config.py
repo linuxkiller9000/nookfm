@@ -110,6 +110,7 @@ def default_config() -> dict[str, Any]:
                 "settings": "atlas",
             },
             "ui_style": "atlas",
+            "element_style": "default",  # see nookfm.design.elements; a preset picks one, you can override
             "design_preset": "atlas",  # one of nookfm.design.presets
             "design_preset_backup": {},  # what the first applied preset replaced, for Restore previous
             "settings_variant": "atlas",
