@@ -254,6 +254,8 @@ class QuickPreviewDialog(QDialog):
             )
             player.apply_prefs(
                 autoplay=quick_autoplay,
+                preview_mpv=False,  # Space preview never uses mpv: ffmpeg stills, Qt for playback
+                mpv_cap=bool(self._core.config.get("media.mpv_session_cap", True)),
                 loop=bool(self._core.config.get("media.loop", False)),
                 volume=int(self._core.config.get("media.volume", 75) or 0),
                 muted=bool(self._core.config.get("media.muted", False)),

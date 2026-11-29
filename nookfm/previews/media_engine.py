@@ -96,6 +96,14 @@ def sibling_media(path: Path) -> list[Path]:
 
 def can_embed_video() -> bool:
     """mpv can draw inside the panel only on X11. Elsewhere it would open its own window, so Qt plays video."""
+    try:
+        from PySide6.QtGui import QGuiApplication
+
+        name = QGuiApplication.platformName()
+        if name:
+            return name in ("xcb", "x11")
+    except Exception:
+        pass
     from nookfm.previews.mpv_backend import _is_x11_qt_platform
 
     return _is_x11_qt_platform()

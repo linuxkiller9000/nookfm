@@ -321,6 +321,8 @@ def default_config() -> dict[str, Any]:
         "media": {
             "autoplay": False,  # start video/audio playback as soon as a preview opens
             "quick_look_autoplay": False,
+            "preview_mpv": False,  # the right-panel preview may use mpv (off: ffmpeg stills and QtMultimedia; Space preview never does)
+            "mpv_session_cap": True,  # at most one audio and one video mpv session in the whole app, reused
             "stop_on_leave": True,  # stop preview playback when the panel is hidden, the tab changes or the window closes  # same, but only in the Space quick-look window
             "volume": 75,
             "muted": False,

@@ -122,6 +122,13 @@ Every major milestone, feature addition, refactor, removal, and stability fix ac
   - Added executable root `./build.sh` supporting one-command local AUR build & install via `paru -Bi packaging/arch` (`--pkg-only`, `--srcinfo`, `--check`/`--dry-run`, `--noconfirm`, `--all`) AND portable AppImage generation via `./build.sh --appimage` (`packaging/appimage/build_appimage.sh`, with `--download-tool` / `--appdir-only` and `--portable` sidecar config mode).
   - Organized Arch packaging cleanly under `packaging/arch/` (`PKGBUILD`, `.SRCINFO`), AppImage tooling under `packaging/appimage/`, and desktop assets under `packaging/xdg/` (`nookfm.desktop`, `nookfm.svg`).
 
+### Unreleased (after v2.4.1): one player at a time, no black previews, no stray mpv
+
+- Only one thing plays at a time: the music bar, the right-panel preview and the Space preview share one playback hub, so starting one pauses the others. Opening a file in another app stops them all first.
+- Video in the previews is drawn by NookFM itself from the decoder's frames (no native video widget, which could stay black inside the panel).
+- Previews never use mpv by default: ffmpeg stills plus built-in playback (`media.preview_mpv`, default off). The Space preview never uses mpv.
+- mpv is capped to at most one audio and one video session in the whole app, reused (`media.mpv_session_cap`, default on). mpv never opens a window of its own next to the preview.
+
 ### v2.4.1 — Fixes: .url in the Nook browser, no stray mpv window, no autoplay
 
 - A `.url` file now opens in the Nook browser tab. The preview card and the right-click menu have "Open in external browser". Setting: Browser > "Open .url files in" (`browser.link_open`, default `nook`).

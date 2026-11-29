@@ -131,6 +131,8 @@ class MpvIpcClient:
         if self._proc is not None and self._proc.poll() is None and self._sock is not None:
             return True
 
+        if is_video and not (self._win_id and _is_x11_qt_platform()):
+            return False  # never let mpv open a window of its own next to the preview
         self.release()
         self._stop_flag.clear()
         self._has_video_mode = is_video
@@ -171,8 +173,7 @@ class MpvIpcClient:
                 "--input-vo-keyboard=no",
             ])
         else:
-            # Wayland / non-XCB: only open a real playing mpv window when user presses Play
-            args.extend(["--force-window=yes", "--title=NookFM Player (mpv)"])
+            args.extend(["--vid=no", "--force-window=no"])
 
         try:
             self._proc = subprocess.Popen(
@@ -405,6 +406,8 @@ class LibMpvClient:
     def ensure_started(self, is_video: bool) -> bool:
         if self._player is not None:
             return True
+        if is_video and not (self._win_id and _is_x11_qt_platform()):
+            return False
         try:
             import mpv  # type: ignore[import-not-found]
 

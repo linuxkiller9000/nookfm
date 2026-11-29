@@ -451,10 +451,22 @@ class MusicBar(QFrame):
     def _on_duration(self, duration: int) -> None:
         self.time_lbl.setText(f"{format_clock(self._player.position() if self._player else 0)} / {format_clock(duration)}")
 
+    def pause_for_other(self) -> None:
+        """Another player started: pause the bar (the queue and position stay)."""
+        if self._player is not None:
+            try:
+                self._player.pause()
+            except Exception:
+                pass
+
     def _on_state(self, state) -> None:
         from PySide6.QtMultimedia import QMediaPlayer
 
         playing = state == QMediaPlayer.PlaybackState.PlayingState
+        if playing:
+            from nookfm.previews import playback_hub
+
+            playback_hub.claim(self)
         icon = action_icon("pause" if playing else "play", 16)
         if icon is not None and not icon.isNull():
             self.play_btn.setIcon(icon)

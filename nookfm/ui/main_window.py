@@ -1901,6 +1901,9 @@ class MainWindow(QMainWindow):
             self.play_in_music_bar([path])
             return
 
+        from nookfm.previews import playback_hub
+
+        playback_hub.stop_all()
         self.inspector.stop_media()  # opening a file elsewhere must not leave the preview playing too
 
         plan = opening.classify(path)

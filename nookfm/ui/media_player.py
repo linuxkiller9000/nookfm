@@ -61,6 +61,58 @@ def _set_symbol(btn, action: str, text: str, size: int = 18) -> None:
         btn.setText(text)
 
 
+_MPV_OWNERS: "dict[str, Any]" = {}
+
+
+class VideoSurface(QWidget):
+    """Draws video frames itself (QVideoSink to QImage). A QVideoWidget is a native surface that can stay black
+    inside styled, nested panels; painting the frames ourselves always shows them and never opens another window."""
+
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        from PySide6.QtMultimedia import QVideoSink
+
+        self.sink = QVideoSink(self)
+        self._image: Any = None
+        self.sink.videoFrameChanged.connect(self._on_frame)
+        self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, True)
+
+    def _on_frame(self, frame: Any) -> None:
+        if not self.isVisible() or not frame.isValid():
+            return
+        img = frame.toImage()
+        if not img.isNull():
+            self._image = img
+            self.update()
+
+    def clear(self) -> None:
+        self._image = None
+        self.update()
+
+    def isFullScreen(self) -> bool:  # noqa: N802
+        win = self.window()
+        return bool(win is not None and win.isFullScreen())
+
+    def setFullScreen(self, on: bool) -> None:  # noqa: N802
+        win = self.window()
+        if win is not None:
+            win.showFullScreen() if on else win.showNormal()
+
+    def paintEvent(self, _event: Any) -> None:  # noqa: N802
+        from PySide6.QtGui import QColor, QPainter
+
+        p = QPainter(self)
+        p.fillRect(self.rect(), QColor("#05070c"))
+        img = self._image
+        if img is not None and not img.isNull():
+            scaled = img.size().scaled(self.size(), Qt.AspectRatioMode.KeepAspectRatio)
+            x = (self.width() - scaled.width()) // 2
+            y = (self.height() - scaled.height()) // 2
+            p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+            p.drawImage(x, y, img.scaled(scaled, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation))
+        p.end()
+
+
 class SideViewMediaPlayer(QFrame):
     """Low-latency inline preview using hw-accelerated ffmpeg thumbnails instead of live-streaming mpv."""
 
@@ -88,6 +140,8 @@ class SideViewMediaPlayer(QFrame):
         # Playback preferences (filled from settings by apply_prefs)
         self._pref_autoplay = False
         self._stop_on_leave = True
+        self._pref_preview_mpv = False
+        self._pref_mpv_cap = True
         self._pref_loop = False
         self._pref_volume = 75
         self._pref_muted = False
@@ -301,7 +355,34 @@ class SideViewMediaPlayer(QFrame):
         button.setMinimumWidth(width)
         button.setMaximumWidth(width + 6)
 
+    def _engine(self) -> str:
+        """The engine that really plays here. Previews use ffmpeg stills and QtMultimedia unless mpv is allowed."""
+        eng = resolve_backend(self._pref_backend)
+        if eng == "mpv" and not self._pref_preview_mpv:
+            return "qt"
+        return eng
+
+    def release_mpv(self) -> None:
+        """Give up this player's mpv session (another player needs the one allowed session of its kind)."""
+        if self._mpv is not None:
+            try:
+                self._mpv.stop()
+                self._mpv.release()
+            except Exception:
+                pass
+            self._mpv = None
+            self._playing = False
+            self._set_play_label(False)
+
+    def pause_for_other(self) -> None:
+        """Another player started: stop this one."""
+        self.pause_playback()
+
     def _set_play_label(self, playing: bool) -> None:
+        if playing:
+            from nookfm.previews import playback_hub
+
+            playback_hub.claim(self)
         self._btn_play.setText(glyph("pause", "Pause") if playing else glyph("play", "Play"))
         _set_symbol(self._btn_play, "pause" if playing else "play",
                     glyph("pause", "Pause") if playing else glyph("play", "Play"))
@@ -312,6 +393,8 @@ class SideViewMediaPlayer(QFrame):
         *,
         autoplay: Optional[bool] = None,
         stop_on_leave: Optional[bool] = None,
+        preview_mpv: Optional[bool] = None,
+        mpv_cap: Optional[bool] = None,
         loop: Optional[bool] = None,
         volume: Optional[int] = None,
         muted: Optional[bool] = None,
@@ -325,6 +408,10 @@ class SideViewMediaPlayer(QFrame):
             self._pref_autoplay = bool(autoplay)
         if stop_on_leave is not None:
             self._stop_on_leave = bool(stop_on_leave)
+        if preview_mpv is not None:
+            self._pref_preview_mpv = bool(preview_mpv)
+        if mpv_cap is not None:
+            self._pref_mpv_cap = bool(mpv_cap)
         if loop is not None:
             self._pref_loop = bool(loop)
             self._btn_loop.blockSignals(True)
@@ -382,11 +469,8 @@ class SideViewMediaPlayer(QFrame):
         if self._video_widget is not None:
             return self._video_widget
         try:
-            from PySide6.QtMultimediaWidgets import QVideoWidget
-
-            widget = QVideoWidget(self)
+            widget = VideoSurface(self)
             widget.setMinimumHeight(140 if self._compact else 260)
-            widget.setStyleSheet("background-color: #05070c; border-radius: 6px;")
             widget.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             widget.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
             # place it directly under the thumbnail label, inside the same layout
@@ -461,7 +545,10 @@ class SideViewMediaPlayer(QFrame):
     def _launch_external_player(self) -> None:
         if self._current_path is None:
             return
-        self.pause_playback()  # one player at a time: the system player takes over
+        from nookfm.previews import playback_hub
+
+        playback_hub.stop_all()  # one player at a time: the system player takes over
+        self.pause_playback()
         for opener in ("gio", "xdg-open"):
             exe = shutil.which(opener)
             if not exe:
@@ -572,7 +659,7 @@ class SideViewMediaPlayer(QFrame):
         caps = detect_ffmpeg_hwaccel()
         hw_tag = caps.preferred_hwaccel if caps.has_ffmpeg else "static"
         self._label_locked = False
-        engine = resolve_backend(self._pref_backend)
+        engine = self._engine()
         if engine == "mpv":
             self._backend_lbl.setText(f"mpv ready · ffmpeg ({hw_tag}) thumbnails")
         elif engine == "external":
@@ -710,7 +797,7 @@ class SideViewMediaPlayer(QFrame):
                 widget = self._ensure_video_widget()
                 if widget is not None:
                     try:
-                        self._qt_player.setVideoOutput(widget)
+                        self._qt_player.setVideoSink(widget.sink)
                         self._qt_video_out = widget
                     except Exception:
                         return False
@@ -731,7 +818,7 @@ class SideViewMediaPlayer(QFrame):
                 widget = self._ensure_video_widget()
                 if widget is None:
                     return False
-                player.setVideoOutput(widget)
+                player.setVideoSink(widget.sink)
                 self._qt_video_out = widget
             self._qt_player = player
             self._qt_audio = audio
@@ -761,7 +848,7 @@ class SideViewMediaPlayer(QFrame):
             if self._pref_backend == "external":
                 self._launch_external_player()
                 return
-            if resolve_backend(self._pref_backend) == "mpv" and can_embed_video():
+            if self._engine() == "mpv" and self._pref_backend == "mpv" and can_embed_video():
                 if self._mpv is not None and self._mpv.is_loaded(self._current_path):
                     playing = self._mpv.toggle_paused()
                     self._playing = playing
@@ -800,7 +887,7 @@ class SideViewMediaPlayer(QFrame):
             return
 
         # Audio file lightweight playback
-        if resolve_backend(self._pref_backend) == "mpv":
+        if self._engine() == "mpv":
             if self._mpv is not None and self._mpv.is_loaded(self._current_path):
                 playing = self._mpv.toggle_paused()
                 self._playing = playing
@@ -833,6 +920,13 @@ class SideViewMediaPlayer(QFrame):
                 return self._mpv
             self._mpv.release()
             self._mpv = None
+        if self._pref_mpv_cap:
+            kind = "video" if with_video else "audio"
+            other = _MPV_OWNERS.get(kind)
+            other = other() if other is not None else None
+            if other is not None and other is not self:
+                other.release_mpv()  # reuse: at most one audio and one video mpv in the whole app
+            _MPV_OWNERS[kind] = weakref.ref(self)
         win_id: Optional[int] = None
         if with_video:
             widget = self._ensure_video_widget()
@@ -1030,7 +1124,7 @@ class SideViewMediaPlayer(QFrame):
             try:
                 player.stop()
                 player.setSource(QUrl())
-                player.setVideoOutput(None)
+                player.setVideoSink(None)
                 player.setAudioOutput(None)
                 player.deleteLater()
             except Exception:

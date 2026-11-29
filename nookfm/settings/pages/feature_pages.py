@@ -346,6 +346,8 @@ def build_media_page(core: NookCoreApp, parent: QWidget) -> QWidget:
 
     add_check("media.autoplay", "Play video and audio as soon as a preview opens", False)
     add_check("media.stop_on_leave", "Stop playing when the preview is hidden, the tab changes or another player opens", True)
+    add_check("media.preview_mpv", "Let the right-panel preview use mpv (off: ffmpeg stills and built-in playback)", False)
+    add_check("media.mpv_session_cap", "Keep at most one audio and one video mpv session open, and reuse them", True)
     add_check("media.quick_look_autoplay", "Play as soon as the Space quick look opens", False)
     add_check("media.loop", "Loop playback", False)
     add_check("media.muted", "Start muted", False)

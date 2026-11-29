@@ -795,6 +795,8 @@ class InspectorSidebar(QFrame):
             self._media_player.apply_prefs(
                 autoplay=bool(self._core.config.get("media.autoplay", False)),
                 stop_on_leave=bool(self._core.config.get("media.stop_on_leave", True)),
+                preview_mpv=bool(self._core.config.get("media.preview_mpv", False)),
+                mpv_cap=bool(self._core.config.get("media.mpv_session_cap", True)),
                 loop=bool(self._core.config.get("media.loop", False)),
                 volume=int(self._core.config.get("media.volume", 75) or 0),
                 muted=bool(self._core.config.get("media.muted", False)),
