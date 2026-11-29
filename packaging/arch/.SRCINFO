@@ -1,6 +1,6 @@
 pkgbase = nookfm
 	pkgdesc = Lightweight, modular PySide6 file manager with native Rust core engineered for Arch Linux (XFCE & Niri)
-	pkgver = 2.2.3
+	pkgver = 2.3.0
 	pkgrel = 1
 	url = https://example.org/nookfm
 	arch = x86_64
@@ -28,5 +28,6 @@ pkgbase = nookfm
 	optdepends = unrar: RAR archive extraction
 	optdepends = udisks2: unprivileged drive mounting and safe eject
 	optdepends = qt6-wayland: native Wayland support on Niri
+	optdepends = qt6-webengine: optional built-in web tab (off by default, about 284 MB installed)
 
 pkgname = nookfm

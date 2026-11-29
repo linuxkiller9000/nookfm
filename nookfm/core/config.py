@@ -145,6 +145,10 @@ def default_config() -> dict[str, Any]:
             "repo_card_changes": True,  # show the uncommitted change count on a repo card
             "custom_themes": {},
         },
+        "browser": {
+            # Built-in web tab. Off by default: it needs the optional qt6-webengine package (see ui/web_tab.py COST_NOTE).
+            "builtin": False,
+        },
         "files": {
             "list_icon_size": 32,  # 16-48; the shipped icon pack carries a small label, so 32 reads cleanly
             "show_hidden": False,

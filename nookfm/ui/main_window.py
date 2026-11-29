@@ -266,6 +266,7 @@ class MainWindow(QMainWindow):
         self._center_splitter.setStretchFactor(1, 1)
 
         self._center_layout.addWidget(self.search_panel)
+        self._web_panel = None  # built lazily, see open_web_address
         self._center_layout.addWidget(self._center_splitter, 1)
         self.splitter.addWidget(self._center_box)
 
@@ -545,6 +546,7 @@ class MainWindow(QMainWindow):
         self.inspector.navigate_requested.connect(self.navigate_to)
 
         self.search_panel.open_result_requested.connect(self._reveal_search_result)
+        self.search_panel.url_requested.connect(self.open_web_address)
         self.search_panel.reveal_requested.connect(self._reveal_search_result)
         self.search_panel.convert_requested.connect(self.open_converter)
         self.search_panel.batch_requested.connect(lambda srcs: self.open_batch_actions(srcs))
@@ -2957,6 +2959,30 @@ class MainWindow(QMainWindow):
     def copy_path_text(self, entries: list[FileEntry], full: bool = True) -> None:
         text = "\n".join(str(e.path) if full else e.name for e in entries)
         self._core.clipboard.copy_text(text)
+
+    def open_web_address(self, url: str) -> None:
+        """Open a web address in the built-in tab when enabled and available, else in the default browser."""
+        from nookfm.ui import web_tab
+
+        cfg = self._core.config
+        if bool(cfg.get("browser.builtin", False)) and web_tab.webengine_available():
+            if self._web_panel is None:
+                web_tab.prepare_for_webengine(MainWindow._all_windows)
+                self._web_panel = web_tab.WebBrowserPanel(self._center_box)
+                self._web_panel.closed.connect(self._close_web_panel)
+                self._center_layout.insertWidget(1, self._web_panel, 1)
+            if self._web_panel.open_url(url):
+                self._center_splitter.hide()
+                self._web_panel.show()
+                self.search_panel.hide()
+                return
+        web_tab.open_external(url)
+
+    def _close_web_panel(self) -> None:
+        if self._web_panel is not None:
+            self._web_panel.hide()
+            self._web_panel.close_all()
+        self._center_splitter.show()
 
     def toggle_search(self) -> None:
         if self.search_panel.isVisible():

@@ -1,0 +1,106 @@
+"""Built-in web tab: off by default, only real web addresses, lazy import, graceful fallback."""
+
+from __future__ import annotations
+
+import os
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtWidgets import QApplication
+
+from nookfm.core.application import NookCoreApp
+from nookfm.ui import web_tab
+from nookfm.ui.main_window import MainWindow
+
+
+def _spin(s=0.5):
+    end = time.time() + s
+    while time.time() < end:
+        QApplication.processEvents()
+        time.sleep(0.01)
+
+
+class WebAddressTests(unittest.TestCase):
+    def test_only_real_web_addresses(self):
+        for ok in ("https://example.com/a", "http://x.org", "www.example.com/x"):
+            self.assertTrue(web_tab.is_web_address(ok), ok)
+        for bad in ("notes.txt", "archive.tar.gz", "two words.com", "", "ftp://x", "report.pdf"):
+            self.assertFalse(web_tab.is_web_address(bad), bad)
+        self.assertEqual(web_tab.normalize("www.a.com"), "https://www.a.com")
+
+    def test_cost_note_states_size(self):
+        self.assertIn("qt6-webengine", web_tab.COST_NOTE)
+        self.assertIn("MB", web_tab.COST_NOTE)
+
+    def test_import_is_lazy(self):
+        self.assertNotIn("PySide6.QtWebEngineWidgets", sys.modules)
+
+
+class WebTabWindowTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def _win(self, **cfg):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        root = Path(self.tmp.name)
+        core = NookCoreApp(base_dir_override=root / "s", load_plugins=False)
+        for k, v in cfg.items():
+            core.config.set(k, v, save=False)
+        win = MainWindow(core, start_path=root)
+        win.resize(1000, 640)
+        win.show()
+        _spin(1.0)
+        self.addCleanup(win.close)
+        return win
+
+    def test_default_off_and_falls_back_to_browser(self):
+        win = self._win()
+        self.assertFalse(win._core.config.get("browser.builtin"))
+        with mock.patch.object(web_tab, "open_external") as ext:
+            win.open_web_address("https://example.com")
+        ext.assert_called_once()
+        self.assertIsNone(win._web_panel)
+
+    def test_missing_webengine_falls_back(self):
+        win = self._win(**{"browser.builtin": True})
+        with mock.patch.object(web_tab, "webengine_available", return_value=False), \
+                mock.patch.object(web_tab, "open_external") as ext:
+            win.open_web_address("https://example.com")
+        ext.assert_called_once()
+
+    def test_search_bar_routes_url(self):
+        win = self._win()
+        got = []
+        win.search_panel.url_requested.connect(got.append)
+        win.search_panel.query_edit.setText("https://example.com/x")
+        win.search_panel._activate_first_result()
+        self.assertEqual(got, ["https://example.com/x"])
+        got.clear()
+        win.search_panel.query_edit.setText("notes.txt")
+        win.search_panel._activate_first_result()
+        self.assertEqual(got, [])
+
+    @unittest.skipUnless(web_tab.webengine_available(), "QtWebEngine not installed")
+    def test_builtin_tab_opens_and_closes(self):
+        win = self._win(**{"browser.builtin": True})
+        win.open_web_address("about:blank")
+        _spin(1.5)
+        self.assertEqual(win._web_panel.tab_count(), 1)
+        self.assertTrue(win._web_panel.isVisible())
+        self.assertFalse(win._center_splitter.isVisible())
+        win._web_panel.close_tab(0)
+        _spin(0.3)
+        self.assertTrue(win._center_splitter.isVisible())
+        self.assertFalse(win._web_panel.isVisible())
+
+
+if __name__ == "__main__":
+    unittest.main()

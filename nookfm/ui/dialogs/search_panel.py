@@ -52,6 +52,7 @@ class _DraggableResultsList(QListWidget):
 class SearchPanel(QFrame):
     """Collapsible s-search drawer anchored above the center file view."""
 
+    url_requested = Signal(str)
     open_result_requested = Signal(Path)
     reveal_requested = Signal(Path)
     convert_requested = Signal(list)
@@ -207,7 +208,12 @@ class SearchPanel(QFrame):
         )
 
     def _activate_first_result(self) -> None:
-        """Enter means: take me to the best match."""
+        """Enter means: take me to the best match. A pasted web address goes to the web tab instead."""
+        from nookfm.ui.web_tab import is_web_address
+
+        if is_web_address(self.query_edit.text()):
+            self.url_requested.emit(self.query_edit.text().strip())
+            return
         if self._results.count():
             self._open_item(self._results.item(0))
         else:

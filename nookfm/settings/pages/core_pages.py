@@ -668,6 +668,16 @@ def build_files_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     spin_name_delay.setValue(int(core.config.get("files.name_hover_delay_ms", 250)))
     spin_name_delay.valueChanged.connect(lambda v: core.config.set("files.name_hover_delay_ms", int(v)))
     form.addRow("Tooltip delay:", spin_name_delay)
+    from nookfm.ui import web_tab
+
+    cb_browser = QCheckBox("Built-in browser for pasted web addresses")
+    cb_browser.setToolTip(web_tab.COST_NOTE)
+    cb_browser.setChecked(bool(core.config.get("browser.builtin", False)))
+    cb_browser.toggled.connect(lambda v: core.config.set("browser.builtin", bool(v)))
+    form.addRow("Web tab:", cb_browser)
+    lbl_browser = QLabel(web_tab.COST_NOTE + ("" if web_tab.webengine_available() else " Not installed now: addresses open in your default browser."))
+    lbl_browser.setWordWrap(True)
+    form.addRow("", lbl_browser)
     form.addRow("Hover Select Delay:", spin_hover_delay_f)
     form.addRow("Spring-Loaded Drag Hover:", cb_spring)
     form.addRow("Spring-Hover Delay:", spin_spring_delay)
