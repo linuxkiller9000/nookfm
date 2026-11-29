@@ -688,7 +688,8 @@ class NookToolbar(QFrame):
             self.setObjectName("ToolbarFrame")
             set_style_if_changed(self, "")
             self.setMinimumHeight(0)
-            self._tint_toolbar_icons(None, tint_icon)
+            # Pack icons are drawn light; on a light theme the classic bar needs them dark.
+            self._tint_toolbar_icons(None if theme_is_dark(config) else "#2e3436", tint_icon)
         style = self.style()
         style.unpolish(self)
         style.polish(self)
@@ -713,6 +714,7 @@ class NookToolbar(QFrame):
     def _symbol(self, btn: QToolButton, action: str, text: str, size: int = 18) -> None:
         """Pack icon when the active pack has one, otherwise the plain symbol or word."""
         icon = action_icon(action, size)
+        self._original_icons.pop(id(btn), None)  # a new pack icon replaces any cached original
         if icon is not None and not icon.isNull():
             btn.setIcon(icon)
             btn.setIconSize(QSize(size, size))

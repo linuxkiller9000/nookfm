@@ -214,7 +214,9 @@ def tint_icon(icon: Any, color: str, size: int = 20) -> Any:
         painter = QPainter(tinted)
         try:
             painter.drawPixmap(0, 0, source)
-            painter.setCompositionMode(QPainter.CompositionMode.SourceIn)
+            enum = QPainter.CompositionMode
+            mode = getattr(enum, "SourceIn", None) or getattr(enum, "CompositionMode_SourceIn")
+            painter.setCompositionMode(mode)
             painter.fillRect(tinted.rect(), QColor(color))
         finally:
             painter.end()

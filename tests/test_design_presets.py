@@ -106,3 +106,19 @@ class DesignPresetTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TintIconTests(unittest.TestCase):
+    def test_tint_icon_really_recolors(self):
+        from PySide6.QtCore import QSize, Qt
+        from PySide6.QtGui import QColor, QIcon, QImage, QPixmap
+
+        from nookfm.design.parts import tint_icon
+
+        QApplication.instance() or QApplication([])
+        img = QImage(18, 18, QImage.Format_ARGB32)
+        img.fill(Qt.transparent)
+        img.setPixelColor(8, 8, QColor("#e6e8ec"))
+        out = tint_icon(QIcon(QPixmap.fromImage(img)), "#1d1d1f", 18).pixmap(QSize(18, 18)).toImage()
+        self.assertEqual(out.pixelColor(8, 8).name(), "#1d1d1f")
+        self.assertEqual(out.pixelColor(2, 2).alpha(), 0)
