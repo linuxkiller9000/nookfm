@@ -916,6 +916,7 @@ class MainWindow(QMainWindow):
             self.music_bar.apply_look(self._core.config)
         if self.terminal_panel is not None:
             self.terminal_panel.apply_look(self._core.config)
+        self._apply_rail_layout()
         self.toolbar.set_split_active(self._split_enabled)
         self._primary_pane.set_show_breadcrumbs(show_breadcrumbs)
         if self._secondary_pane is not None:
@@ -966,6 +967,29 @@ class MainWindow(QMainWindow):
             except Exception:
                 pass
 
+    def _apply_rail_layout(self) -> None:
+        """Compact Rail options: address bar at the bottom, and a narrow icons-only left sidebar."""
+        cfg = self._core.config
+        bottom = str(cfg.get("appearance.address_bar_position", "top")) == "bottom"
+        root = self._root_layout
+        idx = root.indexOf(self.toolbar)
+        if bottom:
+            want = root.indexOf(self._status_bar)
+            if idx != want - 1:
+                root.removeWidget(self.toolbar)
+                root.insertWidget(max(0, root.indexOf(self._status_bar)), self.toolbar)
+        elif idx != 1:
+            root.removeWidget(self.toolbar)
+            root.insertWidget(1, self.toolbar)
+        rail = bool(cfg.get("sidebars.icons_only", False))
+        if rail:
+            from nookfm.ui.navigation_sidebar import RAIL_WIDTH
+
+            self._left_panel.setFixedWidth(RAIL_WIDTH)
+        else:
+            self._left_panel.setMinimumWidth(0)
+            self._left_panel.setMaximumWidth(16777215)
+
     def _apply_appearance(self, *, refresh_dir: bool = False) -> None:
         if not is_qt_valid(self):
             return
@@ -990,6 +1014,8 @@ class MainWindow(QMainWindow):
         """Keys that trigger the same heavy restyle share a group, so a batch runs it once."""
         if key == "appearance.split_orientation":
             return key
+        if key == "appearance.address_bar_position":
+            return "sidebars.icons_only"
         if key.startswith("appearance."):
             return "appearance.*"
         if key.startswith("files."):
@@ -1020,6 +1046,8 @@ class MainWindow(QMainWindow):
             self.set_split_orientation(str(self._core.config.get("appearance.split_orientation", "horizontal")))
         elif key == "sidebars.density":
             self.sidebar.apply_look(self._core.config)
+        elif key in ("sidebars.icons_only", "appearance.address_bar_position"):
+            self._apply_layout_and_chrome()
         elif key.startswith("sidebars."):
             return
         elif key.startswith("appearance."):

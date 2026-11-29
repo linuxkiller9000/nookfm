@@ -110,6 +110,7 @@ def default_config() -> dict[str, Any]:
                 "settings": "atlas",
             },
             "ui_style": "atlas",
+            "address_bar_position": "top",  # "top" or "bottom" (Compact Rail uses bottom)
             "element_style": "default",  # see nookfm.design.elements; a preset picks one, you can override
             "design_preset": "atlas",  # one of nookfm.design.presets
             "design_preset_backup": {},  # what the first applied preset replaced, for Restore previous
@@ -220,6 +221,7 @@ def default_config() -> dict[str, Any]:
             "section_titles": {},
             "show_icons": True,
             "density": "comfortable",
+            "icons_only": False,  # Compact Rail: narrow icons-only left sidebar, names in tooltips
             "highlight_current": True,  # mark the sidebar place that matches the folder you are in
             "left_side": "left",
             "right_tabs": ["overview", "changes", "activity", "history"],

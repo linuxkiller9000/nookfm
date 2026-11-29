@@ -188,6 +188,25 @@ _PRESET_ELEMENT_STYLE = {"atlas": "default", "jux": "soft", "finder": "soft", "t
                          "dolphin": "flat", "explorer": "square", "mix": "glass"}
 for _p in PRESETS:
     _p.values["appearance.element_style"] = _PRESET_ELEMENT_STYLE.get(_p.preset_id, "default")
+    _p.values["appearance.address_bar_position"] = "top"
+    _p.values["sidebars.icons_only"] = False
+
+
+def _compact_rail() -> DesignPreset:
+    """Atlas look with the address bar at the bottom and a narrow icons-only left sidebar."""
+    atlas = PRESETS[0]
+    values = dict(atlas.values)
+    values.update({"appearance.address_bar_position": "bottom", "sidebars.icons_only": True,
+                   "sidebars.left_width": 56, "appearance.density": "compact", "sidebars.density": "compact"})
+    return DesignPreset(
+        "compact_rail", "Compact Rail", "Icons on the left, address bar at the bottom",
+        "Atlas look with a 56 px icons-only sidebar (names in tooltips, thin dividers, the current place lit) "
+        "and the address bar at the bottom. Both are plain options and work in any design.",
+        values, SettingsVariant("atlas"),
+    )
+
+
+PRESETS.append(_compact_rail())
 
 
 def preset_ids() -> list[str]:

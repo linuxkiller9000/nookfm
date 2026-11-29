@@ -159,6 +159,10 @@ class _SidebarDropButton(QPushButton):
             event.acceptProposedAction()
 
 
+RAIL_WIDTH = 56
+RAIL_ROLE = Qt.ItemDataRole.UserRole + 77
+
+
 class _CollapsibleSection(QWidget):
     toggled = Signal(str, bool)
 
@@ -169,6 +173,13 @@ class _CollapsibleSection(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 2, 0, 2)
         layout.setSpacing(2)
+
+        # Thin divider, only shown by the icons-only rail
+        self.divider = QFrame()
+        self.divider.setFixedHeight(1)
+        self.divider.setStyleSheet("background-color: rgba(128,128,128,70); border: none;")
+        self.divider.hide()
+        layout.addWidget(self.divider)
 
         self._title = title
         self._label_text = title.upper().replace("&", "&&")
@@ -440,11 +451,11 @@ class NavigationSidebar(QFrame):
     def _on_config_event(self, _ev, payload) -> None:
         if isinstance(payload, dict):
             key = str(payload.get("key", ""))
-            if key == "sidebars.visible_sections":
+            if key in ("sidebars.visible_sections", "sidebars.icons_only"):
                 safe_emit(self, self._config_sig, key)
 
     def _handle_config_key(self, key: str) -> None:
-        if key == "sidebars.visible_sections" and not self._rebuild_queued and is_qt_valid(self):
+        if key in ("sidebars.visible_sections", "sidebars.icons_only") and not self._rebuild_queued and is_qt_valid(self):
             self._rebuild_queued = True
             QTimer.singleShot(0, self._deferred_rebuild)
 
@@ -513,6 +524,58 @@ class NavigationSidebar(QFrame):
         style = self.style()
         style.unpolish(self)
         style.polish(self)
+        if self.icons_only():
+            self._apply_icons_only()
+        else:
+            self.setMaximumWidth(16777215)
+            self._layout.setContentsMargins(6, 6, 6, 8)
+
+    def icons_only(self) -> bool:
+        return bool(self._core.config.get("sidebars.icons_only", False))
+
+    def _apply_icons_only(self) -> None:
+        """Compact Rail: a narrow strip of icons. Names move to tooltips; sections get thin dividers."""
+        if not self.icons_only():
+            return
+        self.setMinimumWidth(RAIL_WIDTH)
+        self.setMaximumWidth(RAIL_WIDTH)
+        self._layout.setContentsMargins(4, 6, 4, 8)
+        first = True
+        for section in self._sections.values():
+            section.header_btn.hide()
+            section.divider.setVisible(not first)
+            section.body_layout.setContentsMargins(0, 2, 0, 2)
+            first = False
+        for button in self.findChildren(QPushButton):
+            if not is_qt_valid(button) or button.property("section_id") is not None:
+                continue
+            text = button.text()
+            if button.property("rail_text") is None and text:
+                button.setProperty("rail_text", text)
+                tip = button.toolTip()
+                button.setToolTip(text if not tip or tip == text else f"{text}\n{tip}")
+            name = str(button.property("rail_text") or "")
+            if button.icon().isNull() and name:
+                button.setText(name[:1].upper())
+            else:
+                button.setText("")
+            button.setFixedWidth(RAIL_WIDTH - 12)
+            button.setMinimumHeight(34)
+            button.setIconSize(QSize(20, 20))
+            button.setStyleSheet("text-align: center; padding: 6px 0px;")
+        for lst in self.findChildren(BookmarkDropList):
+            for i in range(lst.count()):
+                item = lst.item(i)
+                if item.data(RAIL_ROLE) is None:
+                    item.setData(RAIL_ROLE, item.text())
+                name = str(item.data(RAIL_ROLE) or "")
+                item.setToolTip(name)
+                item.setText("" if not item.icon().isNull() else name[:1].upper())
+                item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            lst.setIconSize(QSize(20, 20))
+        for label in self.findChildren(QLabel):
+            if is_qt_valid(label) and label.objectName() == "MutedLabel":
+                label.hide()
 
     def mark_current(self, path: Optional[Path], special: str = "") -> None:
         """Mark the place button that matches the folder in view (setting: sidebars.highlight_current)."""
@@ -829,6 +892,7 @@ class NavigationSidebar(QFrame):
                 item.setToolTip(tip)
                 widget.addItem(item)
             widget.sync_height()
+        self._apply_icons_only()
 
     def refresh_devices(self) -> None:
         box = getattr(self, "_devices_box", None)
@@ -877,6 +941,7 @@ class NavigationSidebar(QFrame):
                 eject.clicked.connect(lambda _=False, d=dev: self._unmount_device(d))
                 row.addWidget(eject)
             box.addWidget(row_widget)
+        self._apply_icons_only()
 
     def _activate_device(self, dev: MountDevice) -> None:
         if dev.is_mounted and dev.mount_point is not None:

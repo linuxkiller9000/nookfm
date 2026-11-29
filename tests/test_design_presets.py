@@ -29,7 +29,7 @@ class DesignPresetTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_all_presets_registered_and_default_is_atlas_dark(self):
-        self.assertEqual(P.preset_ids(), ["atlas", "jux", "finder", "thunar", "dolphin", "explorer", "mix"])
+        self.assertEqual(P.preset_ids(), ["atlas", "jux", "finder", "thunar", "dolphin", "explorer", "mix", "compact_rail"])
         self.assertEqual(P.current_preset(self.core.config), "atlas")
         self.assertEqual(self.core.config.get("appearance.theme"), "Atlas Dark")
 
