@@ -231,6 +231,11 @@ class MainWindow(QMainWindow):
         self._fs_refresh_timer.timeout.connect(self._refresh_after_fs_change)
         self._fs_watched: set[str] = set()
         QTimer.singleShot(0, self._sync_fs_watcher)
+        # A watched folder that is deleted or moved away gives no reliable event, so look now and then.
+        self._fs_exist_timer = QTimer(self)
+        self._fs_exist_timer.setInterval(2000)
+        self._fs_exist_timer.timeout.connect(self._leave_vanished_folders)
+        self._fs_exist_timer.start()
 
         left_lay.addWidget(self.vertical_tabs)
         left_lay.addWidget(self.sidebar, 1)
@@ -1475,7 +1480,7 @@ class MainWindow(QMainWindow):
 
     def _sync_fs_watcher(self) -> None:
         """Point the watcher at the folders that are on screen right now."""
-        wanted = self._watched_dirs()
+        wanted = self._watched_dirs() if bool(self._core.config.get("files.live_refresh", True)) else set()
         stale = self._fs_watched - wanted
         fresh = wanted - self._fs_watched
         if stale:
@@ -1489,7 +1494,29 @@ class MainWindow(QMainWindow):
         self._fs_refresh_timer.start()
 
     def _refresh_after_fs_change(self) -> None:
+        if self._leave_vanished_folders():
+            return
         self.refresh()
+
+    def _leave_vanished_folders(self) -> bool:
+        """If a shown folder no longer exists, move that pane to the nearest folder that does."""
+        if not is_qt_valid(self) or not bool(self._core.config.get("files.live_refresh", True)):
+            return False
+        moved = False
+        for pane_id in ("primary", "secondary") if self._split_enabled else ("primary",):
+            sess = self._session_for_pane(pane_id)
+            if sess is None or sess.special:
+                continue
+            path = Path(sess.state.path)
+            if path.is_dir():
+                continue
+            target = path.parent
+            while target != target.parent and not target.is_dir():
+                target = target.parent
+            self.toast.show_message(f"{path.name or str(path)} no longer exists. Showing {target}", "warning")
+            self._navigate_in_pane(pane_id, target)
+            moved = True
+        return moved
 
     def go_back(self) -> None:
         pane_id = self._active_pane_id if self._split_enabled else "primary"
