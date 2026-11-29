@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtGui import QMovie, QPixmap
+from PySide6.QtGui import QMovie, QPixmap, QTextOption
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -37,6 +37,7 @@ from nookfm.previews.manager import PreviewData
 from nookfm.tasks.manager import TaskContext
 from nookfm.ui.activity_panel import ActivityPanel
 from nookfm.ui.dnd import extract_local_paths_from_mime
+from nookfm.ui import inspector_layout as IL
 from nookfm.ui.icons import category_icon
 from nookfm.ui.media_player import SideViewMediaPlayer
 from nookfm.ui.qt_safety import clear_focus_safely, is_qt_valid, mark_alive, mark_destroyed, safe_emit
@@ -148,6 +149,7 @@ class InspectorSidebar(QFrame):
     properties_requested = Signal(Path)
     builtin_action_requested = Signal(str, list)   # action_id, list[Path]
     custom_command_requested = Signal(dict, list)  # shortcut_dict, list[Path]
+    custom_action_requested = Signal(str, list)    # custom action name (actions.custom), list[Path]
     navigate_requested = Signal(Path)
     _async_ready = Signal()
     _git_diff_ready = Signal(str)
@@ -168,6 +170,8 @@ class InspectorSidebar(QFrame):
         self._inspect_seq: int = 0
         self._pending_inspect_entry: Optional[FileEntry] = None
         self._inspect_uncapped: bool = False
+        self._preview_source: Optional[QPixmap] = None
+        self._preview_h: int = IL.DEFAULT_PREVIEW_H
 
         self._inspect_timer = QTimer(self)
         self._inspect_timer.setSingleShot(True)
@@ -194,6 +198,11 @@ class InspectorSidebar(QFrame):
         ov_lay.setContentsMargins(10, 10, 10, 10)
         ov_lay.setSpacing(8)
         overview_scroll.setWidget(overview_host)
+        self._overview_scroll = overview_scroll
+        self._sections_lay = QVBoxLayout()
+        self._sections_lay.setContentsMargins(0, 0, 0, 0)
+        self._sections_lay.setSpacing(8)
+        ov_lay.addLayout(self._sections_lay)
 
         self._preview_frame = QFrame()
         self._preview_frame.setObjectName("Card")
@@ -208,9 +217,14 @@ class InspectorSidebar(QFrame):
         self._preview_text = QPlainTextEdit()
         self._preview_text.setReadOnly(True)
         self._preview_text.setMaximumHeight(190)
+        self._preview_text.setWordWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
+        self._preview_text.setMinimumWidth(0)
         self._preview_text.hide()
         self._preview_md = QTextBrowser()
         self._preview_md.setMaximumHeight(190)
+        self._preview_md.setMinimumWidth(0)
+        self._preview_md.document().setDefaultTextOption(QTextOption(Qt.AlignmentFlag.AlignLeft))
+        self._preview_md.document().defaultTextOption().setWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
         self._preview_md.hide()
         self._media_player = SideViewMediaPlayer(compact=True, parent=self._preview_frame)
         self._media_player.apply_look(core.config)
@@ -219,7 +233,6 @@ class InspectorSidebar(QFrame):
         pf_lay.addWidget(self._preview_text)
         pf_lay.addWidget(self._preview_md)
         pf_lay.addWidget(self._media_player)
-        ov_lay.addWidget(self._preview_frame)
 
         self._title_lbl = QLabel("No selection")
         self._title_lbl.setWordWrap(True)
@@ -229,50 +242,20 @@ class InspectorSidebar(QFrame):
         self._sub_lbl.setObjectName("SecondaryLabel")
         self._sub_lbl.setWordWrap(True)
         self._sub_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        ov_lay.addWidget(self._title_lbl)
-        ov_lay.addWidget(self._sub_lbl)
+        self._title_host = QWidget()
+        th = QVBoxLayout(self._title_host)
+        th.setContentsMargins(0, 0, 0, 0)
+        th.setSpacing(8)
+        th.addWidget(self._title_lbl)
+        th.addWidget(self._sub_lbl)
 
-        # Primary selected-file shortcut rows (Open, Copy, Cut | Delete, Convert, Hashes | Props)
-        actions_grid = QGridLayout()
-        actions_grid.setSpacing(4)
-        self._btn_open = QPushButton("Open")
-        self._btn_copy = QPushButton("Copy")
-        self._btn_cut = QPushButton("Cut")
-        self._btn_delete = QPushButton("Delete")
-        self._btn_convert = QPushButton("Convert")
-        self._btn_hash = QPushButton("Hashes")
-        self._btn_props = QPushButton("Props")
-
-        self._core_action_buttons = (
-            self._btn_open,
-            self._btn_copy,
-            self._btn_cut,
-            self._btn_delete,
-            self._btn_convert,
-            self._btn_hash,
-            self._btn_props,
-        )
-        for idx, b in enumerate(self._core_action_buttons):
-            b.setStyleSheet("font-size: 8.5pt; padding: 4px 5px;")
-            b.setMinimumWidth(0)
-            b.setEnabled(False)
-            actions_grid.addWidget(b, idx // 3, idx % 3)
-        ov_lay.addLayout(actions_grid)
-
-        self._btn_open.clicked.connect(lambda: self._current_entry and self.open_requested.emit(self._current_entry.path))
-        self._btn_copy.clicked.connect(lambda: self._selected_paths() and self.copy_requested.emit(self._selected_paths()))
-        self._btn_cut.clicked.connect(lambda: self._selected_paths() and self.cut_requested.emit(self._selected_paths()))
-        self._btn_delete.clicked.connect(lambda: self._selected_paths() and self.delete_requested.emit(self._selected_paths()))
-        self._btn_convert.clicked.connect(lambda: self._selected_paths() and self.convert_requested.emit(self._selected_paths()))
-        self._btn_hash.clicked.connect(self._compute_hashes_async)
-        self._btn_props.clicked.connect(lambda: self._current_entry and self.properties_requested.emit(self._current_entry.path))
-
-        # User-customizable Overview shortcuts + '+' button
-        self._custom_shortcuts_grid = QGridLayout()
-        self._custom_shortcuts_grid.setSpacing(4)
-        self._custom_shortcut_buttons: list[QPushButton] = []
-        ov_lay.addLayout(self._custom_shortcuts_grid)
-        self._rebuild_custom_shortcuts()
+        # Quick-action buttons: built from settings (inspector.actions), see inspector_layout.py
+        self._actions_host = QWidget()
+        self._actions_grid = QGridLayout(self._actions_host)
+        self._actions_grid.setContentsMargins(0, 0, 0, 0)
+        self._actions_grid.setSpacing(4)
+        self._action_buttons: list[tuple[QPushButton, dict]] = []
+        self._rebuild_actions()
 
         # Metadata grid
         self._meta_card = QFrame()
@@ -283,15 +266,14 @@ class InspectorSidebar(QFrame):
         self._meta_grid.setHorizontalSpacing(12)
         self._meta_grid.setVerticalSpacing(7)
         self._meta_grid.setColumnStretch(1, 1)
-        ov_lay.addWidget(self._meta_card)
 
         self._extra_lbl = QLabel("")
         self._extra_lbl.setWordWrap(True)
         self._extra_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self._extra_lbl.setObjectName("SecondaryLabel")
         self._extra_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        ov_lay.addWidget(self._extra_lbl)
         ov_lay.addStretch(1)
+        self._apply_sections()
 
         # --- ACTIVITY TAB (active running/queued/paused only) ---
         self.activity_panel = ActivityPanel(core, mode="activity", parent=self)
@@ -380,87 +362,190 @@ class InspectorSidebar(QFrame):
             return [self._current_entry.path]
         return []
 
-    def _rebuild_custom_shortcuts(self) -> None:
+    # ---- sections and action buttons (settings: inspector.*) ----
+    def _apply_sections(self) -> None:
+        """Place the Overview sections in the saved order and show or hide each one."""
+        cfg = self._core.config
+        widgets = {
+            "preview": self._preview_frame,
+            "title": self._title_host,
+            "actions": self._actions_host,
+            "details": self._meta_card,
+            "extra": self._extra_lbl,
+        }
+        while self._sections_lay.count():
+            self._sections_lay.takeAt(0)
+        hidden = IL.hidden_sections(cfg)
+        for sid in IL.section_order(cfg):
+            w = widgets[sid]
+            self._sections_lay.addWidget(w)
+            w.setVisible(sid not in hidden)
+        self._apply_preview_limits()
+
+    def _apply_preview_limits(self) -> None:
+        h = int(self._core.config.get(IL.KEY_PREVIEW_H, IL.DEFAULT_PREVIEW_H) or IL.DEFAULT_PREVIEW_H)
+        h = max(80, min(900, h))
+        self._preview_text.setMaximumHeight(h)
+        self._preview_md.setMaximumHeight(h)
+        self._preview_h = h
+
+    def apply_panel_layout(self) -> None:
+        """Re-read the panel layout settings (sections, preview height, action buttons)."""
+        self._apply_sections()
+        self._rebuild_actions()
+        self._refit()
+
+    def _rebuild_actions(self) -> None:
         clear_focus_safely(getattr(self, "_meta_card", None))
-        for b in self._custom_shortcut_buttons:
+        for b, _it in self._action_buttons:
             clear_focus_safely(b)
-        while self._custom_shortcuts_grid.count():
-            it = self._custom_shortcuts_grid.takeAt(0)
+        while self._actions_grid.count():
+            it = self._actions_grid.takeAt(0)
             if it.widget():
                 w = it.widget()
                 w.hide()
                 w.setParent(None)
                 w.deleteLater()
-        self._custom_shortcut_buttons.clear()
-
-        saved = list(self._core.config.get("sidebars.overview_shortcuts", []) or [])
-        has_sel = bool(self._selected_paths())
-        col_count = 3
-
-        for idx, sc in enumerate(saved):
-            if not isinstance(sc, dict):
-                continue
-            label = str(sc.get("label", "Action") or "Action")
-            sc_id = str(sc.get("id", ""))
+        self._action_buttons = []
+        for item in IL.load_actions(self._core.config):
+            label = str(item.get("label", "Action"))
             btn = QPushButton(label)
-            btn.setStyleSheet("font-size: 8.5pt; padding: 4px 6px;")
+            btn.setStyleSheet("font-size: 8.5pt; padding: 4px 5px;")
             btn.setMinimumWidth(0)
-            btn.setToolTip(
-                sc.get("command") or f"Run {label} on selected file(s) (Right-click to remove)"
-            )
-            btn.setEnabled(has_sel or sc.get("action") == "terminal")
-            btn.clicked.connect(lambda _=False, item=dict(sc): self._trigger_custom_shortcut(item))
+            btn.setToolTip(item.get("command") or f"{label} (right-click to customize)")
+            btn.clicked.connect(lambda _=False, it=dict(item): self._trigger_action(it))
             btn.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-            btn.customContextMenuRequested.connect(
-                lambda pos, b=btn, sid=sc_id: self._show_custom_btn_menu(b, pos, sid)
-            )
-            self._custom_shortcut_buttons.append(btn)
-            self._custom_shortcuts_grid.addWidget(btn, idx // col_count, idx % col_count)
+            btn.customContextMenuRequested.connect(lambda pos, b=btn: self._show_action_menu(b, pos))
+            self._action_buttons.append((btn, item))
+        self._plus_btn = None
+        if bool(self._core.config.get(IL.KEY_PLUS, True)):
+            plus = QPushButton("+")
+            plus.setObjectName("GhostButton")
+            plus.setToolTip("Customize the right panel: buttons, sections, order")
+            plus.setStyleSheet("font-size: 9.5pt; font-weight: 700; padding: 3px 8px;")
+            plus.clicked.connect(self.open_layout_editor)
+            self._plus_btn = plus
+        self._reflow_actions()
+        self._sync_action_states()
 
-        add_idx = len(self._custom_shortcut_buttons)
-        btn_add = QPushButton("+")
-        btn_add.setObjectName("GhostButton")
-        btn_add.setToolTip("Add a shortcut button to Overview (Rename, Compress, Terminal, or Custom Command)")
-        btn_add.setStyleSheet("font-size: 9.5pt; font-weight: 700; padding: 3px 8px;")
-        btn_add.clicked.connect(self._open_add_shortcut_dialog)
-        self._custom_shortcuts_grid.addWidget(btn_add, add_idx // col_count, add_idx % col_count)
+    def _reflow_actions(self) -> None:
+        """Lay the buttons out in as many columns as fit the panel width (never more than the setting)."""
+        while self._actions_grid.count():
+            self._actions_grid.takeAt(0)
+        widgets = [b for b, _i in self._action_buttons] + ([self._plus_btn] if self._plus_btn is not None else [])
+        cap = max(1, min(6, int(self._core.config.get(IL.KEY_COLUMNS, 3) or 3)))
+        avail = max(60, self.width() - 40)
+        longest = max([len(b.text()) for b in widgets] + [4])
+        per = max(64, min(120, 22 + longest * 7))
+        cols = max(1, min(cap, avail // per))
+        for i, w in enumerate(widgets):
+            self._actions_grid.addWidget(w, i // cols, i % cols)
+            w.show()
 
-    def _sync_custom_button_states(self) -> None:
-        has_sel = bool(self._selected_paths())
-        saved = list(self._core.config.get("sidebars.overview_shortcuts", []) or [])
-        for btn, sc in zip(self._custom_shortcut_buttons, saved):
-            allow_empty = isinstance(sc, dict) and sc.get("action") == "terminal"
-            btn.setEnabled(has_sel or allow_empty)
+    def _selected_entries_or_current(self) -> list[FileEntry]:
+        if self._selected_entries:
+            return list(self._selected_entries)
+        return [self._current_entry] if self._current_entry is not None else []
 
-    def _show_custom_btn_menu(self, btn: QPushButton, pos, sc_id: str) -> None:
+    def _sync_action_states(self) -> None:
+        entries = self._selected_entries_or_current()
+        has_sel = bool(entries)
+        only_files = has_sel and all(not e.is_dir for e in entries)
+        custom = {}
+        try:
+            from nookfm.core.custom_actions import load_actions as _load_custom
+
+            custom = {a.name: a for a in _load_custom(self._core.config)}
+        except Exception:
+            custom = {}
+        for btn, it in self._action_buttons:
+            kind, action = it.get("kind"), str(it.get("action", ""))
+            if kind == "core":
+                ok = only_files if action == "hashes" else has_sel
+            elif kind == "custom":
+                ca = custom.get(str(it.get("name") or action))
+                ok = bool(ca is not None and ca.matches_selection([e.path for e in entries]))
+            else:
+                ok = has_sel or action == "terminal"
+            btn.setEnabled(ok)
+
+    def _sync_custom_button_states(self) -> None:  # kept for older callers
+        self._sync_action_states()
+
+    def _show_action_menu(self, btn: QPushButton, pos) -> None:
         menu = QMenu(self)
-        menu.addAction("Remove Shortcut", lambda: self._remove_custom_shortcut(sc_id))
+        item = next((it for b, it in self._action_buttons if b is btn), None)
+        if item is not None:
+            menu.addAction("Remove this button", lambda iid=item.get("id"): self._remove_action(str(iid)))
+        menu.addAction("Customize panel...", self.open_layout_editor)
         menu.exec(btn.mapToGlobal(pos))
 
-    def _open_add_shortcut_dialog(self) -> None:
-        dlg = _AddOverviewShortcutDialog(self)
+    def _remove_action(self, item_id: str) -> None:
+        items = [i for i in IL.load_actions(self._core.config) if str(i.get("id")) != item_id]
+        IL.save_actions(self._core.config, items)
+        self._rebuild_actions()
+
+    def open_layout_editor(self) -> None:
+        names: list[str] = []
+        try:
+            from nookfm.core.custom_actions import load_actions as _load_custom
+
+            names = [a.name for a in _load_custom(self._core.config)]
+        except Exception:
+            names = []
+        dlg = IL.InspectorLayoutDialog(self._core.config, names, self)
         if dlg.exec():
-            item = dlg.build_shortcut()
-            if item:
-                saved = list(self._core.config.get("sidebars.overview_shortcuts", []) or [])
-                saved.append(item)
-                self._core.config.set("sidebars.overview_shortcuts", saved)
-                self._rebuild_custom_shortcuts()
+            self.apply_panel_layout()
 
-    def _remove_custom_shortcut(self, sc_id: str) -> None:
-        saved = [
-            sc for sc in (self._core.config.get("sidebars.overview_shortcuts", []) or [])
-            if not (isinstance(sc, dict) and str(sc.get("id", "")) == sc_id)
-        ]
-        self._core.config.set("sidebars.overview_shortcuts", saved)
-        self._rebuild_custom_shortcuts()
-
-    def _trigger_custom_shortcut(self, sc: dict[str, Any]) -> None:
+    def _trigger_action(self, item: dict[str, Any]) -> None:
+        kind, action = item.get("kind"), str(item.get("action", ""))
         paths = self._selected_paths()
-        if sc.get("kind") == "command":
-            self.custom_command_requested.emit(sc, paths)
+        if kind == "core":
+            if action == "open" and self._current_entry:
+                self.open_requested.emit(self._current_entry.path)
+            elif action == "copy" and paths:
+                self.copy_requested.emit(paths)
+            elif action == "cut" and paths:
+                self.cut_requested.emit(paths)
+            elif action == "delete" and paths:
+                self.delete_requested.emit(paths)
+            elif action == "convert" and paths:
+                self.convert_requested.emit(paths)
+            elif action == "hashes":
+                self._compute_hashes_async()
+            elif action == "props" and self._current_entry:
+                self.properties_requested.emit(self._current_entry.path)
+        elif kind == "command":
+            self.custom_command_requested.emit(item, paths)
+        elif kind == "custom":
+            self.custom_action_requested.emit(str(item.get("name") or action), paths)
         else:
-            self.builtin_action_requested.emit(str(sc.get("action", "")), paths)
+            self.builtin_action_requested.emit(action, paths)
+
+    # ---- fitting content to the panel (the panel itself keeps its size) ----
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._refit()
+        QTimer.singleShot(0, self._refit)
+
+    def _content_width(self) -> int:
+        """Room for content inside the Overview tab: panel width minus margins and the scrollbar."""
+        return max(120, (self.width() or 290) - 40)
+
+    def _refit(self) -> None:
+        if not hasattr(self, "_actions_grid"):
+            return
+        self._reflow_actions()
+        self._rescale_preview()
+        self._media_player.setMaximumWidth(max(100, self._content_width() - 16))
+
+    def _rescale_preview(self) -> None:
+        pix = getattr(self, "_preview_source", None)
+        if pix is None or pix.isNull() or self._movie is not None:
+            return
+        avail_w = max(80, self._content_width() - 18)
+        max_h = int(getattr(self, "_preview_h", IL.DEFAULT_PREVIEW_H))
+        self._preview_img.setPixmap(pix.scaled(avail_w, max_h, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
 
     def apply_look(self, config) -> None:
         """Take the panel's look from the registry and match the theme's light or dark palette."""
@@ -562,22 +647,11 @@ class InspectorSidebar(QFrame):
             self._preview_img.show()
             self._preview_img.setPixmap(category_icon("folder", size=56).pixmap(56, 56))
             self._populate_metadata({})
-            for b in self._core_action_buttons:
-                b.setEnabled(False)
-            self._sync_custom_button_states()
+            self._preview_source = None
+            self._sync_action_states()
             return
 
-        for b in (
-            self._btn_open,
-            self._btn_copy,
-            self._btn_cut,
-            self._btn_delete,
-            self._btn_convert,
-            self._btn_props,
-        ):
-            b.setEnabled(True)
-        self._btn_hash.setEnabled(not entry.is_dir)
-        self._sync_custom_button_states()
+        self._sync_action_states()
         self._title_lbl.setText(self._wrap_title_text(entry.name))
         self._sub_lbl.setText(f"{human_file_type(entry)}" if entry.is_dir else f"{human_file_type(entry)} · {format_size(entry.size)}")
 
@@ -694,6 +768,7 @@ class InspectorSidebar(QFrame):
         self._preview_md.hide()
         self._preview_img.hide()
         self._media_player.hide()
+        self._preview_source = None
 
         if data.kind in ("audio", "video"):
             self._media_player.show()
@@ -720,6 +795,11 @@ class InspectorSidebar(QFrame):
             if movie.isValid():
                 self._movie = movie
                 self._preview_img.setMovie(movie)
+                movie.jumpToFrame(0)
+                fsz = movie.currentPixmap().size()
+                if fsz.width() > 0 and fsz.height() > 0:
+                    fsz.scale(max(80, self._content_width() - 18), self._preview_h, Qt.AspectRatioMode.KeepAspectRatio)
+                    movie.setScaledSize(fsz)
                 movie.start()
             else:
                 self._show_pixmap(data.thumbnail_path)
@@ -749,13 +829,13 @@ class InspectorSidebar(QFrame):
     @staticmethod
     def _wrap_title_text(text: str) -> str:
         # Insert soft break hints after '_' and '-' so long unspaced filenames wrap inside narrow inspector sidebars.
-        return text.replace("_", "_\u200b").replace("-", "-\u200b").replace("/", "/\u200b")
+        return IL.soft_wrap(text)
 
     def _show_pixmap(self, img_path: Path) -> None:
         pix = QPixmap(str(img_path))
         if not pix.isNull():
-            avail_w = max(140, min(220, (self.width() or 290) - 56))
-            self._preview_img.setPixmap(pix.scaled(avail_w, 170, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+            self._preview_source = pix
+            self._rescale_preview()
 
     def _populate_metadata(self, meta: dict) -> None:
         while self._meta_grid.count():
@@ -770,7 +850,8 @@ class InspectorSidebar(QFrame):
             kl.setObjectName("MutedLabel")
             kl.setStyleSheet("font-size: 8.5pt;")
             kl.setMinimumWidth(72)
-            vl = QLabel(str(v))
+            vl = QLabel(IL.soft_wrap(str(v)))
+            vl.setToolTip(str(v))
             vl.setWordWrap(True)
             vl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
             vl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)

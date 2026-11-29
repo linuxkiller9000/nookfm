@@ -231,6 +231,14 @@ def default_config() -> dict[str, Any]:
             "custom_shortcuts": [],
             "overview_shortcuts": [],
         },
+        "inspector": {
+            "section_order": [],  # Overview sections, top to bottom; empty = default order
+            "hidden_sections": [],  # any of preview, title, actions, details, extra
+            "preview_height": 240,  # px, tallest preview (80-900)
+            "action_columns": 3,  # most button columns (1-6); fewer when the panel is narrow
+            "actions": None,  # None = Open, Copy, Cut, Delete, Convert, Hashes, Props (+ pinned shortcuts)
+            "show_add_button": True,  # the + button that opens the panel editor
+        },
         "search": {
             "show_advanced": False,  # quick search hides filters until asked
             "fd_path": "",

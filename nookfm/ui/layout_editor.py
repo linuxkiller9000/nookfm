@@ -31,6 +31,12 @@ LAYOUT_KEYS: tuple[tuple[str, Any], ...] = (
     ("appearance.grid_spacing", 6),
     ("appearance.layout", "classic"),
     ("files.default_view", "detailed"),
+    ("inspector.section_order", []),
+    ("inspector.hidden_sections", []),
+    ("inspector.preview_height", 240),
+    ("inspector.action_columns", 3),
+    ("inspector.actions", None),
+    ("inspector.show_add_button", True),
 )
 
 LAYOUT_KEY_SET = frozenset(key for key, _default in LAYOUT_KEYS)

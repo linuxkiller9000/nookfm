@@ -190,6 +190,10 @@ class MainWindow(QMainWindow):
         self._layout_reset_btn = QPushButton("Reset")
         self._layout_reset_btn.setObjectName("GhostButton")
         self._layout_reset_btn.clicked.connect(self._reset_layout)
+        self._layout_panel_btn = QPushButton("Right panel...")
+        self._layout_panel_btn.setObjectName("GhostButton")
+        self._layout_panel_btn.setToolTip("Choose the right panel's sections, order, size and action buttons")
+        self._layout_panel_btn.clicked.connect(lambda: self.inspector.open_layout_editor())
         self._layout_done_btn = QPushButton("Done")
         self._layout_done_btn.setObjectName("PrimaryButton")
         self._layout_done_btn.clicked.connect(self.toggle_layout_edit_mode)
@@ -201,6 +205,7 @@ class MainWindow(QMainWindow):
             self._layout_export_btn,
             self._layout_import_btn,
             self._layout_reset_btn,
+            self._layout_panel_btn,
             self._layout_done_btn,
         ):
             lb.addWidget(_w)
@@ -536,6 +541,7 @@ class MainWindow(QMainWindow):
         self.inspector.properties_requested.connect(self._show_properties_for_path)
         self.inspector.builtin_action_requested.connect(self._run_overview_builtin_action)
         self.inspector.custom_command_requested.connect(self._run_overview_custom_command)
+        self.inspector.custom_action_requested.connect(self._run_overview_custom_action)
         self.inspector.navigate_requested.connect(self.navigate_to)
 
         self.search_panel.open_result_requested.connect(self._reveal_search_result)
@@ -1020,6 +1026,8 @@ class MainWindow(QMainWindow):
             return "appearance.*"
         if key.startswith("files."):
             return "files.*"
+        if key.startswith("inspector."):
+            return "inspector.*"
         if key.startswith("shortcuts"):
             return "shortcuts"
         return key
@@ -1046,6 +1054,8 @@ class MainWindow(QMainWindow):
             self.set_split_orientation(str(self._core.config.get("appearance.split_orientation", "horizontal")))
         elif key == "sidebars.density":
             self.sidebar.apply_look(self._core.config)
+        elif key.startswith("inspector."):
+            self.inspector.apply_panel_layout()
         elif key in ("sidebars.icons_only", "sidebars.rail_width", "sidebars.rail_icon_size", "appearance.address_bar_position"):
             self._apply_layout_and_chrome()
         elif key.startswith("sidebars."):
@@ -3004,6 +3014,17 @@ class MainWindow(QMainWindow):
             self.toast.show_message(f"Copied {len(paths)} path(s)", "info")
         elif action_id == "perm_delete" and entries:
             self.delete_entries(entries)
+
+    def _run_overview_custom_action(self, name: str, paths: list[Path]) -> None:
+        """A user-defined custom action (Settings > Custom actions) pinned to the right panel."""
+        from nookfm.core.custom_actions import load_actions
+
+        action = next((a for a in load_actions(self._core.config) if a.name == name), None)
+        entries = [e for p in paths if (e := self._core.browser.stat_entry(p)) is not None]
+        if action is None:
+            self.toast.show_message(f"Custom action not found: {name}", "error")
+        elif entries:
+            self.run_custom_action(action, entries)
 
     def _run_overview_custom_command(self, sc: dict, paths: list[Path]) -> None:
         cmd = str(sc.get("command", "") or "").strip()

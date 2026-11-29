@@ -809,6 +809,23 @@ def build_sidebars_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     spin_rail_i.setValue(int(core.config.get("sidebars.rail_icon_size", 18)))
     spin_rail_i.valueChanged.connect(lambda v: core.config.set("sidebars.rail_icon_size", int(v)))
     form.addRow("Rail icon size:", spin_rail_i)
+    spin_prev_h = QSpinBox()
+    spin_prev_h.setRange(80, 900)
+    spin_prev_h.setSuffix(" px")
+    spin_prev_h.setValue(int(core.config.get("inspector.preview_height", 240)))
+    spin_prev_h.valueChanged.connect(lambda v: core.config.set("inspector.preview_height", int(v)))
+    form.addRow("Right panel preview height:", spin_prev_h)
+    btn_panel = QPushButton("Customize right panel...")
+    btn_panel.setToolTip("Sections, order and the quick-action buttons of the right panel")
+
+    def _open_panel_editor() -> None:
+        from nookfm.core.custom_actions import load_actions as _load_custom
+        from nookfm.ui.inspector_layout import InspectorLayoutDialog
+
+        InspectorLayoutDialog(core.config, [a.name for a in _load_custom(core.config)], btn_panel).exec()
+
+    btn_panel.clicked.connect(_open_panel_editor)
+    form.addRow("", btn_panel)
     combo_addr = QComboBox()
     combo_addr.addItem("Top", "top")
     combo_addr.addItem("Bottom", "bottom")
