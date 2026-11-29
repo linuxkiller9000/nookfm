@@ -2121,7 +2121,7 @@ class MainWindow(QMainWindow):
                 self.toast.show_message(str(exc), "error")
 
     def _begin_inline_rename(self, entry: FileEntry) -> bool:
-        fa = self.file_area
+        fa = self.file_area()
         view = fa._active_item_view()
         if view is None or not fa.supports_inline_rename():
             return False
@@ -2152,7 +2152,7 @@ class MainWindow(QMainWindow):
         self._select_path(Path(new_path))
 
     def _select_path(self, path: Path) -> None:
-        fa = self.file_area
+        fa = self.file_area()
         view = fa._active_item_view()
         index = fa.index_for_path(path)
         if view is None or index is None:

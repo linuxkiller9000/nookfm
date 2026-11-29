@@ -226,7 +226,7 @@ class CustomActionsEditor(QDialog):
         entries = []
         window = self.parent()
         if window is not None and hasattr(window, "file_area"):
-            entries = window.file_area.selected_entries()
+            entries = window.file_area().selected_entries()
         directory = getattr(window, "current_dir", lambda: Path.home())() if window is not None else Path.home()
         if not entries:
             QMessageBox.information(self, "Test action", "Select a file in the window first, then test.")
