@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import logging
 import os
@@ -80,6 +81,14 @@ class SSearchEngine:
             if cancel_check is not None and cancel_check():
                 return True
             return False
+
+        if query.use_regex and query.text.strip():
+            try:
+                re.compile(query.text.strip())
+            except re.error:
+                # Searching for nothing is worse than searching for the text as typed.
+                query = dataclasses.replace(query, use_regex=False)
+                warnings.append("That is not a valid regular expression, so it was searched for as plain text.")
 
         if not query.root_dir.is_dir():
             return SearchReport(
@@ -246,11 +255,14 @@ class SSearchEngine:
         if query.exact_match and pattern:
             args.remove("--fixed-strings") if "--fixed-strings" in args else None
             pattern = f"^{re.escape(pattern)}$"
-        args.extend([pattern or ".", str(query.root_dir)])
+        # "--" so a name that starts with a dash is a pattern, not an option.
+        args.extend(["--", pattern or ".", str(query.root_dir)])
 
         hits: list[SearchHit] = []
         truncated = False
-        proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        # stderr is discarded: fd and rg print one line per unreadable folder, and an unread pipe
+        # fills up and freezes the search.
+        proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, errors="replace")
         if ctx:
             ctx.register_process(proc)
         try:
@@ -294,7 +306,7 @@ class SSearchEngine:
             args.append("--case-sensitive")
         else:
             args.append("--ignore-case")
-        if not query.use_regex and not query.exact_match:
+        if not query.use_regex:
             args.append("--fixed-strings")
         if query.exact_match:
             args.append("--word-regexp")
@@ -309,7 +321,7 @@ class SSearchEngine:
 
         hits: list[SearchHit] = []
         truncated = False
-        proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, errors="replace")
         if ctx:
             ctx.register_process(proc)
         try:
