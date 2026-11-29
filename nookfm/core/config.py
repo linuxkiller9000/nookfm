@@ -66,6 +66,7 @@ def default_config() -> dict[str, Any]:
     """Return full default settings dictionary with conservative low-RAM defaults."""
     return {
         "design": {
+            "thick_seek": False,  # a thicker music bar seek slider (Atlas look)
             "toast_shows_shortcut": False,  # toasts name the key that triggered them
         },
         "music": {

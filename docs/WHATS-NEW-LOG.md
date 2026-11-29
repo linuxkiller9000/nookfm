@@ -25,3 +25,5 @@ Every item has a setting to turn it off. Newest first.
 - Select by Pattern (Ctrl+Shift+S, also in the empty-space menu): selects every item matching globs like *.png or IMG_20??*, case-insensitive, several patterns separated by spaces. Rebindable in the shortcut manager. Found as a gap versus Thunar, Nautilus and Dolphin.
 - Find Duplicate Files (folder right-click > More, and the empty-space menu): scans on a worker thread by size, then a 64 KB head hash, then full SHA-256. Symlinks and empty files are ignored. Keeps the oldest copy in each set, ticks the rest, moves ticked files to Trash (undoable like any trash). Never removes every copy of a set. Setting: Settings > Files > Duplicates.
 - Compare Files: select exactly two files, right-click > Compare Files. Shows a coloured unified diff (same look as the git diff), or says identical or binary. Text up to 2 MB; larger files are only checked for equality. Setting: Settings > Files > Compare.
+
+- Thicker seek bar option in the music bar (Settings, Design; off by default).

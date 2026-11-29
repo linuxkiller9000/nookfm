@@ -184,6 +184,7 @@ class MusicBar(QFrame):
             row.addWidget(btn)
 
         self.position = QSlider(Qt.Orientation.Horizontal)
+        self.position.setObjectName("MusicSeek")
         self.position.setRange(0, 1000)
         self.position.setValue(0)
         self.position.sliderPressed.connect(lambda: setattr(self, "_seeking", True))
@@ -225,7 +226,15 @@ class MusicBar(QFrame):
         if part_style(config, "musicbar") == "atlas":
             dark = theme_is_dark(config)
             colors = ATLAS_COLORS_DARK if dark else ATLAS_COLORS
-            set_style_if_changed(self, atlas_qss_for(config, "musicbar"))
+            sheet = atlas_qss_for(config, "musicbar")
+            if bool(config.get("design.thick_seek", False)):
+                # A fat, easy-to-hit seek bar (Jux's VLC redesign argues thin sliders are hard to use).
+                sheet += f"""
+                QFrame#MusicBar QSlider#MusicSeek::groove:horizontal {{ height: 12px; border-radius: 6px; background: {colors['hover']}; }}
+                QFrame#MusicBar QSlider#MusicSeek::sub-page:horizontal {{ background: {colors['accent']}; border-radius: 6px; }}
+                QFrame#MusicBar QSlider#MusicSeek::handle:horizontal {{ width: 18px; margin: -3px 0; border-radius: 9px; background: {colors['text']}; }}
+                """
+            set_style_if_changed(self, sheet)
             icon_color = colors["text"]
         else:
             set_style_if_changed(self, "")
