@@ -102,6 +102,25 @@ class NiceToast(QFrame):
         self._timer.setSingleShot(True)
         self._timer.timeout.connect(self.hide)
 
+    # Set by the shortcut layer; a toast raised within this window of a key press
+    # names the key too ("Moved to Trash (Delete)"). Off unless the setting is on.
+    shortcut_hint_enabled: bool = False
+    _last_key: str = ""
+    _last_key_at: float = 0.0
+
+    def note_shortcut(self, seq: str) -> None:
+        import time
+
+        self._last_key = str(seq)
+        self._last_key_at = time.monotonic()
+
+    def _hint_suffix(self) -> str:
+        import time
+
+        if self.shortcut_hint_enabled and self._last_key and time.monotonic() - self._last_key_at < 0.6:
+            return f" ({self._last_key})"
+        return ""
+
     def show_message(
         self,
         text: str,
@@ -111,7 +130,7 @@ class NiceToast(QFrame):
         action=None,
     ) -> None:
         prefix = {"error": "Error: ", "warning": "Notice: ", "success": "Done: "}.get(level, "")
-        self._label.setText(f"{prefix}{text}")
+        self._label.setText(f"{prefix}{text}{self._hint_suffix()}")
         self._action = action
         if action_label and action is not None:
             self._action_btn.setText(action_label)

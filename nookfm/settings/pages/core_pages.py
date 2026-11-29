@@ -67,6 +67,10 @@ def build_general_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     cb_stop_music.setChecked(bool(core.config.get("music.stop_on_close", True)))
     cb_stop_music.toggled.connect(lambda v: core.config.set("music.stop_on_close", v))
 
+    cb_toast_key = QCheckBox("Show the shortcut in notifications (for example: Moved to Trash (Delete))")
+    cb_toast_key.setChecked(bool(core.config.get("design.toast_shows_shortcut", False)))
+    cb_toast_key.toggled.connect(lambda v: core.config.set("design.toast_shows_shortcut", v))
+
     combo_click = QComboBox()
     combo_click.addItems(["double", "single"])
     combo_click.setCurrentText(str(core.config.get("general.click_mode", "double")))
@@ -101,6 +105,7 @@ def build_general_page(core: NookCoreApp, parent: QWidget) -> QWidget:
     form.addRow("Split View Session:", cb_restore_split)
     form.addRow("Background Mode:", cb_background)
     form.addRow("Music:", cb_stop_music)
+    form.addRow("Notifications:", cb_toast_key)
     form.addRow("Open Items On:", combo_click)
     form.addRow("Hover Selection:", combo_hover)
     form.addRow("Hover Select Delay:", spin_hover_delay)

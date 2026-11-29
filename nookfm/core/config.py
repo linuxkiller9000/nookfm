@@ -64,6 +64,9 @@ DEFAULT_SHORTCUTS: dict[str, str] = {
 def default_config() -> dict[str, Any]:
     """Return full default settings dictionary with conservative low-RAM defaults."""
     return {
+        "design": {
+            "toast_shows_shortcut": False,  # toasts name the key that triggered them
+        },
         "music": {
             "stop_on_close": True,  # stop playback when the window/app closes (kept only in background mode if off)
         },

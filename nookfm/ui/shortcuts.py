@@ -392,7 +392,16 @@ def create_global_shortcut_manager_qt():
                     continue
                 qsc = QShortcut(QKeySequence(seq), self._window)
                 qsc.setContext(Qt.ShortcutContext.WindowShortcut)
-                qsc.activated.connect(fn)
+                def _run(_fn=fn, _seq=seq) -> None:
+                    toast = getattr(self._window, "toast", None)
+                    if toast is not None and hasattr(toast, "note_shortcut"):
+                        toast.shortcut_hint_enabled = bool(
+                            self._core.config.get("design.toast_shows_shortcut", False)
+                        )
+                        toast.note_shortcut(_seq)
+                    _fn()
+
+                qsc.activated.connect(_run)
                 self._qshortcuts.append(qsc)
 
             # Secondary global overlay shortcuts (F1 always opens overlay)
