@@ -71,6 +71,7 @@ from nookfm.ui.dnd import (
 )
 from nookfm.ui.cards import cards_supported, link_card_pixmap, repo_card_pixmap
 from nookfm.ui.icons import action_icon, category_icon
+from nookfm.ui import name_display as ND
 from nookfm.ui.layouts import should_hover_select
 from nookfm.ui.qt_safety import clear_focus_safely, is_qt_valid, mark_alive, mark_destroyed, safe_emit
 
@@ -649,6 +650,7 @@ class GridCardDelegate(QStyledItemDelegate):
         self._core = core
         self._icon_size = 56
         self._label_lines = 2
+        self._name_mode = "expand"
         self._drop_hover_path: Optional[Path] = None
         self._tokens = core.themes.current_tokens()
 
@@ -658,9 +660,12 @@ class GridCardDelegate(QStyledItemDelegate):
     def set_drop_hover_path(self, path: Optional[Path]) -> None:
         self._drop_hover_path = path
 
-    def set_metrics(self, icon_size: int, label_mode: str) -> None:
+    def set_metrics(self, icon_size: int, label_mode: str, name_mode: str = "expand") -> None:
         self._icon_size = icon_size
+        self._name_mode = name_mode
         self._label_lines = 1 if label_mode == "single_line" else 2
+        if name_mode == "wrap":
+            self._label_lines = 3
 
     def updateEditorGeometry(self, editor, option: QStyleOptionViewItem, index: QModelIndex) -> None:  # noqa: N802
         """Put the inline rename box where the card's label sits, not over the icon."""
@@ -671,7 +676,7 @@ class GridCardDelegate(QStyledItemDelegate):
 
     def sizeHint(self, option: QStyleOptionViewItem, index: QModelIndex) -> QSize:
         w = max(88, self._icon_size + 42)
-        h = self._icon_size + (32 if self._label_lines == 1 else 44)
+        h = self._icon_size + (32 if self._label_lines == 1 else 44 if self._label_lines == 2 else 58)
         return QSize(w, h)
 
     def paint(self, painter: QPainter, option: QStyleOptionViewItem, index: QModelIndex) -> None:
@@ -723,13 +728,11 @@ class GridCardDelegate(QStyledItemDelegate):
         painter.setPen(QColor(c.text_primary))
         fm = option.fontMetrics
         label = str(index.data(Qt.ItemDataRole.DisplayRole) or entry.name)
-        if self._label_lines == 1:
-            elided = fm.elidedText(label, Qt.TextElideMode.ElideMiddle, text_rect.width())
-            painter.drawText(text_rect, Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop, elided)
-        else:
-            flags = int(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap)
-            elided = fm.elidedText(label, Qt.TextElideMode.ElideRight, text_rect.width() * 2)
-            painter.drawText(text_rect, flags, elided)
+        lines = ND.wrap_name_lines(fm, label, text_rect.width(), self._label_lines)
+        line_h = fm.lineSpacing()
+        for i, line in enumerate(lines):
+            line_rect = QRect(text_rect.x(), text_rect.y() + i * line_h, text_rect.width(), line_h)
+            painter.drawText(line_rect, int(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop), line)
 
         painter.restore()
 
@@ -971,6 +974,15 @@ class FileAreaWidget(QWidget):
         self._tree_nav.itemEntered.connect(self._on_tree_item_entered)
         self._tree_nav.itemClicked.connect(self._on_tree_item_clicked)
 
+        # Long names: keep the extension, and show the full name on hover (files.name_display)
+        for _v in (self._detail_view, self._compact_view):
+            _v.setItemDelegateForColumn(0, ND.NameColumnDelegate(self._core.config, _v))
+        tok = self._core.themes.current_tokens
+        self._name_hover = {
+            self._grid_view: ND.NameHoverController(self._grid_view, self._core.config, tok, True),
+            self._detail_view: ND.NameHoverController(self._detail_view, self._core.config, tok, False),
+            self._compact_view: ND.NameHoverController(self._compact_view, self._core.config, tok, False),
+        }
         self.apply_settings()
         self.set_view_mode(self._view_mode)
 
@@ -1219,13 +1231,24 @@ class FileAreaWidget(QWidget):
         if is_qt_valid(self._spring_hover):
             self._spring_hover.cleanup()
 
+    def _click_mode(self) -> str:
+        """'single' when 'Select on hover, open on single click' is on, else the click setting."""
+        if bool(self._core.config.get("files.hover_open", False)):
+            return "single"
+        return str(self._core.config.get("general.click_mode", "double"))
+
     def _is_hover_select_enabled(self) -> bool:
-        click_mode = str(self._core.config.get("general.click_mode", "double"))
+        if bool(self._core.config.get("files.hover_open", False)):
+            return True
+        click_mode = self._click_mode()
         hover_mode = str(self._core.config.get("files.hover_select_mode", "single_click_only"))
         legacy_flag = bool(self._core.config.get("files.single_click_select", True))
         return should_hover_select(click_mode, hover_mode, legacy_flag)
 
     def _on_view_item_entered(self, view: QAbstractItemView, index: QModelIndex) -> None:
+        ctl = getattr(self, "_name_hover", {}).get(view)
+        if ctl is not None:
+            ctl.hovered(index)
         if not self._is_hover_select_enabled() or not index.isValid():
             return
         row = index.row()
@@ -1390,7 +1413,7 @@ class FileAreaWidget(QWidget):
         icon_sz = int(self._core.config.get("appearance.icon_size", tokens.spacing.icon_lg))
         spacing = int(self._core.config.get("appearance.grid_spacing", tokens.spacing.grid_spacing))
         label_mode = str(self._core.config.get("appearance.file_labels", "two_lines"))
-        self._grid_delegate.set_metrics(icon_sz, label_mode)
+        self._grid_delegate.set_metrics(icon_sz, label_mode, ND.name_mode(self._core.config))
         self.model.set_card_size(icon_sz)
         self._grid_view.setIconSize(QSize(icon_sz, icon_sz))
         self._grid_view.setSpacing(spacing)
@@ -1402,7 +1425,7 @@ class FileAreaWidget(QWidget):
         self._compact_view.setIconSize(QSize(list_icon_px, list_icon_px))
         self._detail_view.setIconSize(QSize(list_icon_px, list_icon_px))
 
-        single_open = str(self._core.config.get("general.click_mode", "double")) == "single"
+        single_open = self._click_mode() == "single"
         cursor = Qt.CursorShape.PointingHandCursor if single_open else Qt.CursorShape.ArrowCursor
         for v in (self._grid_view, self._detail_view, self._compact_view, self._gallery_strip, self._tree_nav):
             v.viewport().setCursor(cursor)
@@ -1718,7 +1741,7 @@ class FileAreaWidget(QWidget):
         self._gallery_preview.setPixmap(category_icon(entry.category, size=96).pixmap(96, 96))
 
     def _on_single_click(self, index: QModelIndex) -> None:
-        if self._core.config.get("general.click_mode", "double") == "single":
+        if self._click_mode() == "single":
             mods = QApplication.keyboardModifiers()
             if mods & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier):
                 return
@@ -1727,7 +1750,7 @@ class FileAreaWidget(QWidget):
                 self.entry_activated.emit(entry)
 
     def _on_double_click(self, index: QModelIndex) -> None:
-        if self._core.config.get("general.click_mode", "double") == "single":
+        if self._click_mode() == "single":
             return
         entry = self.model.entry_at(index.row())
         if entry is not None:
@@ -1795,7 +1818,7 @@ class FileAreaWidget(QWidget):
             lst.setMouseTracking(True)
             lst.viewport().setMouseTracking(True)
             lst.viewport().setAttribute(Qt.WidgetAttribute.WA_Hover, True)
-            single_open = str(self._core.config.get("general.click_mode", "double")) == "single"
+            single_open = self._click_mode() == "single"
             lst.viewport().setCursor(Qt.CursorShape.PointingHandCursor if single_open else Qt.CursorShape.ArrowCursor)
             lst.viewport().installEventFilter(self)
             try:
@@ -1902,7 +1925,7 @@ class FileAreaWidget(QWidget):
                 item.addChild(self._make_tree_item(ch))
 
     def _on_tree_item_clicked(self, item: QTreeWidgetItem, _col: int) -> None:
-        if self._core.config.get("general.click_mode", "double") == "single":
+        if self._click_mode() == "single":
             mods = QApplication.keyboardModifiers()
             if mods & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier):
                 return
@@ -1911,7 +1934,7 @@ class FileAreaWidget(QWidget):
                 self.entry_activated.emit(entry)
 
     def _on_tree_double_click(self, item: QTreeWidgetItem) -> None:
-        if self._core.config.get("general.click_mode", "double") == "single":
+        if self._click_mode() == "single":
             return
         entry: Optional[FileEntry] = item.data(0, ROLE_ENTRY)
         if entry is not None:

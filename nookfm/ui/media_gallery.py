@@ -492,6 +492,10 @@ class MediaGalleryView(QAbstractScrollArea):
             self.viewport().update()
             self._hover_key = ""
             self._hover_timer.stop()
+            if row >= 0 and bool(self._cfg("hover_open", False)) and row not in self._selected:
+                self._selected = {row}
+                self._current = row
+                self.selection_changed.emit()
             if row >= 0:
                 QToolTip.showText(event.globalPosition().toPoint(), self._entries[row].name, self)
                 if (self._entries[row].category == "video"
@@ -553,8 +557,14 @@ class MediaGalleryView(QAbstractScrollArea):
             self._current = row
         self.selection_changed.emit()
         self.viewport().update()
+        # "Select on hover, open on single click": a plain click opens the item
+        if (row >= 0 and bool(self._cfg("hover_open", False))
+                and not (mods & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier))):
+            self.entry_activated.emit(self._entries[row])
 
     def mouseDoubleClickEvent(self, event) -> None:  # noqa: N802
+        if bool(self._cfg("hover_open", False)):
+            return
         row = self._tile_at(event.position().toPoint())
         if row >= 0 and event.button() == Qt.MouseButton.LeftButton:
             self.entry_activated.emit(self._entries[row])

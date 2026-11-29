@@ -168,6 +168,10 @@ def default_config() -> dict[str, Any]:
             "calculate_folder_sizes": True,
             "follow_symlinks": False,
             "single_click_select": True,
+            "name_display": "expand",  # long names: expand | tooltip | wrap | middle (see ui/name_display.py)
+            "name_tooltip": True,  # also show a tooltip with the full name for cut-off names
+            "name_hover_delay_ms": 250,
+            "hover_open": False,  # select the item under the pointer, open it with a single click (all views)
             "hover_select_mode": "single_click_only",  # "single_click_only", "always", "off"
             "hover_select_delay_ms": 180,
             "spring_loaded_enabled": True,
