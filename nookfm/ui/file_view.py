@@ -1569,6 +1569,34 @@ class FileAreaWidget(QWidget):
         if view is not None:
             view.selectAll()
 
+    @staticmethod
+    def names_matching(names: list[str], pattern: str) -> list[int]:
+        """Indexes of names matching any space-separated glob, ignoring case."""
+        import fnmatch
+
+        globs = [g.lower() for g in pattern.split() if g]
+        if not globs:
+            return []
+        return [i for i, n in enumerate(names) if any(fnmatch.fnmatchcase(n.lower(), g) for g in globs)]
+
+    def select_by_pattern(self, pattern: str) -> int:
+        """Add every matching row to the selection; returns how many matched."""
+        view = self._active_item_view()
+        if view is None or view.selectionModel() is None:
+            return 0
+        entries = self.model.entries()
+        rows = self.names_matching([e.name for e in entries], pattern)
+        if not rows:
+            return 0
+        from PySide6.QtCore import QItemSelection, QItemSelectionModel
+
+        sel = QItemSelection()
+        last = self.model.columnCount() - 1
+        for r in rows:
+            sel.select(self.model.index(r, 0), self.model.index(r, last))
+        view.selectionModel().select(sel, QItemSelectionModel.SelectionFlag.ClearAndSelect | QItemSelectionModel.SelectionFlag.Rows)
+        return len(rows)
+
     def invert_selection(self) -> None:
         view = self._active_item_view()
         if view is None:

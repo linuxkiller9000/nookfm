@@ -542,6 +542,7 @@ class MainWindow(QMainWindow):
             "paste": self.paste_into_current,
             "undo": self.undo_last,
             "select_all": self.select_all,
+            "select_pattern": self.select_by_pattern,
             "refresh": self.refresh,
             "refresh_alt": self.refresh,
             "back": self.go_back,
@@ -2859,6 +2860,19 @@ class MainWindow(QMainWindow):
 
     def invert_selection(self) -> None:
         self.file_area().invert_selection()
+
+    def select_by_pattern(self) -> None:
+        from PySide6.QtWidgets import QInputDialog
+
+        text, ok = QInputDialog.getText(
+            self,
+            "Select by Pattern",
+            "Select names matching (for example *.png or IMG_20??*). Separate several with spaces:",
+        )
+        if not ok or not text.strip():
+            return
+        count = self.file_area().select_by_pattern(text)
+        self.toast.show_message(f"Selected {count} item{'s' if count != 1 else ''}" if count else "Nothing matches that pattern")
 
     def cleanup_before_quit(self) -> None:
         if self._cleaned_up:

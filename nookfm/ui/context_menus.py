@@ -396,6 +396,7 @@ class ContextMenuBuilder:
         menu.addAction("Refresh", self._h.refresh)
         menu.addAction("Select All", self._h.select_all)
         menu.addAction("Invert Selection", self._h.invert_selection)
+        menu.addAction("Select by Pattern...", self._h.select_by_pattern)
 
         menu.addSeparator()
         split_label = "Close Split View" if split_active else "Open Split View (F3)"

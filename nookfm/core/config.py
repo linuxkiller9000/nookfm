@@ -24,6 +24,7 @@ DEFAULT_SHORTCUTS: dict[str, str] = {
     "search": "Ctrl+F",
     "quick_filter": "Ctrl+Shift+F",
     "search_alt": "Ctrl+S",
+    "select_pattern": "Ctrl+Shift+S",
     "toggle_hidden": "Ctrl+H",
     "copy": "Ctrl+C",
     "cut": "Ctrl+X",

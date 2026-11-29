@@ -57,6 +57,7 @@ SHORTCUT_CATALOG: tuple[ShortcutSpec, ...] = (
     ShortcutSpec("paste", "Files & Operations", "Paste", "Paste clipboard items into current directory", DEFAULT_SHORTCUTS["paste"]),
     ShortcutSpec("undo", "Files & Operations", "Undo", "Undo the last rename, move, copy, trash or create", DEFAULT_SHORTCUTS["undo"]),
     ShortcutSpec("select_all", "Files & Operations", "Select All", "Select all items in active file view", DEFAULT_SHORTCUTS["select_all"]),
+    ShortcutSpec("select_pattern", "Files & Operations", "Select by Pattern", "Select (or add to the selection) every item whose name matches a pattern such as *.png", DEFAULT_SHORTCUTS["select_pattern"]),
     ShortcutSpec("new_folder", "Files & Operations", "New Folder", "Create a new directory here", DEFAULT_SHORTCUTS["new_folder"]),
     ShortcutSpec("rename", "Files & Operations", "Rename", "Rename selected file or folder", DEFAULT_SHORTCUTS["rename"]),
     ShortcutSpec("trash", "Files & Operations", "Move to Trash", "Move selected items to FreeDesktop Trash", DEFAULT_SHORTCUTS["trash"]),
