@@ -235,4 +235,4 @@ jobs:
         run: |
           $tag = "${{ github.event.inputs.release_tag }}"
           Get-ChildItem dist -File | Select-Object Name, @{N="MB";E={[math]::Round($_.Length/1MB,1)}} | Format-Table -AutoSize
-          Get-ChildItem dist -File | ForEach-Object { gh release upload $tag $_.FullName --clobber }
+          Get-ChildItem dist -File | ForEach-Object { gh release upload $tag $_.FullName --clobber --repo "${{ github.repository }}" }
