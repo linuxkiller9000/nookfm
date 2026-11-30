@@ -1,7 +1,8 @@
 name: windows-exe
 
 # Manual build of the Windows packages and upload to the GitHub Release.
-# Produces three assets for the release named in RELEASE_TAG:
+# Three jobs: build -> verify on a clean runner -> publish (gated).
+# Assets uploaded to the release named by the release_tag input:
 #   NookFM-<version>-windows-x64-lite.zip    portable, app only
 #   NookFM-<version>-windows-x64-full.zip    portable, app + bundled tools
 #   NookFM-<version>-windows-x64-setup.exe   installer of the full build
@@ -56,11 +57,18 @@ jobs:
           & "dist/NookFM/NookFM.exe" --diagnostics
           if ($LASTEXITCODE -ne 0) { throw "diagnostics exited $LASTEXITCODE" }
 
-      - name: Add licence files
+      - name: Add licence files and VC runtime DLLs
         shell: pwsh
         run: |
           Copy-Item LICENSE dist/NookFM/
           Copy-Item THIRD-PARTY-NOTICES.md dist/NookFM/
+          # A clean Windows may lack the MSVC runtime; ship it inside the bundle.
+          foreach ($dll in "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll") {
+            $src = "C:/Windows/System32/$dll"
+            if ((Test-Path $src) -and -not (Test-Path "dist/NookFM/_internal/$dll")) {
+              Copy-Item $src "dist/NookFM/_internal/"
+            }
+          }
 
       - name: Zip lite variant (app only)
         shell: pwsh
@@ -111,6 +119,13 @@ jobs:
 
           Copy-Item packaging/windows/BUNDLED-TOOLS.txt $t
 
+          # The bundled tools (poppler especially) may need the MSVC runtime too;
+          # tools/ is on PATH for the app, and Windows searches PATH for DLLs.
+          foreach ($dll in "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll") {
+            $src = "C:/Windows/System32/$dll"
+            if ((Test-Path $src) -and -not (Test-Path "$t/$dll")) { Copy-Item $src $t }
+          }
+
       - name: Smoke test full variant (tools visible to the app)
         shell: pwsh
         run: |
@@ -139,12 +154,68 @@ jobs:
         run: |
           Get-ChildItem dist -File | Select-Object Name, @{N="MB";E={[math]::Round($_.Length/1MB,1)}} | Format-Table -AutoSize
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nookfm-full-dir
+          path: dist/NookFM
+          retention-days: 1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nookfm-assets
+          path: |
+            dist/*.zip
+            dist/*.exe
+          retention-days: 1
+
+  verify-clean:
+    name: Verify on a clean runner
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: nookfm-full-dir
+          path: NookFM
+
+      - name: Smoke test on a fresh machine (nothing installed)
+        shell: pwsh
+        run: |
+          # This runner never ran checkout, Python setup or any install step:
+          # the bundle must carry Python, Qt, the VC runtime and every tool itself.
+          $env:QT_QPA_PLATFORM = "offscreen"
+          & "NookFM/NookFM.exe" --diagnostics
+          if ($LASTEXITCODE -ne 0) { throw "diagnostics exited $LASTEXITCODE" }
+
+      - name: Check bundled runtime DLLs and tools
+        shell: pwsh
+        run: |
+          foreach ($dll in "python312.dll", "vcruntime140.dll", "msvcp140.dll") {
+            if (-not (Test-Path "NookFM/_internal/$dll")) { throw "missing _internal/$dll" }
+          }
+          foreach ($tool in "ffmpeg.exe", "ffprobe.exe", "yt-dlp.exe", "pandoc.exe", "pdftoppm.exe", "7za.exe") {
+            if (-not (Test-Path "NookFM/tools/$tool")) { throw "missing tools/$tool" }
+          }
+          "Runtime DLLs in the bundle (_internal):"
+          Get-ChildItem NookFM/_internal -Filter *.dll | Select-Object -First 40 -ExpandProperty Name
+          "Bundled tools:"
+          Get-ChildItem NookFM/tools | Select-Object -ExpandProperty Name
+
+  publish:
+    name: Upload release assets
+    needs: verify-clean
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: nookfm-assets
+          path: dist
+
       - name: Upload assets to the release
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $tag = "${{ github.event.inputs.release_tag }}"
-          gh release upload $tag "dist/NookFM-$env:NOOKFM_VERSION-windows-x64-lite.zip" --clobber
-          gh release upload $tag "dist/NookFM-$env:NOOKFM_VERSION-windows-x64-full.zip" --clobber
-          gh release upload $tag "dist/NookFM-$env:NOOKFM_VERSION-windows-x64-setup.exe" --clobber
+          Get-ChildItem dist -File | Select-Object Name, @{N="MB";E={[math]::Round($_.Length/1MB,1)}} | Format-Table -AutoSize
+          Get-ChildItem dist -File | ForEach-Object { gh release upload $tag $_.FullName --clobber }
