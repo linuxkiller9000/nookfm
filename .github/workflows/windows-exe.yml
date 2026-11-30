@@ -90,8 +90,9 @@ jobs:
           curl.exe -L --fail -o ff.zip "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip"
           if ($LASTEXITCODE -ne 0) { throw "ffmpeg download failed" }
           Expand-Archive ff.zip ff
-          Copy-Item "ff/ffmpeg-master-latest-win64-gpl/bin/ffmpeg.exe", "ff/ffmpeg-master-latest-win64-gpl/bin/ffprobe.exe" $t
-          Copy-Item "ff/ffmpeg-master-latest-win64-gpl/LICENSE.txt" "$t/ffmpeg-LICENSE.txt"
+          $ffdir = (Get-ChildItem ff -Directory | Select-Object -First 1).FullName
+          Copy-Item "$ffdir/bin/ffmpeg.exe", "$ffdir/bin/ffprobe.exe" $t
+          Copy-Item "$ffdir/LICENSE.txt" "$t/ffmpeg-LICENSE.txt"
           Remove-Item -Recurse -Force ff, ff.zip
 
           # yt-dlp (Unlicense)
@@ -102,14 +103,16 @@ jobs:
           curl.exe -L --fail -o pandoc.zip "https://github.com/jgm/pandoc/releases/download/3.1.11.1/pandoc-3.1.11.1-windows-x86_64.zip"
           if ($LASTEXITCODE -ne 0) { throw "pandoc download failed" }
           Expand-Archive pandoc.zip pandoc
-          Copy-Item "pandoc/pandoc-3.1.11.1/pandoc.exe" $t
+          $pandocdir = (Get-ChildItem pandoc -Directory | Select-Object -First 1).FullName
+          Copy-Item "$pandocdir/pandoc.exe" $t
           Remove-Item -Recurse -Force pandoc, pandoc.zip
 
           # Poppler for Windows (GPL): pdftoppm.exe + its DLLs, flat into tools/
           curl.exe -L --fail -o poppler.zip "https://github.com/oschwartz10612/poppler-windows/releases/download/v24.08.0-0/Release-24.08.0-0.zip"
           if ($LASTEXITCODE -ne 0) { throw "poppler download failed" }
           Expand-Archive poppler.zip poppler
-          Copy-Item "poppler/poppler-24.08.0-0/Library/bin/*" $t
+          $popdir = (Get-ChildItem poppler -Directory | Select-Object -First 1).FullName
+          Copy-Item "$popdir/Library/bin/*" $t
           Remove-Item -Recurse -Force poppler, poppler.zip
 
           # 7-Zip console app 7za.exe (LGPL) for 7z archives
