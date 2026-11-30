@@ -1,0 +1,44 @@
+Tools bundled with the "full" Windows build of NookFM
+======================================================
+
+These sit in the tools/ folder next to NookFM.exe. NookFM puts that folder
+on PATH when it starts, so every feature finds them automatically. All are
+free software; their licences are compatible with NookFM's GNU GPLv3.
+
+ffmpeg.exe, ffprobe.exe (ffmpeg-LICENSE.txt)
+  Used for: video preview frames, audio/video conversion, the media downloader.
+  Source: BtbN/FFmpeg-Builds (win64-gpl build)
+  https://github.com/BtbN/FFmpeg-Builds/releases
+  Licence: GNU GPL v3 (full text in ffmpeg-LICENSE.txt).
+  ffmpeg source code: https://www.ffmpeg.org / https://github.com/FFmpeg/FFmpeg
+
+yt-dlp.exe
+  Used for: downloading audio and video from web links in the browser tab
+  and the sidebar Downloader.
+  Source: https://github.com/yt-dlp/yt-dlp/releases
+  Licence: Unlicense (public domain).
+
+pandoc.exe
+  Used for: document conversion (docx, odt, rtf, epub, html, markdown) in
+  the conversion centre. This is the lightweight office converter; the heavy
+  LibreOffice path stays optional and is not bundled.
+  Source: https://github.com/jgm/pandoc/releases
+  Licence: GNU GPL v2 or later.
+
+pdftoppm.exe and the Poppler DLLs (flat in tools/, from poppler/Library/bin)
+  Used for: PDF page previews and thumbnails.
+  Source: oschwartz10612/poppler-windows
+  https://github.com/oschwartz10612/poppler-windows/releases
+  Licence: GNU GPL v2/v3 (Poppler). Source: https://poppler.freedesktop.org
+
+7za.exe (7-zip-license.txt)
+  Used for: reading and writing 7z archives.
+  Source: 7-Zip "extra" package, https://www.7-zip.org
+  Licence: GNU LGPL (full text in 7-zip-license.txt).
+
+Not bundled (features stay available but need these installed separately):
+mpv (optional audio/video backend, off by default; the built-in player is
+the default), LibreOffice (full-fidelity Office conversion; pandoc covers
+the common cases), ImageMagick (Qt/Pillow cover images), unrar (rar
+archives), fd/ripgrep/zoxide (search accelerators; built-in Rust/Python
+search works without them).

@@ -20,3 +20,18 @@ version file 1.77.5.4). They contain uBlock Origin's scriptlet functions and its
 EasyList and EasyPrivacy (https://easylist.to, GPLv3 / CC BY-SA 3.0) and the uBlock Origin filter lists from
 https://github.com/uBlockOrigin/uAssets (their own licence applies, see the repository). Lists are fetched when
 the user presses "Update lists" and are stored in the app data folder.
+
+## Tools bundled in the "full" Windows build
+
+The GitHub Actions Windows build (`packaging/windows/`, `.github/workflows/windows-exe.yml`) ships a `tools/`
+folder next to `NookFM.exe`. All components are free software compatible with NookFM's GPLv3:
+
+- **ffmpeg / ffprobe** (BtbN win64-gpl build, https://github.com/BtbN/FFmpeg-Builds), GNU GPL v3; its `LICENSE.txt`
+  ships as `tools/ffmpeg-LICENSE.txt`, source at https://github.com/FFmpeg/FFmpeg.
+- **yt-dlp** (https://github.com/yt-dlp/yt-dlp), Unlicense (public domain).
+- **pandoc** (https://github.com/jgm/pandoc), GNU GPL v2 or later.
+- **Poppler for Windows** (https://github.com/oschwartz10612/poppler-windows), GNU GPL v2/v3; source at
+  https://poppler.freedesktop.org.
+- **7-Zip console `7za.exe`** (https://www.7-zip.org), GNU LGPL; its licence ships as `tools/7-zip-license.txt`.
+
+Details live in `packaging/windows/BUNDLED-TOOLS.txt`, which also ships inside the bundle.

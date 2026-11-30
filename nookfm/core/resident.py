@@ -19,7 +19,13 @@ from PySide6.QtNetwork import QLocalServer, QLocalSocket
 
 def server_name() -> str:
     """One resident per user session."""
-    return f"nookfm-resident-{os.getuid()}"
+    try:
+        ident: object = os.getuid()
+    except AttributeError:  # Windows has no os.getuid
+        import getpass
+
+        ident = getpass.getuser()
+    return f"nookfm-resident-{ident}"
 
 
 def send_to_resident(message: str, name: Optional[str] = None, timeout_ms: int = 300, ack_ms: int = 1500) -> bool:

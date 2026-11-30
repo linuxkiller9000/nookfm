@@ -8,9 +8,13 @@ filling the panel with escape junk.
 from __future__ import annotations
 
 import os
-import pty
 import re
 import select
+
+try:
+    import pty
+except ImportError:  # Windows has no pseudo-terminals
+    pty = None  # type: ignore[assignment]
 import signal
 import subprocess
 import threading
@@ -142,9 +146,11 @@ class ShellSession:
     def start(self) -> bool:
         if self._master is not None:
             return True
+        if pty is None:
+            return False
         try:
             master, slave = pty.openpty()
-        except OSError:
+        except (AttributeError, OSError):
             return False
         env = dict(os.environ)
         env["TERM"] = "dumb"

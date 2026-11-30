@@ -2,10 +2,18 @@
 
 from __future__ import annotations
 
-import grp
 import os
-import pwd
 import stat
+
+try:
+    import grp
+except ImportError:  # Windows has no grp module
+    grp = None  # type: ignore[assignment]
+
+try:
+    import pwd
+except ImportError:  # Windows has no pwd module
+    pwd = None  # type: ignore[assignment]
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -34,14 +42,18 @@ class PermissionInfo:
 def read_permissions(path: Path) -> PermissionInfo:
     st = path.lstat()
     mode = stat.S_IMODE(st.st_mode)
-    try:
-        owner = pwd.getpwuid(st.st_uid).pw_name
-    except KeyError:
-        owner = str(st.st_uid)
-    try:
-        group = grp.getgrgid(st.st_gid).gr_name
-    except KeyError:
-        group = str(st.st_gid)
+    owner = str(st.st_uid)
+    if pwd is not None:
+        try:
+            owner = pwd.getpwuid(st.st_uid).pw_name
+        except KeyError:
+            pass
+    group = str(st.st_gid)
+    if grp is not None:
+        try:
+            group = grp.getgrgid(st.st_gid).gr_name
+        except KeyError:
+            pass
     return PermissionInfo(
         mode=mode,
         octal_str=f"{mode:04o}",

@@ -1,0 +1,150 @@
+name: windows-exe
+
+# Manual build of the Windows packages and upload to the GitHub Release.
+# Produces three assets for the release named in RELEASE_TAG:
+#   NookFM-<version>-windows-x64-lite.zip    portable, app only
+#   NookFM-<version>-windows-x64-full.zip    portable, app + bundled tools
+#   NookFM-<version>-windows-x64-setup.exe   installer of the full build
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag to upload the assets to"
+        required: true
+        default: "v2.4.3"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install build dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pyinstaller Pillow
+          python -m pip install -r requirements.txt
+
+      - name: Read app version
+        shell: pwsh
+        run: |
+          $v = python -c "import re; print(re.search(r'__version__\s*=\s*\"([^\"]+)\"', open('nookfm/__init__.py', encoding='utf-8').read()).group(1))"
+          if (-not $v) { throw "version not found" }
+          "NOOKFM_VERSION=$v" | Out-File -Append -Encoding ascii $env:GITHUB_ENV
+          echo "Building version $v"
+
+      - name: Build onedir app (PyInstaller)
+        run: >-
+          python -m PyInstaller --noconfirm --clean --windowed --name NookFM
+          --add-data "nookfm/resources;nookfm/resources"
+          --add-data "nookfm/web/ubo;nookfm/web/ubo"
+          --collect-submodules nookfm
+          nookfm/__main__.py
+
+      - name: Smoke test (diagnostics, offscreen)
+        shell: pwsh
+        run: |
+          $env:QT_QPA_PLATFORM = "offscreen"
+          & "dist/NookFM/NookFM.exe" --diagnostics
+          if ($LASTEXITCODE -ne 0) { throw "diagnostics exited $LASTEXITCODE" }
+
+      - name: Add licence files
+        shell: pwsh
+        run: |
+          Copy-Item LICENSE dist/NookFM/
+          Copy-Item THIRD-PARTY-NOTICES.md dist/NookFM/
+
+      - name: Zip lite variant (app only)
+        shell: pwsh
+        run: |
+          Compress-Archive -Path dist/NookFM -DestinationPath "dist/NookFM-$env:NOOKFM_VERSION-windows-x64-lite.zip" -CompressionLevel Optimal
+
+      - name: Download and stage bundled tools (full variant)
+        shell: pwsh
+        run: |
+          $t = "dist/NookFM/tools"
+          New-Item -ItemType Directory -Force $t | Out-Null
+
+          # ffmpeg (GPL v3 build by BtbN): only the two exes NookFM calls, plus the licence
+          curl.exe -L --fail -o ff.zip "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip"
+          if ($LASTEXITCODE -ne 0) { throw "ffmpeg download failed" }
+          Expand-Archive ff.zip ff
+          Copy-Item "ff/ffmpeg-master-latest-win64-gpl/bin/ffmpeg.exe", "ff/ffmpeg-master-latest-win64-gpl/bin/ffprobe.exe" $t
+          Copy-Item "ff/ffmpeg-master-latest-win64-gpl/LICENSE.txt" "$t/ffmpeg-LICENSE.txt"
+          Remove-Item -Recurse -Force ff, ff.zip
+
+          # yt-dlp (Unlicense)
+          curl.exe -L --fail -o "$t/yt-dlp.exe" "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe"
+          if ($LASTEXITCODE -ne 0) { throw "yt-dlp download failed" }
+
+          # pandoc (GPL v2+): the lightweight office/document converter
+          curl.exe -L --fail -o pandoc.zip "https://github.com/jgm/pandoc/releases/download/3.1.11.1/pandoc-3.1.11.1-windows-x86_64.zip"
+          if ($LASTEXITCODE -ne 0) { throw "pandoc download failed" }
+          Expand-Archive pandoc.zip pandoc
+          Copy-Item "pandoc/pandoc-3.1.11.1/pandoc.exe" $t
+          Remove-Item -Recurse -Force pandoc, pandoc.zip
+
+          # Poppler for Windows (GPL): pdftoppm.exe + its DLLs, flat into tools/
+          curl.exe -L --fail -o poppler.zip "https://github.com/oschwartz10612/poppler-windows/releases/download/v24.08.0-0/Release-24.08.0-0.zip"
+          if ($LASTEXITCODE -ne 0) { throw "poppler download failed" }
+          Expand-Archive poppler.zip poppler
+          Copy-Item "poppler/poppler-24.08.0-0/Library/bin/*" $t
+          Remove-Item -Recurse -Force poppler, poppler.zip
+
+          # 7-Zip console app 7za.exe (LGPL) for 7z archives
+          $sevenz = "C:\Program Files\7-Zip\7z.exe"
+          if (-not (Test-Path $sevenz)) { choco install 7zip -y --no-progress | Out-Null }
+          curl.exe -L --fail -o 7zextra.7z "https://www.7-zip.org/a/7z2501-extra.7z"
+          if ($LASTEXITCODE -ne 0) { throw "7-zip download failed" }
+          & $sevenz x 7zextra.7z -o7zextra -y | Out-Null
+          Copy-Item "7zextra/x64/7za.exe" $t
+          Copy-Item "7zextra/license.txt" "$t/7-zip-license.txt"
+          Remove-Item -Recurse -Force 7zextra, 7zextra.7z
+
+          Copy-Item packaging/windows/BUNDLED-TOOLS.txt $t
+
+      - name: Smoke test full variant (tools visible to the app)
+        shell: pwsh
+        run: |
+          $env:QT_QPA_PLATFORM = "offscreen"
+          & "dist/NookFM/NookFM.exe" --diagnostics
+          if ($LASTEXITCODE -ne 0) { throw "diagnostics exited $LASTEXITCODE" }
+
+      - name: Zip full variant (app + tools)
+        shell: pwsh
+        run: |
+          Compress-Archive -Path dist/NookFM -DestinationPath "dist/NookFM-$env:NOOKFM_VERSION-windows-x64-full.zip" -CompressionLevel Optimal
+
+      - name: Build installer (Inno Setup, full variant)
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress | Out-Null
+          }
+          if (-not (Test-Path $iscc)) { throw "ISCC.exe not found" }
+          & $iscc "/DAppVersion=$env:NOOKFM_VERSION" packaging/windows/installer.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC exited $LASTEXITCODE" }
+
+      - name: Show asset sizes
+        shell: pwsh
+        run: |
+          Get-ChildItem dist -File | Select-Object Name, @{N="MB";E={[math]::Round($_.Length/1MB,1)}} | Format-Table -AutoSize
+
+      - name: Upload assets to the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ github.event.inputs.release_tag }}"
+          gh release upload $tag "dist/NookFM-$env:NOOKFM_VERSION-windows-x64-lite.zip" --clobber
+          gh release upload $tag "dist/NookFM-$env:NOOKFM_VERSION-windows-x64-full.zip" --clobber
+          gh release upload $tag "dist/NookFM-$env:NOOKFM_VERSION-windows-x64-setup.exe" --clobber

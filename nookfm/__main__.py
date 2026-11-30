@@ -8,7 +8,18 @@ import sys
 from pathlib import Path
 
 
+def _prefer_bundled_tools() -> None:
+    """Frozen (PyInstaller) builds ship ffmpeg, yt-dlp and friends in a tools/ folder
+    next to the executable. Put it on PATH so shutil.which() finds them first."""
+    if not getattr(sys, "frozen", False):
+        return
+    tools_dir = Path(sys.executable).resolve().parent / "tools"
+    if tools_dir.is_dir():
+        os.environ["PATH"] = str(tools_dir) + os.pathsep + os.environ.get("PATH", "")
+
+
 def main(argv: list[str] | None = None) -> int:
+    _prefer_bundled_tools()
     parser = argparse.ArgumentParser(
         prog="nookfm",
         description="NookFM — Lightweight, modular PySide6 file manager for Arch Linux",
