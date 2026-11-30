@@ -37,7 +37,8 @@ jobs:
       - name: Read app version
         shell: pwsh
         run: |
-          $v = python -c "import re; print(re.search(r'__version__\s*=\s*\"([^\"]+)\"', open('nookfm/__init__.py', encoding='utf-8').read()).group(1))"
+          $m = Select-String -Path nookfm/__init__.py -Pattern '__version__\s*=\s*"([^"]+)"'
+          $v = $m.Matches[0].Groups[1].Value
           if (-not $v) { throw "version not found" }
           "NOOKFM_VERSION=$v" | Out-File -Append -Encoding ascii $env:GITHUB_ENV
           echo "Building version $v"
