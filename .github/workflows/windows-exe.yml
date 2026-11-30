@@ -55,8 +55,12 @@ jobs:
         shell: pwsh
         run: |
           $env:QT_QPA_PLATFORM = "offscreen"
-          & "dist/NookFM/NookFM.exe" --diagnostics
-          if ($LASTEXITCODE -ne 0) { throw "diagnostics exited $LASTEXITCODE" }
+          # A GUI-subsystem exe does not block '&'; wait for it explicitly.
+          $p = Start-Process -FilePath "dist/NookFM/NookFM.exe" -ArgumentList "--diagnostics" -Wait -PassThru -NoNewWindow -RedirectStandardOutput smoke-out.txt -RedirectStandardError smoke-err.txt
+          Get-Content smoke-out.txt -ErrorAction SilentlyContinue
+          Get-Content smoke-err.txt -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { throw "diagnostics exited $($p.ExitCode)" }
+          if (-not (Select-String -Path smoke-out.txt -Pattern "NookFM Diagnostics" -Quiet)) { throw "diagnostics output missing" }
 
       - name: Add licence files and VC runtime DLLs
         shell: pwsh
@@ -131,8 +135,14 @@ jobs:
         shell: pwsh
         run: |
           $env:QT_QPA_PLATFORM = "offscreen"
-          & "dist/NookFM/NookFM.exe" --diagnostics
-          if ($LASTEXITCODE -ne 0) { throw "diagnostics exited $LASTEXITCODE" }
+          $p = Start-Process -FilePath "dist/NookFM/NookFM.exe" -ArgumentList "--diagnostics" -Wait -PassThru -NoNewWindow -RedirectStandardOutput smoke-full-out.txt -RedirectStandardError smoke-full-err.txt
+          Get-Content smoke-full-out.txt -ErrorAction SilentlyContinue
+          Get-Content smoke-full-err.txt -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { throw "diagnostics exited $($p.ExitCode)" }
+          foreach ($tool in "ffmpeg", "ffprobe", "pandoc", "pdftoppm") {
+            $line = Select-String -Path smoke-full-out.txt -Pattern "^  $tool\s" | Select-Object -First 1
+            if (-not $line -or $line.Line -match 'missing') { throw "tool $tool not found by the app" }
+          }
 
       - name: Zip full variant (app + tools)
         shell: pwsh
@@ -185,8 +195,11 @@ jobs:
           # This runner never ran checkout, Python setup or any install step:
           # the bundle must carry Python, Qt, the VC runtime and every tool itself.
           $env:QT_QPA_PLATFORM = "offscreen"
-          & "NookFM/NookFM.exe" --diagnostics
-          if ($LASTEXITCODE -ne 0) { throw "diagnostics exited $LASTEXITCODE" }
+          $p = Start-Process -FilePath "NookFM/NookFM.exe" -ArgumentList "--diagnostics" -Wait -PassThru -NoNewWindow -RedirectStandardOutput clean-out.txt -RedirectStandardError clean-err.txt
+          Get-Content clean-out.txt -ErrorAction SilentlyContinue
+          Get-Content clean-err.txt -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { throw "diagnostics exited $($p.ExitCode)" }
+          if (-not (Select-String -Path clean-out.txt -Pattern "NookFM Diagnostics" -Quiet)) { throw "diagnostics output missing" }
 
       - name: Check bundled runtime DLLs and tools
         shell: pwsh

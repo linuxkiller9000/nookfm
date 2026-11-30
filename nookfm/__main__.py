@@ -8,6 +8,18 @@ import sys
 from pathlib import Path
 
 
+def _fix_windowed_stdio() -> None:
+    """A PyInstaller --windowed build has sys.stdout/stderr set to None when it is
+    started without a console (Explorer, Start Menu). Any stray print() would then
+    crash the app, so point them at devnull instead."""
+    if not getattr(sys, "frozen", False):
+        return
+    if sys.stdout is None:
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")
+    if sys.stderr is None:
+        sys.stderr = open(os.devnull, "w", encoding="utf-8")
+
+
 def _prefer_bundled_tools() -> None:
     """Frozen (PyInstaller) builds ship ffmpeg, yt-dlp and friends in a tools/ folder
     next to the executable. Put it on PATH so shutil.which() finds them first."""
@@ -19,6 +31,7 @@ def _prefer_bundled_tools() -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    _fix_windowed_stdio()
     _prefer_bundled_tools()
     parser = argparse.ArgumentParser(
         prog="nookfm",
